@@ -90,6 +90,8 @@ export interface BotCandidateInput {
   /** Centipawn loss against Stockfish's best move; 0 when Stockfish is unavailable. */
   cpl: number;
   historyWeight: number;
+  /** 0-1 attacking features of this move: capture, check and advanced pawn push. */
+  styleSignal?: number;
 }
 
 export interface BlendedCandidate extends BotCandidateInput {
@@ -126,9 +128,15 @@ const QUALITY_TABLE: Record<Difficulty, { cplCap: number; temperature: number; g
   [600]: { cplCap: 12, temperature: 8, gamma: 1.4, lambdaMax: 0.42 },
 };
 
-export function blendCandidates(inputs: BotCandidateInput[], difficulty: Difficulty, rng: () => number = Math.random): BlendDecision {
+export function blendCandidates(
+  inputs: BotCandidateInput[],
+  difficulty: Difficulty,
+  rng: () => number = Math.random,
+  styleAggression: number | null = null,
+): BlendDecision {
   if (!inputs.length) throw new Error('No legal moves to choose from.');
   const table = QUALITY_TABLE[difficulty] ?? QUALITY_TABLE[0];
+  const styleWeight = styleAggression === null ? null : clamp(styleAggression / 100, 0, 1);
   let maiaSum = 0;
   let histSum = 0;
   for (const c of inputs) {
@@ -155,7 +163,9 @@ export function blendCandidates(inputs: BotCandidateInput[], difficulty: Difficu
   const rawWeights = base.map((c, i) => {
     const allowed = anyAllowed ? allowedMask[i] : c.cpl === minCpl;
     if (!allowed) return 0;
-    return mixed[i] * Math.exp(-Math.max(0, c.cpl) / table.temperature);
+    const styleFactor =
+      styleWeight === null ? 1 : Math.exp((styleWeight - 0.5) * 1.1 * (c.styleSignal ?? 0));
+    return mixed[i] * styleFactor * Math.exp(-Math.max(0, c.cpl) / table.temperature);
   });
   const sum = rawWeights.reduce((s, v) => s + v, 0) || 1;
   const candidates: BlendedCandidate[] = base.map((c, i) => ({
@@ -393,17 +403,28 @@ export async function chooseBotMove(req: BotMoveRequest): Promise<BotMoveResult>
     for (const uci of legalUcis) cplByUci.set(uci, 0);
   }
 
+  // Book weights are normalized so each active account adds at most 1 TOTAL
+  // across all its games. Scale them back to move-count units so the history
+  // blend sees a real repertoire frequency, and favour the book in the opening.
+  const historyScale = Math.max(1, req.book.sampleGames) * (phase === 'opening' ? 1.25 : 1);
+  const mover = chess.turn();
   const inputs: BotCandidateInput[] = legal.map((move) => {
     const uci = `${move.from}${move.to}${move.promotion ?? ''}`;
+    const rank = Number(move.to[1]);
+    const advancedPawn =
+      move.piece === 'p' && ((mover === 'w' && rank >= 5) || (mover === 'b' && rank <= 4));
+    const isCheck = move.san.includes('+') || move.san.includes('#');
+    const styleSignal = (move.captured ? 0.35 : 0) + (isCheck ? 0.35 : 0) + (advancedPawn ? 0.3 : 0);
     return {
       uci,
       san: move.san,
       maiaProb: maiaProb[uci] ?? 0,
       cpl: cplByUci.get(uci) ?? 0,
-      historyWeight: bookLookup.moves[uci] ?? 0,
+      historyWeight: (bookLookup.moves[uci] ?? 0) * historyScale,
+      styleSignal,
     };
   });
-  const decision = blendCandidates(inputs, req.difficulty, rng);
+  const decision = blendCandidates(inputs, req.difficulty, rng, req.book.style.aggression);
   const targetMs = estimateThinkTimeMs({
     legalCount: legal.length,
     phase,

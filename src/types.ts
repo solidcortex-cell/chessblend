@@ -114,6 +114,8 @@ export interface BlendLegendWeight {
 }
 
 export interface BlendConfig {
+  /** Optional custom name chosen by the user for this blend. */
+  name?: string;
   accounts: BlendAccountWeight[];
   /** Historical players mixed into the blend. Their signature lines feed the opening book. */
   legends?: BlendLegendWeight[];

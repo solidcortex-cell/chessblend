@@ -86,6 +86,7 @@ export function sanitizeActiveGame(raw: unknown): ActiveGame | null {
     : moves.map((m) => m.uci);
 
   const cfgRaw = r.config && typeof r.config === 'object' ? (r.config as Record<string, unknown>) : {};
+  const configName = typeof cfgRaw.name === 'string' ? cfgRaw.name.trim().slice(0, 40) : '';
   const accountsRaw = Array.isArray(cfgRaw.accounts) ? cfgRaw.accounts : [];
   const accounts = accountsRaw
     .flatMap((entry) => {
@@ -143,7 +144,7 @@ export function sanitizeActiveGame(raw: unknown): ActiveGame | null {
     legendId: typeof r.legendId === 'string' ? r.legendId : null,
     selectedBotId: typeof r.selectedBotId === 'string' ? r.selectedBotId : '',
     activeBotName: typeof r.activeBotName === 'string' ? r.activeBotName : null,
-    config: { accounts, legends, tcInfluence },
+    config: { ...(configName ? { name: configName } : {}), accounts, legends, tcInfluence },
     difficulty: isDifficulty(r.difficulty) ? r.difficulty : 0,
     tcOverrides,
     sideChoice,

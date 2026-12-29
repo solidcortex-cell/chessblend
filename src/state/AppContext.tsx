@@ -29,6 +29,13 @@ import {
   type ActiveGame,
 } from '../lib/activeGames';
 import {
+  readGameHistory,
+  removeHistoryGameFromList,
+  upsertHistoryGame,
+  writeGameHistory,
+  type HistoryGame,
+} from '../lib/gameHistory';
+import {
   readRepertoire,
   removeRepertoireFromList,
   upsertRepertoire,
@@ -81,6 +88,8 @@ interface AppContextValue {
   analysis: AnalysisState;
   /** Ongoing games that the user can resume from the Active games page. */
   activeGames: ActiveGame[];
+  /** Finished games against bots, shown on the History page. */
+  historyGames: HistoryGame[];
   /** Saved analysis positions in the Repertoire list. */
   repertoire: RepertoireEntry[];
   toasts: Toast[];
@@ -98,6 +107,8 @@ interface AppContextValue {
   clearAllData: () => Promise<void>;
   saveActiveGame: (game: ActiveGame) => void;
   removeActiveGame: (id: string) => void;
+  recordHistoryGame: (game: HistoryGame) => void;
+  removeHistoryGame: (id: string) => void;
   saveRepertoire: (entry: RepertoireEntry) => void;
   updateRepertoire: (id: string, patch: Partial<Pick<RepertoireEntry, 'name' | 'bookmarked'>>) => void;
   removeRepertoire: (id: string) => void;
@@ -139,6 +150,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [analysis, setAnalysis] = useState<AnalysisState>(INITIAL_ANALYSIS);
   const [activeGames, setActiveGames] = useState<ActiveGame[]>([]);
+  const [historyGames, setHistoryGames] = useState<HistoryGame[]>([]);
   const [repertoire, setRepertoire] = useState<RepertoireEntry[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
@@ -342,6 +354,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       depthRef.current = data.settings.analysisDepth;
       setPersistence(data.persistence);
       setActiveGames(readActiveGames());
+      setHistoryGames(readGameHistory());
       setRepertoire(readRepertoire());
       setReady(true);
     })();
@@ -490,6 +503,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const recordHistoryGame = useCallback((game: HistoryGame) => {
+    setHistoryGames((prev) => {
+      const next = upsertHistoryGame(prev, game);
+      writeGameHistory(next);
+      return next;
+    });
+  }, []);
+
+  const removeHistoryGame = useCallback((id: string) => {
+    setHistoryGames((prev) => {
+      if (!prev.some((g) => g.id === id)) return prev;
+      const next = removeHistoryGameFromList(prev, id);
+      writeGameHistory(next);
+      return next;
+    });
+  }, []);
+
   const saveRepertoire = useCallback((entry: RepertoireEntry) => {
     setRepertoire((prev) => {
       const next = upsertRepertoire(prev, entry);
@@ -545,6 +575,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setSettings(DEFAULT_SETTINGS);
     setActiveGames([]);
     writeActiveGames([]);
+    setHistoryGames([]);
+    writeGameHistory([]);
     setRepertoire([]);
     writeRepertoire([]);
     await clearAllRecords();
@@ -563,6 +595,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       settings,
       analysis,
       activeGames,
+      historyGames,
       repertoire,
       toasts,
       importAccounts,
@@ -579,6 +612,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       clearAllData,
       saveActiveGame,
       removeActiveGame,
+      recordHistoryGame,
+      removeHistoryGame,
       saveRepertoire,
       updateRepertoire,
       removeRepertoire,
@@ -595,6 +630,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       settings,
       analysis,
       activeGames,
+      historyGames,
       repertoire,
       toasts,
       importAccounts,
@@ -611,6 +647,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       clearAllData,
       saveActiveGame,
       removeActiveGame,
+      recordHistoryGame,
+      removeHistoryGame,
       saveRepertoire,
       updateRepertoire,
       removeRepertoire,

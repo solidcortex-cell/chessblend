@@ -1,4 +1,4 @@
-export type PageId = 'dashboard' | 'players' | 'play' | 'games' | 'playbot' | 'board' | 'scout' | 'analysis' | 'settings';
+export type PageId = 'dashboard' | 'players' | 'play' | 'games' | 'history' | 'playbot' | 'board' | 'scout' | 'analysis' | 'settings';
 
 export interface NavOptions {
   accountId?: string;
@@ -9,4 +9,6 @@ export interface NavOptions {
   playAs?: 'w' | 'b' | 'random';
   /** Resume this saved ongoing game on the Play page. */
   gameId?: string;
+  /** Preselect and play a saved custom blend on the Play page. */
+  botId?: string;
 }

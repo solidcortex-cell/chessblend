@@ -122,7 +122,6 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
 
   const [config, setConfig] = useState<BlendConfig>(() => defaultBlendConfig());
   const [difficulty, setDifficulty] = useState<Difficulty>(0);
-  const [botName, setBotName] = useState('');
   const [legendToAdd, setLegendToAdd] = useState('');
   const [initialized, setInitialized] = useState(false);
 
@@ -399,21 +398,23 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
       return;
     }
     const blendNames = [...blend.accountShares.map((a) => a.name), ...blend.legendShares.map((l) => l.name)];
-    const name = botName.trim() || `${blendNames.map((n) => n.split(' ')[0]).slice(0, 2).join(' + ')} blend`;
+    const name = (config.name ?? '').trim() || `${blendNames.map((n) => n.split(' ')[0]).slice(0, 2).join(' + ')} blend`;
+    const savedConfig = normalizeBlendConfig(accounts, { ...config, name });
     const bot: SavedBot = {
       id: `bot:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`,
       name,
-      config: normalizeBlendConfig(accounts, config),
+      config: savedConfig,
       difficulty,
       createdAt: Date.now(),
     };
     await addBot(bot);
-    setBotName('');
+    // Keep the name in the builder so the next game shows it too.
+    setConfig(savedConfig);
     pushToast(`Saved bot “${name}” locally.`, 'success');
   };
 
   const loadBot = (bot: SavedBot) => {
-    setConfig(normalizeBlendConfig(accounts, bot.config));
+    setConfig(normalizeBlendConfig(accounts, { ...bot.config, name: bot.name }));
     setDifficulty(isDifficulty(bot.difficulty) ? bot.difficulty : 0);
     // Loading only fills the builder. Play should use the edited builder blend.
     try {
@@ -427,7 +428,7 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
 
   const playBot = (bot?: SavedBot) => {
     if (bot) {
-      setConfig(normalizeBlendConfig(accounts, bot.config));
+      setConfig(normalizeBlendConfig(accounts, { ...bot.config, name: bot.name }));
       setDifficulty(isDifficulty(bot.difficulty) ? bot.difficulty : 0);
       try {
         localStorage.setItem(SELECTED_BOT_KEY, bot.id);
@@ -637,7 +638,7 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
             title="Blend builder"
             subtitle={`${selectedCount} of 6 player slots used · ${
               blendElo
-                ? `≈ ${Math.round(blendElo.elo)} estimated Elo${blendElo.games ? ` from ${blendElo.games} analyzed games` : ' from legend strength targets'}`
+                ? `≈ ${Math.round(blendElo.elo)} estimated Elo${blendElo.games ? ` from ${blendElo.games} analyzed games${blendElo.ratingGames ? ` and ${blendElo.ratingGames} player ratings` : ''}` : blendElo.ratingGames ? ` from ${blendElo.ratingGames} listed player ratings` : ' from legend strength targets'}`
                 : selectedCount ? 'no analyzed games yet' : 'select accounts or historical players to begin'
             }`}
             action={
@@ -836,8 +837,10 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
                     <p>
                       {blendElo
                         ? blendElo.games > 0
-                          ? `Weighted mean of per-game performance from ${blendElo.games} analyzed game${blendElo.games === 1 ? '' : 's'} (of ${rawSelected} selected) and historical player strength targets, by slider share. Each game uses Stockfish 19 move quality only; ratings and dates are excluded.`
-                          : 'Weighted mean of historical player strength targets by slider share. Add analyzed account games to include measured Elo.'
+                          ? `Weighted mean of per-game performance from ${blendElo.games} analyzed game${blendElo.games === 1 ? '' : 's'} (of ${rawSelected} selected)${blendElo.ratingGames > 0 ? `, ${blendElo.ratingGames} unanalyzed game${blendElo.ratingGames === 1 ? '' : 's'} using listed player ratings` : ''} and historical player strength targets, by slider share. Analyzed games use Stockfish 19 move quality; dates are excluded.`
+                          : blendElo.ratingGames > 0
+                            ? `No analyzed games yet, so the estimate uses listed player ratings from ${blendElo.ratingGames} game${blendElo.ratingGames === 1 ? '' : 's'} and historical player strength targets, by slider share. Run game analysis to replace ratings with move-quality performance.`
+                            : 'Weighted mean of historical player strength targets by slider share. Add analyzed account games to include measured Elo.'
                         : selectedCount
                           ? 'No analyzed games in this blend yet. Stockfish analysis runs in the background and fills this estimate automatically.'
                           : 'Add accounts, games or historical players first.'}
@@ -885,7 +888,7 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
               <div className="save-bot-row">
                 <label className="field field-grow">
                   <span>Bot name (optional)</span>
-                  <input type="text" value={botName} onChange={(e) => setBotName(e.target.value)} placeholder="e.g. Club Blend 1700" maxLength={40} />
+                  <input type="text" value={config.name ?? ''} onChange={(e) => updateConfig((prev) => ({ ...prev, name: e.target.value }))} placeholder="e.g. Club Blend 1700" maxLength={40} />
                 </label>
                 <label className="field">
                   <span>Default difficulty</span>

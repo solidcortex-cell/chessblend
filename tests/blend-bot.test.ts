@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { Chess } from 'chess.js';
 import { blendEntryCount, buildBlendData, buildBook, defaultBlendConfig, effectiveAccountShares, lookupBook, normalizeBlendConfig, sanitizeConfig, summarizeBlendElo } from '../src/lib/blend';
 import { buildLegendBook } from '../src/lib/legends';
 import { getLegend } from '../src/data/legends';
-import { blendCandidates, effectiveMaiaElo, estimateThinkTimeMs, formatDifficulty, isDifficulty, lookupBook as lookupBookBot, type BotCandidateInput } from '../src/lib/bot';
+import { blendCandidates, chooseBotMove, effectiveMaiaElo, estimateThinkTimeMs, formatDifficulty, isDifficulty, lookupBook as lookupBookBot, type BotCandidateInput } from '../src/lib/bot';
+import type { MaiaClient, StockfishClient } from '../src/lib/engine';
 import { START_FEN, normalizeFenKey } from '../src/lib/chess';
 import { DEFAULT_TC_INFLUENCE, DIFFICULTIES, TIME_CLASSES, type BlendConfig, type PlayerAccount, type StoredGame, type TimeClass } from '../src/types';
 
@@ -63,6 +65,14 @@ describe('blend configuration and weights', () => {
     expect(clamped.accounts[0].percent).toBe(100);
     expect(clamped.tcInfluence.blitz).toBe(0);
     expect(clamped.tcInfluence.rapid).toBe(100);
+  });
+
+  it('keeps a custom blend name and removes extra spaces', () => {
+    const named = normalizeBlendConfig(accounts, { ...configFor([['a0', 100]]), name: '  My Blend  ' });
+    expect(named.name).toBe('My Blend');
+    expect(normalizeBlendConfig(accounts, { ...configFor([['a0', 100]]), name: '   ' }).name).toBeUndefined();
+    expect(sanitizeConfig({ ...configFor([]), name: 'x'.repeat(60) }).name).toHaveLength(40);
+    expect(defaultBlendConfig().name).toBeUndefined();
   });
 
   it('normalizes account shares from percentage sliders', () => {
@@ -158,6 +168,16 @@ describe('blend configuration and weights', () => {
     expect(summarizeBlendElo(data)!.elo).toBeCloseTo(tal.strength, 12);
   });
 
+  it('uses listed player ratings when analyzed Elo is missing', () => {
+    const rated = account('rated', [game('r1', { playerRating: 1850 }), game('r2', { playerRating: 1750 })]);
+    const data = buildBlendData([rated], configFor([['rated', 100]]), { withBook: false });
+    const summary = summarizeBlendElo(data)!;
+    expect(summary.elo).toBeCloseTo(1800, 10);
+    expect(summary.source).toBe('ratings');
+    expect(summary.ratingGames).toBe(2);
+    expect(summary.games).toBe(0);
+  });
+
   it('weights base Elo only by accounts that contribute games and by legend shares', () => {
     const analyzed = (id: string, elo: number) =>
       game(id, {
@@ -183,6 +203,21 @@ describe('blend configuration and weights', () => {
 });
 
 describe('history book learning', () => {
+  it('measures aggression from the player moves in the selected games', () => {
+    const calm = account('calm', [game('calm1', { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6'], ucis: ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5', 'a7a6'] })]);
+    const sharp = account('sharp', [
+      game('sharp1', {
+        moves: ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6', 'Qxf7#'],
+        ucis: ['e2e4', 'e7e5', 'd1h5', 'b8c6', 'f1c4', 'g8f6', 'h5f7'],
+        result: 'win',
+      }),
+    ]);
+    const calmBook = buildBlendData([calm], configFor([['calm', 100]])).book;
+    const sharpBook = buildBlendData([sharp], configFor([['sharp', 100]])).book;
+    expect(calmBook.style.aggression).toBe(0);
+    expect(sharpBook.style.aggression).toBeGreaterThan(70);
+  });
+
   it('stores weighted move frequencies per position and learns clock medians', () => {
     const g1 = game('g1', {
       initialClock: 300,
@@ -297,6 +332,57 @@ describe('bot candidate blending', () => {
     expect(badHistory.candidates.find((c) => c.uci === 'g2g4')!.allowed).toBe(false);
     // With no history at all, lambda is zero.
     expect(withoutHistory.lambda).toBe(0);
+  });
+
+  it('tilts move choice toward attacking moves for aggressive players', () => {
+    const styleInputs: BotCandidateInput[] = [
+      { uci: 'e2e4', san: 'e4', maiaProb: 0.55, cpl: 0, historyWeight: 0, styleSignal: 0 },
+      { uci: 'd2d4', san: 'd4', maiaProb: 0.35, cpl: 0, historyWeight: 0, styleSignal: 0.7 },
+      { uci: 'a2a3', san: 'a3', maiaProb: 0.1, cpl: 50, historyWeight: 0, styleSignal: 0 },
+    ];
+    const prob = (d: ReturnType<typeof blendCandidates>, uci: string) => d.candidates.find((c) => c.uci === uci)!.probability;
+    const aggressive = blendCandidates(styleInputs, 0, () => 0.5, 80);
+    const calm = blendCandidates(styleInputs, 0, () => 0.5, 20);
+    expect(prob(aggressive, 'd2d4')).toBeGreaterThan(prob(calm, 'd2d4'));
+    expect(prob(aggressive, 'e2e4')).toBeLessThan(prob(calm, 'e2e4'));
+  });
+
+  it('follows a player opening repertoire after normalized game weights are built into the book', async () => {
+    const games = Array.from({ length: 20 }, (_, i) =>
+      game(`d${i}`, {
+        moves: ['d4', 'd5', 'c4', 'e6'],
+        ucis: ['d2d4', 'd7d5', 'c2c4', 'e7e6'],
+      }),
+    );
+    const acct = account('acct', games);
+    const data = buildBlendData([acct], configFor([['acct', 100]]));
+    const maia = {
+      predict: async () => ({ e2e4: 0.85, d2d4: 0.1, g1f3: 0.03, b1c3: 0.02 }),
+    } as unknown as MaiaClient;
+    const sf = {
+      analyze: async () => ({
+        bestMove: 'e2e4',
+        lines: [
+          { multipv: 1, depth: 8, cp: 20, mate: null, pv: ['e2e4'] },
+          { multipv: 2, depth: 8, cp: 20, mate: null, pv: ['d2d4'] },
+        ],
+      }),
+    } as unknown as StockfishClient;
+    const result = await chooseBotMove({
+      chess: new Chess(),
+      book: data.book,
+      difficulty: 0,
+      baseElo: 1700,
+      historyUcis: [],
+      remainingSec: 0,
+      rng: () => 0.5,
+      maia,
+      sf,
+    });
+    const prob = (uci: string) => result.decision.candidates.find((c) => c.uci === uci)!.probability;
+    expect(result.usedBook).toBe(true);
+    expect(result.decision.lambda).toBeGreaterThan(0.4);
+    expect(prob('d2d4')).toBeGreaterThan(prob('e2e4'));
   });
 
   it('samples deterministically from the blended distribution', () => {

@@ -158,15 +158,18 @@ export async function runHeldOutValidation(options: {
 
     const lookup = lookupBook(trainBook, c.fen, c.legalUcis);
     if (lookup.total > 0 && (lookup.moves[c.actualUci] ?? 0) > 0) bookCoverage++;
+    const historyScale = Math.max(1, trainBook.sampleGames);
     const decision = blendCandidates(
       c.legalUcis.map((uci) => ({
         uci,
         san: uci === c.actualUci ? c.san : uci,
         maiaProb: maiaProbs[uci] ?? 0,
         cpl: 0,
-        historyWeight: lookup.moves[uci] ?? 0,
+        historyWeight: (lookup.moves[uci] ?? 0) * historyScale,
       })),
       difficulty,
+      Math.random,
+      trainBook.style.aggression,
     );
     const blendProbs: Record<string, number> = {};
     for (const cand of decision.candidates) blendProbs[cand.uci] = cand.probability;

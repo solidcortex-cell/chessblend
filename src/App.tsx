@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Activity,
   CheckCircle2,
+  Clock,
   Cpu,
   Crown,
   History,
@@ -22,6 +23,7 @@ import { Dashboard } from './pages/Dashboard';
 import { Players } from './pages/Players';
 import { Play } from './pages/Play';
 import { ActiveGames } from './pages/ActiveGames';
+import { HistoryPage } from './pages/History';
 import { PlayBot } from './pages/PlayBot';
 import { AnalysisBoard } from './pages/AnalysisBoard';
 import { Scout } from './pages/Scout';
@@ -33,7 +35,8 @@ const NAV_ITEMS: { id: PageId; label: string; icon: React.ReactNode; mobile: boo
   { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={18} />, mobile: true },
   { id: 'players', label: 'Players & Blend', icon: <Users size={18} />, mobile: true },
   { id: 'play', label: 'Play', icon: <Swords size={18} />, mobile: true },
-  { id: 'games', label: 'Active games', icon: <History size={18} />, mobile: true },
+  { id: 'games', label: 'Active games', icon: <Clock size={18} />, mobile: true },
+  { id: 'history', label: 'History', icon: <History size={18} />, mobile: true },
   { id: 'playbot', label: 'Play Bot', icon: <Crown size={18} />, mobile: true },
   { id: 'board', label: 'Analysis', icon: <Search size={18} />, mobile: true },
   { id: 'scout', label: 'Player Scout', icon: <Radar size={18} />, mobile: true },
@@ -46,6 +49,7 @@ const PAGE_LABEL: Record<PageId, string> = {
   players: 'Players & Blend',
   play: 'Play',
   games: 'Active games',
+  history: 'History',
   playbot: 'Play Bot',
   board: 'Analysis',
   scout: 'Player Scout',
@@ -59,7 +63,7 @@ function parseHash(): PageId | null {
 }
 
 function Shell() {
-  const { ready, accounts, toasts, dismissToast, analysis, persistence, activeGames } = useApp();
+  const { ready, accounts, toasts, dismissToast, analysis, persistence, activeGames, historyGames } = useApp();
   const [page, setPage] = useState<PageId>(() => parseHash() ?? 'dashboard');
   const [navOptions, setNavOptions] = useState<NavOptions>({});
 
@@ -115,6 +119,7 @@ function Shell() {
               <span className="side-nav-text">{item.label}</span>
               {item.id === 'players' && accounts.length > 0 && <span className="side-nav-badge">{accounts.length}</span>}
               {item.id === 'games' && activeGames.length > 0 && <span className="side-nav-badge">{activeGames.length}</span>}
+              {item.id === 'history' && historyGames.length > 0 && <span className="side-nav-badge">{historyGames.length}</span>}
               {item.id === 'analysis' && analysis.running && (
                 <span className="side-nav-live" title="Background analysis running"><i /> {analysisPct}%</span>
               )}
@@ -179,8 +184,9 @@ function Shell() {
             <div className="page-enter" key={page}>
               {page === 'dashboard' && <Dashboard onNavigate={navigate} />}
               {page === 'players' && <Players onNavigate={navigate} />}
-              {page === 'play' && <Play onNavigate={navigate} initialLegendId={navOptions.legendId} initialColor={navOptions.playAs} initialGameId={navOptions.gameId} />}
+              {page === 'play' && <Play onNavigate={navigate} initialLegendId={navOptions.legendId} initialColor={navOptions.playAs} initialGameId={navOptions.gameId} initialBotId={navOptions.botId} />}
               {page === 'games' && <ActiveGames onNavigate={navigate} />}
+              {page === 'history' && <HistoryPage onNavigate={navigate} />}
               {page === 'playbot' && <PlayBot onNavigate={navigate} />}
               {page === 'board' && <AnalysisBoard />}
               {page === 'scout' && <Scout initialAccountId={navOptions.accountId} initialTab={navOptions.scoutTab} onNavigate={navigate} />}
@@ -201,7 +207,7 @@ function Shell() {
             aria-current={page === item.id ? 'page' : undefined}
           >
             {item.icon}
-            <span>{item.id === 'players' ? 'Players' : item.id === 'scout' ? 'Scout' : item.id === 'dashboard' ? 'Home' : item.id === 'board' ? 'Analysis' : item.id === 'playbot' ? 'Bots' : item.id === 'games' ? 'Games' : 'Play'}</span>
+            <span>{item.id === 'players' ? 'Players' : item.id === 'scout' ? 'Scout' : item.id === 'dashboard' ? 'Home' : item.id === 'board' ? 'Analysis' : item.id === 'playbot' ? 'Bots' : item.id === 'games' ? 'Games' : item.id === 'history' ? 'History' : 'Play'}</span>
           </button>
         ))}
       </nav>

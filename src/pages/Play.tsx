@@ -25,6 +25,7 @@ import {
   Swords,
   TriangleAlert,
   Trophy,
+  Undo2,
   X,
 } from 'lucide-react';
 import {
@@ -71,7 +72,7 @@ import { LEGENDS, getLegend } from '../data/legends';
 import { legendPortrait } from '../lib/legendPortraits';
 import { buildLegendBook } from '../lib/legends';
 import { playCheckmate, playSound } from '../lib/sounds';
-import { analyzeGame } from '../lib/analysis';
+import { analyzeGame, summarizeWeightedElo } from '../lib/analysis';
 import { classifyOpening } from '../lib/openings';
 import { MOVE_CLASS_LABEL, explainMove, moveLabel, type MoveExplanation } from '../lib/explain';
 import { buildGameReview, type GameReview } from '../lib/review';
@@ -183,19 +184,32 @@ export function Play({
   initialLegendId,
   initialColor,
   initialGameId,
+  initialBotId,
 }: {
   onNavigate: (page: PageId, opts?: NavOptions) => void;
   initialLegendId?: string;
   initialColor?: 'w' | 'b' | 'random';
   initialGameId?: string;
+  initialBotId?: string;
 }) {
-  const { accounts, bots, settings, ready, activeGames, saveActiveGame, removeActiveGame } = useApp();
+  const {
+    accounts,
+    bots,
+    settings,
+    ready,
+    activeGames,
+    saveActiveGame,
+    removeActiveGame,
+    recordHistoryGame,
+    removeHistoryGame,
+  } = useApp();
 
   const [config, setConfig] = useState<BlendConfig>(() => defaultBlendConfig());
   const [configReady, setConfigReady] = useState(false);
   const [difficulty, setDifficulty] = useState<Difficulty>(0);
   const [activeBotName, setActiveBotName] = useState<string | null>(null);
   const [selectedBotId, setSelectedBotId] = useState('');
+  const [blendInfoOpen, setBlendInfoOpen] = useState(false);
   const [legendId, setLegendId] = useState<string | null>(null);
   const [sideChoice, setSideChoice] = useState<'w' | 'b' | 'random'>('w');
   const [flipped, setFlipped] = useState(false);
@@ -295,8 +309,7 @@ export function Play({
     setReviewError(null);
     setReviewProgress({ done: 0, total: 0 });
     const lastPly = saved.moves.length;
-    const lastMove = saved.moves[lastPly - 1];
-    setExplainPly(lastPly > 0 && lastMove.color === saved.botColor ? lastPly : null);
+    setExplainPly(lastPly > 0 ? lastPly : null);
     commit({
       token,
       fen: saved.fen,
@@ -337,8 +350,9 @@ export function Play({
         localStorage.setItem(SELECTED_LEGEND_KEY, savedLegend.id);
         localStorage.removeItem(SELECTED_BOT_KEY);
       } else {
-        const savedId = localStorage.getItem(SELECTED_BOT_KEY);
-        const bot = bots.find((b) => b.id === savedId);
+        const requestedBot = initialBotId ? bots.find((b) => b.id === initialBotId) : null;
+        const savedId = requestedBot ? requestedBot.id : localStorage.getItem(SELECTED_BOT_KEY);
+        const bot = requestedBot ?? bots.find((b) => b.id === savedId);
         if (bot) {
           const cleaned = normalizeBlendConfig(accounts, bot.config);
           if (blendEntryCount(cleaned)) {
@@ -346,6 +360,8 @@ export function Play({
             nextDiff = isDifficulty(bot.difficulty) ? bot.difficulty : 0;
             nextName = bot.name;
             nextBotId = bot.id;
+            localStorage.setItem(SELECTED_BOT_KEY, bot.id);
+            localStorage.removeItem(SELECTED_LEGEND_KEY);
           }
         } else {
           // Use the blend currently built on the Players page, including its
@@ -364,8 +380,12 @@ export function Play({
     setLegendId(nextLegendId);
     setTcOverrides({});
     setConfigReady(true);
-    // A legend picked on the Play Bot page starts a new game right away.
-    if (initialLegendId && nextLegendId === initialLegendId) {
+    // A legend picked on Play Bot, or a saved blend picked on History,
+    // starts a new game right away.
+    if (
+      (initialLegendId && nextLegendId === initialLegendId) ||
+      (initialBotId && nextBotId === initialBotId)
+    ) {
       const color = initialColor ?? 'w';
       setSideChoice(color);
       startNewGame(color);
@@ -403,9 +423,10 @@ export function Play({
   const activeShares = blend.accountShares.filter((a) => a.share > 0);
   const activeLegendShares = blend.legendShares.filter((l) => l.share > 0);
   const blendNames = [...activeLegendShares.map((l) => l.name), ...activeShares.map((a) => a.name)];
+  const customBlendName = legend ? '' : activeBotName?.trim() || config.name?.trim() || '';
   const botName = legend
     ? legend.name
-    : activeBotName ||
+    : customBlendName ||
       (blendNames.length === 0
         ? 'Maia baseline'
         : blendNames.length === 1
@@ -413,6 +434,42 @@ export function Play({
           : `${blendNames[0]} + ${blendNames.length - 1} more`);
   const botPortrait = legend ? legendPortrait(legend.id) : legendPortrait(activeLegendShares[0]?.legendId);
   const botAccent = legend?.accent ?? activeLegendShares[0]?.accent;
+  const blendMembers = useMemo(() => {
+    const accountById = new Map(accounts.map((a) => [a.id, a]));
+    const weightByAccount = new Map<string, number>();
+    for (const item of blend.weightedGames) {
+      weightByAccount.set(item.accountId, (weightByAccount.get(item.accountId) ?? 0) + item.weight);
+    }
+    return [
+      ...blend.accountShares
+        .filter((a) => a.share > 0)
+        .map((a) => {
+          const account = accountById.get(a.accountId);
+          const summary = account ? summarizeWeightedElo(account.games.map((game) => ({ game, weight: 1 }))) : null;
+          const weight = weightByAccount.get(a.accountId) ?? 0;
+          return {
+            key: `account:${a.accountId}`,
+            name: a.name,
+            kind: 'Imported account',
+            detail: weight <= 0 ? 'No games in the active time controls' : summary ? `${summary.games} analyzed games` : 'No analyzed games yet',
+            elo: summary?.elo ?? null,
+            approx: false,
+            weight,
+          };
+        }),
+      ...blend.legendShares
+        .filter((l) => l.share > 0)
+        .map((l) => ({
+          key: `legend:${l.legendId}`,
+          name: l.name,
+          kind: 'Historical player',
+          detail: 'Strength target',
+          elo: l.strength,
+          approx: true,
+          weight: l.share,
+        })),
+    ].sort((a, b) => b.weight - a.weight || a.name.localeCompare(b.name));
+  }, [blend, accounts]);
 
   // Effective blend summary for the side panel.
   const selectedTcCount = TIME_CLASSES.filter((tc) => (playConfig.tcInfluence[tc] ?? 0) > 0).length;
@@ -744,6 +801,33 @@ export function Play({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.status, state.token, ready, configReady]);
 
+  /* ------------------------------ finished games ----------------------------- */
+  // Keep one compact record for every finished game so History can list it.
+  useEffect(() => {
+    if (!ready || !configReady) return;
+    const cur = stateRef.current;
+    if (!cur || cur.status !== 'over' || !cur.result) return;
+    const id = activeIdRef.current;
+    if (!id) return;
+    recordHistoryGame({
+      id,
+      playedAt: Date.now(),
+      createdAt: activeCreatedRef.current || Date.now(),
+      botName,
+      legendId,
+      selectedBotId,
+      botConfig: config,
+      difficulty,
+      playerColor: cur.playerColor,
+      result: cur.result.outcome,
+      title: cur.result.title,
+      reason: cur.result.reason,
+      termination: cur.result.termination,
+      moves: cur.moves,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.status, state.token, ready, configReady]);
+
   /* --------------------------- player move handling -------------------------- */
   const handlePlayerMove = (from: string, to: string) => {
     const cur = stateRef.current;
@@ -774,7 +858,7 @@ export function Play({
     }
     const next = commitMoveState(cur, chess, move);
     commit(next);
-    setExplainPly(null);
+    const playerPly = next.moves.length;
     if (next.status === 'over' && next.result) {
       tokenRef.current++;
       abortRef.current?.abort();
@@ -782,10 +866,15 @@ export function Play({
       setThinking(false);
       const overState = { ...next, token: tokenRef.current };
       commit(overState);
+      setExplainPly(playerPly);
+      requestExplanation(playerPly);
       setShowResult(true);
       playGameEndSound(next.result.outcome, next.result.termination, settings.sound);
       return;
     }
+    // Keep the explanation balloon open after the player's move too.
+    setExplainPly(playerPly);
+    requestExplanation(playerPly);
     playMoveSound(chess, move, settings.sound);
   };
 
@@ -963,6 +1052,7 @@ export function Play({
   }
 
   const moveOpening = useMemo(() => classifyOpening(state.moves.map((m) => m.san)), [state.moves]);
+  const canTakeback = state.moves.some((m) => m.color === state.playerColor);
 
   const jumpToPly = (ply: number) => {
     setShowResult(false);
@@ -970,6 +1060,70 @@ export function Play({
     requestExplanation(ply);
     if (ply >= totalPlies) setViewPly(null);
     else setViewPly(ply);
+  };
+
+  const returnToLive = () => {
+    setViewPly(null);
+    const latest = stateRef.current?.moves.length ?? 0;
+    setExplainPly(latest > 0 ? latest : null);
+    if (latest > 0) requestExplanation(latest);
+  };
+
+  /** Undo the player's last move and every move after it (the bot's reply). */
+  const takeback = () => {
+    const cur = stateRef.current;
+    if (!cur) return;
+    let cut = -1;
+    for (let i = cur.moves.length - 1; i >= 0; i--) {
+      if (cur.moves[i].color === cur.playerColor) {
+        cut = i;
+        break;
+      }
+    }
+    if (cut < 0) return;
+    const kept = cur.moves.slice(0, cut);
+    const chess = new Chess();
+    try {
+      for (const m of kept) chess.move(uciToMove(m.uci));
+    } catch {
+      return;
+    }
+    const token = ++tokenRef.current;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    botBusyRef.current = false;
+    setThinking(false);
+    setBotStage('');
+    setEngineError(null);
+    setPendingPromotion(null);
+    setResignOpen(false);
+    setShowResult(false);
+    setBotInfo(null);
+    reviewAbortRef.current?.abort();
+    setReview(null);
+    setReviewRunning(false);
+    setReviewError(null);
+    setReviewProgress({ done: 0, total: 0 });
+    // A game that was already over must not stay in History when it goes on.
+    if (cur.status === 'over') removeHistoryGame(activeIdRef.current);
+    const last = kept[kept.length - 1];
+    chessRef.current = chess;
+    commit({
+      ...cur,
+      token,
+      fen: chess.fen(),
+      moves: kept,
+      historyUcis: kept.map((m) => m.uci),
+      lastMove: last ? { from: last.uci.slice(0, 2), to: last.uci.slice(2, 4) } : null,
+      turn: chess.turn(),
+      status: 'playing',
+      result: null,
+      premove: null,
+    });
+    setViewPly(null);
+    setExplainPly(kept.length > 0 ? kept.length : null);
+    if (kept.length > 0) requestExplanation(kept.length);
+    playSound('notify', settings.sound);
   };
 
   const topActive = state.status === 'playing' && state.turn === state.botColor;
@@ -1047,6 +1201,17 @@ export function Play({
                 <div className="player-bar-info">
                   <div className="player-bar-name">
                     <strong>{botName}</strong>
+                    {customBlendName && blendMembers.length > 0 && (
+                      <button
+                        type="button"
+                        className="blend-help-btn"
+                        onClick={() => setBlendInfoOpen(true)}
+                        aria-label={`Show what ${customBlendName} is made of`}
+                        title="What is this blend made of?"
+                      >
+                        ?
+                      </button>
+                    )}
                     <Badge tone="green">{effectiveElo} Elo</Badge>
                     {legend && <span className="player-bar-hint">{legend.signature}</span>}
                     {topActive && thinking && (
@@ -1064,16 +1229,31 @@ export function Play({
               </div>
 
               {explainPly !== null && state.moves[explainPly - 1] && (() => {
-                const move = state.moves[explainPly - 1];
+                const targetMove = state.moves[explainPly - 1];
                 const exp = explanations[explainPly];
                 const pending = !!explainPending[explainPly];
                 const err = explainErrors[explainPly];
-                const tone = exp
-                  ? exp.cls === 'blunder' || exp.cls === 'mistake'
+                // Keep the last finished idea text on screen while the next move is checked.
+                let shownPly = explainPly;
+                let shownExp = exp;
+                if (!exp && !err) {
+                  const ready = Object.keys(explanations)
+                    .map(Number)
+                    .filter((p) => p !== explainPly && explanations[p] && state.moves[p - 1]);
+                  const earlier = ready.filter((p) => p < explainPly);
+                  const fallback = earlier.length ? Math.max(...earlier) : ready.length ? Math.max(...ready) : null;
+                  if (fallback !== null && explanations[fallback]) {
+                    shownPly = fallback;
+                    shownExp = explanations[fallback];
+                  }
+                }
+                const shownMove = state.moves[shownPly - 1] ?? targetMove;
+                const tone = shownExp
+                  ? shownExp.cls === 'blunder' || shownExp.cls === 'mistake'
                     ? 'red'
-                    : exp.cls === 'brilliant'
+                    : shownExp.cls === 'brilliant'
                       ? 'purple'
-                      : exp.cls === 'inaccuracy'
+                      : shownExp.cls === 'inaccuracy'
                         ? 'amber'
                         : 'green'
                   : 'neutral';
@@ -1082,23 +1262,28 @@ export function Play({
                     <div className="move-balloon-head">
                       <span className="move-balloon-title">
                         <Lightbulb size={15} />
-                        <span className="eyebrow">{move.color === state.botColor ? `${botName} · explanation` : 'Move explanation'}</span>
-                        <strong>{moveLabel(explainPly, move.san)}</strong>
-                        {exp && <Badge tone={tone}>{MOVE_CLASS_LABEL[exp.cls]}</Badge>}
+                        <span className="eyebrow">{shownMove.color === state.botColor ? `${botName} · explanation` : 'Move explanation'}</span>
+                        <strong>{moveLabel(shownPly, shownMove.san)}</strong>
+                        {shownExp && <Badge tone={tone}>{MOVE_CLASS_LABEL[shownExp.cls]}</Badge>}
+                        {pending && !exp && (
+                          <span className="move-balloon-pending">
+                            <LoaderCircle size={12} className="spin" /> Checking {moveLabel(explainPly, targetMove.san)}…
+                          </span>
+                        )}
                       </span>
                       <button type="button" className="icon-btn" onClick={() => setExplainPly(null)} aria-label="Close move explanation">
                         <X size={15} />
                       </button>
                     </div>
-                    {exp ? (
+                    {shownExp ? (
                       <div className="move-balloon-ideas">
                         <div className="move-idea">
                           <span>Surface idea</span>
-                          <p>{exp.surface}</p>
+                          <p>{shownExp.surface}</p>
                         </div>
                         <div className="move-idea">
                           <span>Deeper idea</span>
-                          <p>{exp.deeper}</p>
+                          <p>{shownExp.deeper}</p>
                         </div>
                       </div>
                     ) : err ? (
@@ -1147,7 +1332,7 @@ export function Play({
                 {viewingHistory && (
                   <div className="history-banner">
                     <span>Viewing move {activeViewPly} of {totalPlies}. Moves are paused while you review.</span>
-                    <Button variant="primary" size="sm" onClick={() => { setViewPly(null); setExplainPly(null); }}>
+                    <Button variant="primary" size="sm" onClick={returnToLive}>
                       Back to live
                     </Button>
                   </div>
@@ -1305,7 +1490,20 @@ export function Play({
                 <Avatar name={botName} size={52} tone={botAccent} image={botPortrait} />
                 <div className="opponent-id">
                   <span className="eyebrow">Your opponent</span>
-                  <h2>{botName}</h2>
+                  <div className="opponent-name-row">
+                    <h2>{botName}</h2>
+                    {customBlendName && blendMembers.length > 0 && (
+                      <button
+                        type="button"
+                        className="blend-help-btn"
+                        onClick={() => setBlendInfoOpen(true)}
+                        aria-label={`Show what ${customBlendName} is made of`}
+                        title="What is this blend made of?"
+                      >
+                        ?
+                      </button>
+                    )}
+                  </div>
                   <div className="opponent-badges">
                     {legend ? (
                       <Badge tone="green"><Crown size={12} /> Legend bot</Badge>
@@ -1353,7 +1551,7 @@ export function Play({
                     </div>
                   </div>
                   <div className="legend-note">
-                    Stylised legend bot. The opening book holds this player&apos;s signature lines; all other moves come from Maia-3 and Stockfish at the strength above. It does not replay career games or use real career statistics.
+                    Stylised legend bot. The opening book follows this player&apos;s signature lines, and the style tags tilt move choice toward attacking or quiet play. Other moves come from Maia-3 and Stockfish at the strength above. It does not replay career games or use real career statistics.
                   </div>
                   <div className="legend-note">
                     Time-control exclusions apply to blend and saved bots, which use your imported games. This legend bot uses fixed signature lines and the strength above, so it has no imported time controls to exclude.
@@ -1373,7 +1571,7 @@ export function Play({
                     <div>
                       <span>Blended base Elo</span>
                       <strong>{baseElo ? Math.round(baseElo) : '—'}</strong>
-                      <small>{baseSummary ? (baseSummary.games > 0 ? `${baseSummary.games} analyzed of ${blend.rawSelectedGames} selected games` : 'historical player strength targets') : 'no analyzed games: Maia baseline 1500 used'}</small>
+                      <small>{baseSummary ? (baseSummary.games > 0 && baseSummary.ratingGames > 0 ? `${baseSummary.games} analyzed + ${baseSummary.ratingGames} rated games` : baseSummary.games > 0 ? `${baseSummary.games} analyzed of ${blend.rawSelectedGames} selected games` : baseSummary.ratingGames > 0 ? `${baseSummary.ratingGames} listed player ratings used` : 'historical player strength targets') : 'no analyzed games: Maia baseline 1500 used'}</small>
                     </div>
                     <ChevronRight size={18} className="elo-arrow" />
                     <div>
@@ -1399,6 +1597,15 @@ export function Play({
                       <span>Learned history</span>
                       <strong>{blend.book.positionsCount.toLocaleString()} positions · {blend.book.sampleGames.toLocaleString()} games</strong>
                     </div>
+                    {blend.book.style.aggression !== null && (
+                      <div className="mix-row">
+                        <span>Learned style</span>
+                        <strong>
+                          Aggression {blend.book.style.aggression}/100
+                          {blend.book.thinkMedians.opening !== null ? ` · ~${Math.round(blend.book.thinkMedians.opening)}s opening moves` : ''}
+                        </strong>
+                      </div>
+                    )}
                   </div>
                   <div className="play-tc-filter">
                     <span className="play-tc-filter-label">Time controls in this bot (click to include or exclude)</span>
@@ -1558,12 +1765,24 @@ export function Play({
                     </div>
                   )}
                   {activeViewPly !== null && (
-                    <Button variant="secondary" size="sm" className="moves-live-btn" onClick={() => { setViewPly(null); setExplainPly(null); }}>
+                    <Button variant="secondary" size="sm" className="moves-live-btn" onClick={returnToLive}>
                       Back to live position
                     </Button>
                   )}
                 </>
               )}
+              <div className="moves-takeback-row">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={takeback}
+                  disabled={!canTakeback}
+                  title="Undo your last move and the bot's reply"
+                >
+                  <Undo2 size={14} /> Take back turn
+                </Button>
+                <span className="moves-takeback-note">Reverses the board by one turn</span>
+              </div>
               {state.premove && (
                 <div className="premove-note">
                   <Badge tone="amber">Premove</Badge> {state.premove.from}–{state.premove.to} will play automatically after the bot moves, if legal.
@@ -1617,6 +1836,41 @@ export function Play({
           </aside>
         </div>
       )}
+
+      {/* Custom blend breakdown */}
+      <Modal
+        open={blendInfoOpen}
+        onClose={() => setBlendInfoOpen(false)}
+        title={customBlendName || botName}
+        subtitle="What this custom blend is made of"
+        size="md"
+      >
+        {blendMembers.length === 0 ? (
+          <p className="blend-breakdown-note">This blend has no active players right now.</p>
+        ) : (
+          <div className="blend-breakdown">
+            {blendMembers.map((m) => (
+              <div className="blend-breakdown-row" key={m.key}>
+                <div className="blend-breakdown-who">
+                  <strong>{m.name}</strong>
+                  <span>{m.kind} · {m.detail}</span>
+                </div>
+                <div className="blend-breakdown-stat">
+                  <span>Elo</span>
+                  <strong>{m.elo !== null ? `${m.approx ? '≈ ' : ''}${Math.round(m.elo)}` : '—'}</strong>
+                </div>
+                <div className="blend-breakdown-stat">
+                  <span>Weight</span>
+                  <strong>{(m.weight * 100).toFixed(1)}%</strong>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        <p className="blend-breakdown-note">
+          Weight is the share each player gives to the blend&apos;s games and opening book. Account Elo comes from analyzed games. Historical player Elo is a strength target.
+        </p>
+      </Modal>
 
       {/* Promotion */}
       <Modal
@@ -1684,7 +1938,7 @@ export function Play({
             <h3>{result.title}</h3>
             <p>{result.reason} · {state.moves.length} plies · {state.playerColor === 'w' ? 'You were White' : 'You were Black'} · opponent: {botName} ({formatDifficulty(difficulty)} offset, Maia-3 Elo input {effectiveElo}).</p>
             <div className="result-summary">
-              <div><span>{legend ? 'Bot strength target' : 'Base Elo used'}</span><strong>{Math.round(baseUsed)}</strong><small>{legend ? 'engine setting, not a historical rating' : baseSummary ? (baseSummary.games > 0 ? 'estimated from analyzed games and legend targets' : 'historical player strength targets') : 'baseline; no analyzed games'}</small></div>
+              <div><span>{legend ? 'Bot strength target' : 'Base Elo used'}</span><strong>{Math.round(baseUsed)}</strong><small>{legend ? 'engine setting, not a historical rating' : baseSummary ? (baseSummary.games > 0 && baseSummary.ratingGames > 0 ? 'analyzed games, player ratings and legend targets' : baseSummary.games > 0 ? 'estimated from analyzed games and legend targets' : baseSummary.ratingGames > 0 ? 'listed player ratings and legend targets' : 'historical player strength targets') : 'baseline; no analyzed games'}</small></div>
               <div><span>Difficulty</span><strong>{formatDifficulty(difficulty)}</strong><small>{DIFFICULTY_INFO[difficulty].title}</small></div>
               <div><span>Last bot move</span><strong>{botInfo?.san ?? '—'}</strong><small>{botInfo ? `${botInfo.mode} · ${(botInfo.elapsedMs / 1000).toFixed(1)}s` : 'No bot move recorded'}</small></div>
             </div>
