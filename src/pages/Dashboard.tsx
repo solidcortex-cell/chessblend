@@ -17,7 +17,7 @@ import type { BoardAppearance, TimeClass } from '../types';
 import { useApp } from '../state/AppContext';
 import type { NavOptions, PageId } from '../nav';
 import { formatDate, formatPct } from '../lib/chess';
-import { summarizeGameElo } from '../lib/analysis';
+import { GAME_PHASES, PHASE_LABEL, summarizeGameElo } from '../lib/analysis';
 import { Board, fenFromLine } from '../components/Board';
 import { Avatar, Badge, Button, Card, PlatformBadge, ProgressBar, ScoreBar, Stat } from '../components/ui';
 
@@ -177,6 +177,15 @@ export function Dashboard({ onNavigate }: { onNavigate: (page: PageId, opts?: Na
                         {analyzed < account.games.length ? ` · ${analyzed}/${account.games.length} analyzed` : ' · analyzed'}
                       </div>
                       <ScoreBar wins={wins} draws={draws} losses={losses} height={5} showLegend={false} />
+                      {elo && GAME_PHASES.some((phase) => elo.phases[phase].elo !== null) && (
+                        <div className="dash-phase-elo">
+                          {GAME_PHASES.map((phase) => (
+                            <span key={phase}>
+                              {PHASE_LABEL[phase]} <strong>{elo.phases[phase].elo !== null ? Math.round(elo.phases[phase].elo!) : '—'}</strong>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <div className="dash-player-side">
                       <div className="dash-player-elo">

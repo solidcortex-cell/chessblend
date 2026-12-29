@@ -16,6 +16,15 @@ const cache = new Map<string, OpeningInfo | null>();
 
 export const OPENING_SOURCE = openingData.source;
 
+/** True when the position after the given FEN is in the bundled opening table. */
+export function isKnownOpeningPosition(fen: string): boolean {
+  try {
+    return lookupPosition(fen) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Lichess opening FENs mostly omit the en-passant square while chess.js always
  * records it after a double pawn push. Try the exact position first, then the

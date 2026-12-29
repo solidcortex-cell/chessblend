@@ -113,6 +113,40 @@ export interface BlendDecision {
   bookTopProb: number;
 }
 
+export interface BotTopMove {
+  rank: number;
+  uci: string;
+  san: string;
+  /** Actual chance the bot picks this move, 0..1. */
+  probability: number;
+  chosen: boolean;
+  maiaShare: number;
+  historyShare: number;
+  cpl: number;
+}
+
+/** Take the bot's three most likely legal moves from a computed decision. */
+export function topBotMoves(decision: BlendDecision, chosenUci: string, limit = 3): BotTopMove[] {
+  return decision.candidates
+    .filter((c) => c.allowed && c.probability > 0)
+    .sort(
+      (a, b) =>
+        b.probability - a.probability ||
+        (a.uci === chosenUci ? -1 : b.uci === chosenUci ? 1 : a.san.localeCompare(b.san)),
+    )
+    .slice(0, limit)
+    .map((c, index) => ({
+      rank: index + 1,
+      uci: c.uci,
+      san: c.san,
+      probability: c.probability,
+      chosen: c.uci === chosenUci,
+      maiaShare: c.maiaShare,
+      historyShare: c.historyShare,
+      cpl: c.cpl,
+    }));
+}
+
 /**
  * Difficulty table. `cplCap` is the largest Stockfish centipawn loss allowed
  * (unless every candidate is worse), `temperature` controls how strongly
@@ -307,6 +341,16 @@ export function estimateThinkTimeMs(input: ThinkInput): number {
   return Math.round(target * 1000);
 }
 
+export interface BotDecisionPreview {
+  /** Position where the bot chose its move. */
+  fen: string;
+  uci: string;
+  san: string;
+  usedBook: boolean;
+  mode: BotEngineMode;
+  decision: BlendDecision;
+}
+
 export interface BotMoveRequest {
   chess: Chess;
   book: BlendBook;
@@ -322,11 +366,15 @@ export interface BotMoveRequest {
   maia?: MaiaClient;
   sf?: StockfishClient;
   onStage?: (stage: string) => void;
+  /** Called as soon as the move weights are known, before the thinking pause. */
+  onDecision?: (preview: BotDecisionPreview) => void;
 }
 
 export type BotEngineMode = 'maia+stockfish+history' | 'maia+history' | 'stockfish+history';
 
 export interface BotMoveResult {
+  /** Position where the bot chose this move. */
+  fen?: string;
   uci: string;
   san: string;
   mode: BotEngineMode;
@@ -468,8 +516,12 @@ export async function chooseBotMove(req: BotMoveRequest): Promise<BotMoveResult>
       styleSignal,
     };
   });
-  const openingBook = phase === 'opening' && bookLookup.total > 0 ? bookLookup.moves : null;
+  // Follow the book whenever the current position is in it, even after the
+  // opening phase, so a legend keeps its characteristic line while possible.
+  const openingBook = bookLookup.total > 0 ? bookLookup.moves : null;
   const decision = blendCandidates(inputs, req.difficulty, rng, req.book.style.aggression, openingBook);
+  const usedBook = bookLookup.total > 0;
+  req.onDecision?.({ fen, uci: decision.chosen.uci, san: decision.chosen.san, usedBook, mode, decision });
   const targetMs = estimateThinkTimeMs({
     legalCount: legal.length,
     phase,
@@ -493,6 +545,7 @@ export async function chooseBotMove(req: BotMoveRequest): Promise<BotMoveResult>
   }
   const elapsedMs = Date.now() - started;
   return {
+    fen,
     uci: decision.chosen.uci,
     san: decision.chosen.san,
     mode,
@@ -503,7 +556,7 @@ export async function chooseBotMove(req: BotMoveRequest): Promise<BotMoveResult>
     warnings,
     maiaProbability: maiaProb,
     sfLines,
-    usedBook: bookLookup.total > 0,
+    usedBook,
   };
 }
 

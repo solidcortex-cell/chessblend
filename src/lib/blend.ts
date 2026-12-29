@@ -3,6 +3,7 @@ import {
   TIME_CLASSES,
   type BlendConfig,
   type BlendLegendWeight,
+  type Color,
   type GameFilter,
   type PlayerAccount,
   type StoredGame,
@@ -10,7 +11,7 @@ import {
 } from '../types';
 import { LEGENDS, getLegend } from '../data/legends';
 import { buildLegendBook } from './legends';
-import { summarizeWeightedElo } from './analysis';
+import { GAME_PHASES, emptyPhaseEloMap, summarizeWeightedElo, type PhaseEloMap } from './analysis';
 import {
   clamp,
   normalizeFenKey,
@@ -41,9 +42,17 @@ export interface BlendBook {
   positions: Record<string, BookPosition>;
   thinkMedians: Record<ThinkPhase, number | null>;
   /** Playing style measured from the selected games (0-100), or null without moves. */
-  style: { aggression: number | null };
+  style: { aggression: number | null; endgame: number | null };
   sampleGames: number;
   positionsCount: number;
+}
+
+export interface CombinedStyleProfile {
+  /** Short weighted style labels, strongest first. */
+  traits: string[];
+  aggression: number | null;
+  endgame: number | null;
+  summary: string;
 }
 
 export interface BlendLegendShare {
@@ -63,6 +72,8 @@ export interface BlendData {
   tcShares: Record<TimeClass, number>;
   rawSelectedGames: number;
   totalWeight: number;
+  /** Combined playing style of all active players in the blend. */
+  style: CombinedStyleProfile;
 }
 
 export function sanitizeConfig(config: BlendConfig | undefined | null): BlendConfig {
@@ -136,7 +147,7 @@ export function effectiveAccountShares(accounts: PlayerAccount[], config: BlendC
  * 3. Every game in that account/time-control bin gets the same weight.
  * Age never enters the formula.
  */
-export function buildBlendData(accounts: PlayerAccount[], configInput: BlendConfig, options: { withBook?: boolean } = {}): BlendData {
+export function buildBlendData(accounts: PlayerAccount[], configInput: BlendConfig, options: { withBook?: boolean; botColor?: Color } = {}): BlendData {
   const config = normalizeBlendConfig(accounts, configInput);
   const accountById = new Map(accounts.map((a) => [a.id, a]));
   const rawSum = rawShareSum(config);
@@ -207,22 +218,43 @@ export function buildBlendData(accounts: PlayerAccount[], configInput: BlendConf
 
   const book =
     options.withBook === false
-      ? { positions: {}, thinkMedians: { opening: null, middlegame: null, endgame: null }, style: { aggression: null }, sampleGames: 0, positionsCount: 0 }
+      ? { positions: {}, thinkMedians: { opening: null, middlegame: null, endgame: null }, style: { aggression: null, endgame: null }, sampleGames: 0, positionsCount: 0 }
       : buildBook(weightedGames);
   let legendSampleLines = 0;
   const activeAccountWeight = weightedGames.reduce((sum, item) => sum + item.weight, 0);
   let aggressionSum = book.style.aggression !== null ? book.style.aggression * activeAccountWeight : 0;
   let aggressionWeight = book.style.aggression !== null ? activeAccountWeight : 0;
+  const styleWeights = new Map<string, number>();
+  const addStyleTrait = (trait: string, weight: number) => {
+    if (!(weight > 0)) return;
+    styleWeights.set(trait, (styleWeights.get(trait) ?? 0) + weight);
+  };
   if (options.withBook !== false) {
+    // Describe the measured account play with a few plain style labels.
+    if (book.style.aggression !== null) {
+      addStyleTrait(
+        book.style.aggression >= 65 ? 'Attacking' : book.style.aggression <= 35 ? 'Positional' : 'Balanced',
+        activeAccountWeight,
+      );
+      if (book.style.aggression >= 60 && book.style.endgame !== null && book.style.endgame <= 25) {
+        addStyleTrait('Direct attacks', activeAccountWeight);
+      }
+    }
+    if (book.style.endgame !== null && book.style.endgame >= 60) {
+      addStyleTrait('Endgames', activeAccountWeight);
+    }
     for (const share of legendShares) {
       if (!(share.share > 0)) continue;
       const legend = getLegend(share.legendId);
       if (!legend) continue;
-      const legendBook = buildLegendBook(legend);
+      const legendBook = buildLegendBook(legend, options.botColor);
       const legendAggression = legendBook.style.aggression;
       if (legendAggression !== null) {
         aggressionSum += legendAggression * share.share;
         aggressionWeight += share.share;
+      }
+      for (const trait of legend.style) {
+        addStyleTrait(trait, share.share / Math.max(1, legend.style.length));
       }
       const scale = share.share;
       for (const [key, source] of Object.entries(legendBook.positions)) {
@@ -235,11 +267,23 @@ export function buildBlendData(accounts: PlayerAccount[], configInput: BlendConf
       legendSampleLines += legendBook.sampleGames;
     }
   }
+  const combinedAggression = aggressionWeight > 0 ? Math.round(aggressionSum / aggressionWeight) : null;
+  const combinedEndgame = book.style.endgame;
+  const traits = [...styleWeights.entries()]
+    .filter(([, weight]) => weight > 1e-9)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 5)
+    .map(([trait]) => trait);
+  const summaryParts: string[] = [];
+  if (traits.length) summaryParts.push(traits.join(' · '));
+  if (combinedAggression !== null) summaryParts.push(`Aggression ${combinedAggression}/100`);
+  if (combinedEndgame !== null) summaryParts.push(`Endgame frequency ${combinedEndgame}/100`);
+  const summary = summaryParts.length ? `Combined style: ${summaryParts.join(' · ')}.` : 'Combined style: no move data yet.';
   return {
     weightedGames,
     book: {
       ...book,
-      style: { aggression: aggressionWeight > 0 ? aggressionSum / aggressionWeight : null },
+      style: { aggression: combinedAggression, endgame: combinedEndgame },
       sampleGames: book.sampleGames + legendSampleLines,
       positionsCount: Object.keys(book.positions).length,
     },
@@ -248,26 +292,26 @@ export function buildBlendData(accounts: PlayerAccount[], configInput: BlendConf
     tcShares,
     rawSelectedGames: weightedGames.length,
     totalWeight: weightedGames.reduce((s, g) => s + g.weight, 0),
+    style: { traits, aggression: combinedAggression, endgame: combinedEndgame, summary },
   };
 }
 
-export type BlendEloSource = 'analysis' | 'ratings' | 'legends' | 'mixed';
+export type BlendEloSource = 'analysis' | 'legends' | 'mixed';
 
 export interface BlendEloSummary {
   elo: number;
   accuracy: number;
   acpl: number;
   games: number;
-  /** Number of games whose listed player rating was used because they had no analysis. */
-  ratingGames: number;
   weight: number;
   source: BlendEloSource;
+  phases: PhaseEloMap;
 }
 
 /**
- * Weighted base Elo by share. Each player uses their analyzed game performance.
- * If an active account has no analyzed games, its listed player ratings from the
- * same selected games are used instead. Historical players use their strength target.
+ * Weighted base Elo by share. Account Elo comes only from engine-analyzed moves
+ * in the selected games; site ratings are never used. Historical players use
+ * their strength target. Phase Elo uses only moves from that phase.
  */
 export function summarizeBlendElo(blend: BlendData): BlendEloSummary | null {
   const accountSummary = summarizeWeightedElo(blend.weightedGames);
@@ -280,38 +324,40 @@ export function summarizeBlendElo(blend: BlendData): BlendEloSummary | null {
   }
   let weight = 0;
   let eloSum = 0;
-  let ratingGames = 0;
   let usedAnalysis = false;
-  let usedRatings = false;
   let usedLegends = false;
+  const phaseAcc = Object.fromEntries(
+    GAME_PHASES.map((phase) => [
+      phase,
+      { weight: 0, accWeight: 0, elo: 0, acc: 0, acpl: 0, moves: 0, games: 0 },
+    ]),
+  ) as Record<
+    (typeof GAME_PHASES)[number],
+    { weight: number; accWeight: number; elo: number; acc: number; acpl: number; moves: number; games: number }
+  >;
   for (const account of blend.accountShares) {
     if (!(account.share > 0)) continue;
     const items = gamesByAccount.get(account.accountId);
     if (!items?.length) continue;
     const summary = summarizeWeightedElo(items);
-    if (summary && summary.weight > 0) {
-      weight += account.share;
-      eloSum += summary.elo * account.share;
-      usedAnalysis = true;
-      continue;
-    }
-    // Fallback for games without engine analysis: use their listed player ratings.
-    let ratingWeight = 0;
-    let ratingSum = 0;
-    let count = 0;
-    for (const item of items) {
-      const rating = item.game.playerRating;
-      if (typeof rating === 'number' && Number.isFinite(rating) && rating > 0) {
-        ratingWeight += item.weight;
-        ratingSum += rating * item.weight;
-        count++;
+    if (!summary || !(summary.weight > 0)) continue;
+    weight += account.share;
+    eloSum += summary.elo * account.share;
+    usedAnalysis = true;
+    for (const phase of GAME_PHASES) {
+      const item = summary.phases[phase];
+      const bucket = phaseAcc[phase];
+      if (item.elo !== null) {
+        bucket.weight += account.share;
+        bucket.elo += item.elo * account.share;
+        bucket.moves += item.moves;
+        bucket.games += item.games;
       }
-    }
-    if (ratingWeight > 0) {
-      weight += account.share;
-      eloSum += (ratingSum / ratingWeight) * account.share;
-      ratingGames += count;
-      usedRatings = true;
+      if (item.accuracy !== null && item.acpl !== null) {
+        bucket.accWeight += account.share;
+        bucket.acc += item.accuracy * account.share;
+        bucket.acpl += item.acpl * account.share;
+      }
     }
   }
   for (const legend of blend.legendShares) {
@@ -319,18 +365,34 @@ export function summarizeBlendElo(blend: BlendData): BlendEloSummary | null {
     weight += legend.share;
     eloSum += legend.strength * legend.share;
     usedLegends = true;
+    for (const phase of GAME_PHASES) {
+      const bucket = phaseAcc[phase];
+      bucket.weight += legend.share;
+      bucket.elo += legend.strength * legend.share;
+    }
   }
   if (!(weight > 0)) return null;
-  const sources = [usedAnalysis && 'analysis', usedRatings && 'ratings', usedLegends && 'legends'].filter(Boolean);
+  const sources = [usedAnalysis && 'analysis', usedLegends && 'legends'].filter(Boolean);
   const source: BlendEloSource = sources.length > 1 ? 'mixed' : ((sources[0] as BlendEloSource | undefined) ?? 'analysis');
+  const phases = emptyPhaseEloMap();
+  for (const phase of GAME_PHASES) {
+    const bucket = phaseAcc[phase];
+    phases[phase] = {
+      elo: bucket.weight > 0 ? bucket.elo / bucket.weight : null,
+      accuracy: bucket.accWeight > 0 ? bucket.acc / bucket.accWeight : null,
+      acpl: bucket.accWeight > 0 ? bucket.acpl / bucket.accWeight : null,
+      moves: bucket.moves,
+      games: bucket.games,
+    };
+  }
   return {
     elo: eloSum / weight,
     accuracy: accountSummary?.accuracy ?? 0,
     acpl: accountSummary?.acpl ?? 0,
     games: accountSummary?.games ?? 0,
-    ratingGames,
     weight,
     source,
+    phases,
   };
 }
 
@@ -347,6 +409,7 @@ export function buildBook(weightedGames: WeightedGame[]): BlendBook {
   let captureWeight = 0;
   let checkWeight = 0;
   let advancedPawnWeight = 0;
+  let endgameMoveWeight = 0;
 
   for (const item of weightedGames) {
     const { game, weight } = item;
@@ -378,6 +441,7 @@ export function buildBook(weightedGames: WeightedGame[]): BlendBook {
         const rank = Number(pawnDest[1]);
         if ((game.playerColor === 'w' && rank >= 5) || (game.playerColor === 'b' && rank <= 4)) advancedPawnWeight += weight;
       }
+      if (positionsAfter[i + 1] && phaseForPly(positionsAfter[i + 1], i + 1) === 'endgame') endgameMoveWeight += weight;
       const key = normalizeFenKey(positionsAfter[i]);
       if (!positions[key]) positions[key] = { total: 0, moves: {} };
       const entry = positions[key];
@@ -412,6 +476,8 @@ export function buildBook(weightedGames: WeightedGame[]): BlendBook {
           ) * 100,
         )
       : null;
+  const endgame =
+    styleMoveWeight > 0 ? Math.round(clamp((endgameMoveWeight / styleMoveWeight) / 0.35, 0, 1) * 100) : null;
   return {
     positions,
     thinkMedians: {
@@ -419,7 +485,7 @@ export function buildBook(weightedGames: WeightedGame[]): BlendBook {
       middlegame: weightedMedian(thinkValues.middlegame),
       endgame: weightedMedian(thinkValues.endgame),
     },
-    style: { aggression },
+    style: { aggression, endgame },
     sampleGames: countedGames.size,
     positionsCount: Object.keys(positions).length,
   };

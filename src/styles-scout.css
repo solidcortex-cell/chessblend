@@ -21,6 +21,8 @@
 .scout-pending-note { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 9px; border: 1px solid rgba(247, 211, 107, 0.32); background: rgba(247, 211, 107, 0.07); color: #f7d36b; font-size: 11.5px; line-height: 1.45; }
 .scout-pending-note svg { flex: none; }
 .scout-pending-note strong { color: #ffe29a; font-weight: 700; }
+.scout-elo-card .card-header { margin-bottom: 12px; }
+.scout-elo-note { margin-top: 10px; font-size: 10.5px; color: var(--faint); line-height: 1.5; }
 .scout-sample-strip { display: flex; flex-direction: column; gap: 9px; padding-top: 13px; border-top: 1px solid var(--border); }
 .sample-strip-main { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 11.5px; color: var(--muted); }
 .sample-strip-main .badge { font-size: 11px; }

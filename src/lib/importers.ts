@@ -728,7 +728,10 @@ export async function importChessCom(
 /* ------------------------------------------------------------------ */
 
 function lichessErrorMessage(message: string): string {
-  if (/oauth|rate|too many|request/i.test(message)) {
+  if (/connect|network|failed to fetch/i.test(message)) {
+    return 'Could not connect to Lichess. Check your internet connection, then try again or import a PGN export.';
+  }
+  if (/oauth|rate.?limit|too many|requests per minute|http 429/i.test(message)) {
     return 'Lichess is rate-limiting requests from this connection (it allows only a small number without a sign-in token). Wait about a minute and try again, or import a PGN export instead.';
   }
   if (/not found/i.test(message)) {
@@ -737,15 +740,55 @@ function lichessErrorMessage(message: string): string {
   return `Lichess refused the request: ${message}`;
 }
 
+function throwLichessError(error: unknown): never {
+  if ((error as Error)?.name === 'AbortError') throw error;
+  if (error instanceof ImportError) {
+    if (error.status === 404) throw error;
+    throw new ImportError(lichessErrorMessage(error.message), error.status);
+  }
+  throw new ImportError('Could not connect to Lichess. Check your internet connection, then try again or import a PGN export.');
+}
+
 function lichessTermination(status: string | undefined, parsedFinalIsMate: boolean, result: '1-0' | '0-1' | '1/2-1/2'): Termination {
   const s = (status ?? '').toLowerCase();
   if (s === 'mate') return 'checkmate';
   if (s === 'resign') return 'resignation';
-  if (s === 'timeout') return 'timeout';
-  if (s === 'abandoned') return 'abandoned';
-  if (['draw', 'stalemate', 'agreed', 'repetition', 'insufficient', '50move', 'variantDraw', 'timevsinsufficient'].includes(s)) return 'draw';
+  if (s === 'timeout' || s === 'outoftime') return 'timeout';
+  if (s === 'abandoned' || s === 'cheat') return 'abandoned';
+  if (
+    [
+      'draw',
+      'stalemate',
+      'agreed',
+      'repetition',
+      'insufficient',
+      'insufficientmaterialclaim',
+      '50move',
+      'fiftymove',
+      'variantdraw',
+      'variantend',
+      'timevsinsufficient',
+      'unknownfinish',
+    ].includes(s)
+  ) {
+    return 'draw';
+  }
   if (result === '1/2-1/2') return 'draw';
   return parsedFinalIsMate ? 'checkmate' : 'resignation';
+}
+
+function parseLichessMoves(moveText: string, startFen?: string): { san: string[]; ucis: string[]; finalFen: string } {
+  const tokens = moveText.trim().split(/\s+/).filter(Boolean);
+  // The public Lichess export API returns SAN in the JSON `moves` field.
+  // Keep accepting UCI coordinates in case an older response or proxy sends them.
+  if (tokens.length > 0 && tokens.every((token) => /^[a-h][1-8][a-h][1-8][qrbn]?$/i.test(token))) {
+    return replayUcisToSan(tokens, startFen);
+  }
+  const replay = replayMoves(
+    tokens.map((token) => (token === '0-0' ? 'O-O' : token === '0-0-0' ? 'O-O-O' : token)),
+    startFen,
+  );
+  return { san: replay.moves.map((move) => move.san), ucis: replay.ucis, finalFen: replay.finalFen };
 }
 
 export async function importLichess(
@@ -760,17 +803,26 @@ export async function importLichess(
   const lower = username.toLowerCase();
   progress({ phase: 'Connecting to Lichess', detail: username, imported: 0 });
 
-  const profileRes = await fetchWithRetry(`https://lichess.org/api/user/${encodeURIComponent(username)}`, {
-    signal,
-    headers: { Accept: 'application/json' },
-  });
-  let profile: { id?: string; username?: string; title?: string; error?: string; perfs?: Record<string, { rating?: number }> };
+  let profile: { id?: string; username?: string; title?: string; error?: string; perfs?: Record<string, { rating?: number }> } = {};
   try {
-    profile = (await profileRes.json()) as typeof profile;
-  } catch {
-    throw new ImportError('Lichess did not return a readable profile. The service may be busy or blocking this connection; wait a minute and try again.');
+    const profileRes = await fetchWithRetry(`https://lichess.org/api/user/${encodeURIComponent(username)}`, {
+      signal,
+      headers: { Accept: 'application/json' },
+      retries: 0,
+    });
+    try {
+      profile = (await profileRes.json()) as typeof profile;
+    } catch {
+      profile = {};
+    }
+  } catch (err) {
+    if ((err as Error)?.name === 'AbortError') throw err;
+    if (err instanceof ImportError && err.status === 404) throw err;
+    // The profile request is optional. If it is rate-limited or unavailable, try the game export directly.
   }
-  if (profile.error) throw new ImportError(lichessErrorMessage(profile.error));
+  if (profile.error && /not found/i.test(profile.error)) {
+    throw new ImportError('Player not found. Check the username and try again.', 404);
+  }
   const actualName = profile.username || profile.id || username;
   const params = new URLSearchParams({
     clocks: 'true',
@@ -780,6 +832,8 @@ export async function importLichess(
     tags: 'true',
     ongoing: 'false',
     literate: 'false',
+    // Limit to standard time controls so variant games do not consume the requested game limit.
+    perfType: 'ultraBullet,bullet,blitz,rapid,classical,correspondence',
   });
   if (maxGames) params.set('max', String(maxGames));
   const url = `https://lichess.org/api/games/user/${encodeURIComponent(actualName)}?${params.toString()}`;
@@ -795,9 +849,9 @@ export async function importLichess(
 
   let response: Response;
   try {
-    response = await fetchWithRetry(url, { signal, headers: { Accept: 'application/x-ndjson' }, retries: 2 });
+    response = await fetchWithRetry(url, { signal, headers: { Accept: 'application/x-ndjson' }, retries: 0 });
   } catch (err) {
-    throw err;
+    throwLichessError(err);
   }
   if (!response.body) throw new ImportError('Lichess returned an empty game stream.');
 
@@ -818,11 +872,11 @@ export async function importLichess(
       lichessError = game.error;
       return;
     }
-    if ((game.variant ?? 'standard') !== 'standard') {
+    if ((game.variant ?? 'standard').toLowerCase() !== 'standard') {
       variantsSkipped++;
       return;
     }
-    if (['started', 'aborted', 'noStart'].includes(game.status)) {
+    if (['created', 'started', 'aborted', 'nostart'].includes(String(game.status ?? '').toLowerCase())) {
       skipped++;
       return;
     }
@@ -838,10 +892,9 @@ export async function importLichess(
       return;
     }
     const customStartFen = game.initialFen && game.initialFen !== 'startpos' ? String(game.initialFen) : undefined;
-    const uciMoves = String(game.moves).trim().split(/\s+/).filter(Boolean);
-    let converted: ReturnType<typeof replayUcisToSan>;
+    let converted: { san: string[]; ucis: string[]; finalFen: string };
     try {
-      converted = replayUcisToSan(uciMoves, customStartFen);
+      converted = parseLichessMoves(String(game.moves), customStartFen);
     } catch {
       skipped++;
       return;
@@ -857,10 +910,11 @@ export async function importLichess(
     const id = `lichess:${game.id}`;
     if (seen.has(id)) return;
     seen.add(id);
+    // Lichess reports clock.initial and clock.increment in seconds; the per-move clocks are centiseconds.
     const clock = game.clock as { initial?: number; increment?: number } | undefined;
-    const initialClock = typeof clock?.initial === 'number' ? clock.initial / 1000 : undefined;
-    const increment = typeof clock?.increment === 'number' ? clock.increment / 1000 : 0;
-    const timeControl = initialClock ? `${initialClock}+${increment}` : String(game.speed ?? '');
+    const initialClock = typeof clock?.initial === 'number' && Number.isFinite(clock.initial) ? Math.max(0, clock.initial) : undefined;
+    const increment = typeof clock?.increment === 'number' && Number.isFinite(clock.increment) ? Math.max(0, clock.increment) : 0;
+    const timeControl = initialClock && initialClock > 0 ? `${initialClock}+${increment}` : String(game.speed ?? '');
     const tcParsed = parseTimeControl(timeControl);
     const timeClass = normalizeTimeClass(game.speed) ?? tcParsed.timeClass;
     let clocks: (number | null)[] | undefined;

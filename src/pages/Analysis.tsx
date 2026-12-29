@@ -21,7 +21,7 @@ import {
   type TimeClass,
 } from '../types';
 import { useApp } from '../state/AppContext';
-import { analysisMatches, summarizeGameElo } from '../lib/analysis';
+import { GAME_PHASES, PHASE_LABEL, analysisMatches, summarizeGameElo } from '../lib/analysis';
 import { buildBlendData, summarizeBlendElo } from '../lib/blend';
 import { loadBuilderConfig } from '../lib/blendStorage';
 import { getLegend } from '../data/legends';
@@ -234,7 +234,7 @@ export function Analysis() {
           <CardHeader
             icon={<Gauge size={18} />}
             title="Estimated Elo from move quality"
-            subtitle="Average each game's engine-derived performance equally. No account ratings, opponent ratings or dates are used."
+            subtitle="Average each game's engine-derived performance equally. Moves are split into opening, middlegame and endgame. Chess.com, Lichess, opponent ratings and dates are never used."
           />
           {!overall ? (
             <EmptyState icon={<Gauge size={24} />} title="No analyzed games yet" compact>
@@ -255,6 +255,22 @@ export function Analysis() {
                   <div><span>Avg. player moves / game</span><strong>{overall.avgMoves.toFixed(1)}</strong></div>
                 </div>
               </div>
+              <div className="phase-elo-grid">
+                {GAME_PHASES.map((phase) => {
+                  const data = overall.phases[phase];
+                  return (
+                    <div className="phase-elo-item" key={phase}>
+                      <span>{PHASE_LABEL[phase]} Elo</span>
+                      <strong>{data.elo !== null ? Math.round(data.elo) : '—'}</strong>
+                      <small>
+                        {data.elo !== null && data.accuracy !== null && data.acpl !== null
+                          ? `${data.moves} moves · ${data.games} game${data.games === 1 ? '' : 's'} · ${data.accuracy.toFixed(1)}% acc · ${data.acpl.toFixed(1)} cp`
+                          : 'No analyzed moves in this phase yet'}
+                      </small>
+                    </div>
+                  );
+                })}
+              </div>
               {analyzedAny < allGames.length && (
                 <Notice tone="warn" icon={<TriangleAlert size={16} />}>
                   <strong>Partial sample:</strong> {analyzedAny} of {allGames.length} games are analyzed. This estimate will change as the remaining games finish; it is not yet the all-games average.
@@ -267,6 +283,9 @@ export function Analysis() {
                       <th>Account</th>
                       <th className="num">Games analyzed</th>
                       <th className="num">Est. Elo</th>
+                      <th className="num">Opening</th>
+                      <th className="num">Middlegame</th>
+                      <th className="num">Endgame</th>
                       <th className="num">Accuracy</th>
                       <th className="num">ACPL</th>
                       <th className="num">Spread</th>
@@ -278,6 +297,11 @@ export function Analysis() {
                         <td><strong>{account.displayName}</strong></td>
                         <td className="num">{analyzed} / {account.games.length}</td>
                         <td className="num">{elo ? Math.round(elo.elo) : '—'}</td>
+                        {GAME_PHASES.map((phase) => (
+                          <td className="num" key={phase}>
+                            {elo && elo.phases[phase].elo !== null ? Math.round(elo.phases[phase].elo!) : '—'}
+                          </td>
+                        ))}
                         <td className="num">{elo ? `${elo.accuracy.toFixed(1)}%` : '—'}</td>
                         <td className="num">{elo ? `${elo.acpl.toFixed(1)} cp` : '—'}</td>
                         <td className="num">{elo ? `±${Math.round(elo.stdev)}` : '—'}</td>
@@ -287,7 +311,7 @@ export function Analysis() {
                 </table>
               </div>
               <p className="method-note">
-                <strong>Method.</strong> Every player move gets a centipawn loss: the Stockfish evaluation before the move minus the evaluation after it from the mover&apos;s view, floored at 0 and capped at 1,000 cp. A game&apos;s ACPL is the mean over that player&apos;s moves. Per-game estimate = 2900 × e^(−ACPL / 100), rounded to the nearest 50 and clamped to 400–2900 (published curve: mouseslip.com/methodology). The account estimate is the arithmetic mean of per-game estimates. Opening moves are included; forced mates use ±10,000 cp. Analysis depth affects ACPL, so compare estimates made at the same depth. {depthSet.length > 0 ? `Depths present in stored analyses: ${depthSet.join(', ')}.` : ''}
+                <strong>Method.</strong> Every player move gets a centipawn loss: the Stockfish evaluation before the move minus the evaluation after it from the mover&apos;s view, floored at 0 and capped at 1,000 cp. A game&apos;s ACPL is the mean over that player&apos;s moves. Per-game estimate = 2900 × e^(−ACPL / 100), rounded to the nearest 50 and clamped to 400–2900 (published curve: mouseslip.com/methodology). The account estimate is the arithmetic mean of per-game estimates. Opening Elo uses moves before ply 20 with at least 26 non-pawn material points; endgame Elo uses moves from ply 24 with 13 or fewer; other moves are middlegame. Forced mates use ±10,000 cp. Analysis depth affects ACPL, so compare estimates made at the same depth. {depthSet.length > 0 ? `Depths present in stored analyses: ${depthSet.join(', ')}.` : ''}
               </p>
             </>
           )}

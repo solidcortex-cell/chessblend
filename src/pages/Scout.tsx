@@ -39,9 +39,9 @@ import {
 import { useApp } from '../state/AppContext';
 import type { NavOptions, PageId } from '../nav';
 import { formatDate, formatEval, formatPct } from '../lib/chess';
-import { analysisMatches } from '../lib/analysis';
+import { GAME_PHASES, PHASE_LABEL, analysisMatches } from '../lib/analysis';
 import { filterGames } from '../lib/blend';
-import { buildScoutData, type Insight, type OpeningRow, type RivalRow, type ScoutData } from '../lib/scout';
+import { buildScoutData, estimateFromFilteredGames, type Insight, type OpeningRow, type RivalRow, type ScoutData } from '../lib/scout';
 import { ARCHETYPES, classifyArchetype, type ArchetypeId, type ArchetypeResult } from '../lib/archetypes';
 import { buildChessWrapped } from '../lib/wrapped';
 import { ChessWrapped } from '../components/ChessWrapped';
@@ -319,6 +319,10 @@ export function Scout({
 
   const account: PlayerAccount | undefined = accounts.find((a) => a.id === accountId);
   const scout: ScoutData | null = useMemo(() => (account ? buildScoutData(account, appliedFilter) : null), [account, appliedFilter]);
+  const eloEstimate = useMemo(
+    () => (account ? estimateFromFilteredGames(account, appliedFilter) : null),
+    [account, appliedFilter],
+  );
   const archetypeResult = useMemo(
     () => (scout && scout.sample.games > 0 ? classifyArchetype(scout) : null),
     [scout],
@@ -695,6 +699,46 @@ export function Scout({
           {/* ============================== OVERVIEW ============================== */}
           {tab === 'overview' && (
             <div className="scout-tab-body">
+              <Card className="scout-elo-card">
+                <CardHeader
+                  icon={<Shield size={18} />}
+                  title={`Estimated Elo from ${sample.games} selected game${sample.games === 1 ? '' : 's'}`}
+                  subtitle={`Uses only Stockfish move quality from the current filtered sample. Chess.com and Lichess ratings are never used.${sample.analyzedGames < sample.games ? ` ${sample.analyzedGames} of ${sample.games} selected games are analyzed so far.` : ''}`}
+                />
+                {eloEstimate ? (
+                  <>
+                    <div className="phase-elo-grid">
+                      <div className="phase-elo-main">
+                        <span>Overall Elo</span>
+                        <strong>{Math.round(eloEstimate.elo)}</strong>
+                        <small>{eloEstimate.games} analyzed game{eloEstimate.games === 1 ? '' : 's'} · ±{Math.round(eloEstimate.stdev)} spread · {eloEstimate.accuracy.toFixed(1)}% accuracy</small>
+                      </div>
+                      {GAME_PHASES.map((phase) => {
+                        const data = eloEstimate.phases[phase];
+                        return (
+                          <div className="phase-elo-item" key={phase}>
+                            <span>{PHASE_LABEL[phase]} Elo</span>
+                            <strong>{data.elo !== null ? Math.round(data.elo) : '—'}</strong>
+                            <small>
+                              {data.elo !== null && data.accuracy !== null && data.acpl !== null
+                                ? `${data.moves} moves · ${data.games} game${data.games === 1 ? '' : 's'} · ${data.accuracy.toFixed(1)}% acc · ${data.acpl.toFixed(1)} cp`
+                                : 'No analyzed moves in this phase yet'}
+                            </small>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <p className="scout-elo-note">
+                      Opening = before ply 20 with at least 26 non-pawn material points. Endgame = from ply 24 with 13 or fewer. Other moves count as middlegame. Each phase Elo uses only that phase&apos;s moves in the selected games.
+                    </p>
+                  </>
+                ) : (
+                  <p className="muted-note">
+                    No analyzed games in this sample yet. Stockfish analysis grades the moves first; the Elo estimate then uses those selected games only.
+                  </p>
+                )}
+              </Card>
+
               <div className="scout-overview-top">
                 <Card className="predict-card">
                   <div className="mini-kicker"><Repeat size={15} /> Predictability</div>

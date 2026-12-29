@@ -3,9 +3,9 @@ import { Chess } from 'chess.js';
 import { blendEntryCount, buildBlendData, buildBook, defaultBlendConfig, effectiveAccountShares, lookupBook, normalizeBlendConfig, sanitizeConfig, summarizeBlendElo } from '../src/lib/blend';
 import { buildLegendBook } from '../src/lib/legends';
 import { getLegend } from '../src/data/legends';
-import { blendCandidates, chooseBotMove, effectiveMaiaElo, estimateThinkTimeMs, formatDifficulty, isDifficulty, lookupBook as lookupBookBot, type BotCandidateInput } from '../src/lib/bot';
+import { blendCandidates, chooseBotMove, effectiveMaiaElo, estimateThinkTimeMs, formatDifficulty, isDifficulty, lookupBook as lookupBookBot, topBotMoves, type BotCandidateInput } from '../src/lib/bot';
 import type { MaiaClient, StockfishClient } from '../src/lib/engine';
-import { START_FEN, normalizeFenKey } from '../src/lib/chess';
+import { START_FEN, normalizeFenKey, phaseForPly, replayUcis } from '../src/lib/chess';
 import { DEFAULT_TC_INFLUENCE, DIFFICULTIES, TIME_CLASSES, type BlendConfig, type PlayerAccount, type StoredGame, type TimeClass } from '../src/types';
 
 function game(id: string, overrides: Partial<StoredGame> = {}): StoredGame {
@@ -168,14 +168,85 @@ describe('blend configuration and weights', () => {
     expect(summarizeBlendElo(data)!.elo).toBeCloseTo(tal.strength, 12);
   });
 
-  it('uses listed player ratings when analyzed Elo is missing', () => {
+  it('uses side-specific legend lines and combined style for custom blends', () => {
+    const cfg: BlendConfig = {
+      ...configFor([]),
+      legends: [
+        { legendId: 'kann', percent: 50 },
+        { legendId: 'tal', percent: 50 },
+      ],
+      tcInfluence: { ...ALL_TC_ON },
+    };
+    const blend = buildBlendData([], cfg, { botColor: 'b' });
+    const afterE4 = new Chess();
+    afterE4.move('e4');
+    const legal = afterE4.moves({ verbose: true }).map((m) => `${m.from}${m.to}${m.promotion ?? ''}`);
+    const blackMoves = lookupBook(blend.book, afterE4.fen(), legal);
+    expect(blackMoves.moves.c7c6).toBeGreaterThan(0);
+    expect(blackMoves.moves.c7c5).toBeGreaterThan(0);
+    expect(blackMoves.moves.e7e5).toBeUndefined();
+    expect(blend.style.traits).toEqual(expect.arrayContaining(['Attacking', 'Initiative', 'Classical']));
+    expect(blend.style.summary).toMatch(/Combined style:/);
+    expect(blend.style.aggression).not.toBeNull();
+
+    const whiteBlend = buildBlendData([], cfg, { botColor: 'w' });
+    const start = new Chess();
+    const whiteMoves = lookupBook(
+      whiteBlend.book,
+      start.fen(),
+      start.moves({ verbose: true }).map((m) => `${m.from}${m.to}${m.promotion ?? ''}`),
+    );
+    expect(Object.keys(whiteMoves.moves)).toEqual(['e2e4']);
+  });
+
+  it('describes account style and endgame frequency for a custom blend', () => {
+    const acct = account('acct', [game('g1')]);
+    const data = buildBlendData([acct], configFor([['acct', 100]]));
+    expect(data.book.style.aggression).not.toBeNull();
+    expect(data.book.style.endgame).toBe(0);
+    expect(data.style.traits.length).toBeGreaterThan(0);
+    expect(data.style.summary).toContain('Combined style:');
+    expect(data.style.summary).toContain('Aggression');
+  });
+
+  it('has Kann and Tal choose their black signature defence on 1.e4', async () => {
+    const maia = {
+      predict: async () => ({ e7e5: 0.4, c7c5: 0.3, c7c6: 0.2, d7d5: 0.1 }),
+    } as unknown as MaiaClient;
+    const sf = {
+      analyze: async () => ({
+        bestMove: 'e7e5',
+        lines: [
+          { multipv: 1, depth: 8, cp: 20, mate: null, pv: ['e7e5'] },
+          { multipv: 2, depth: 8, cp: 30, mate: null, pv: ['c7c5'] },
+        ],
+      }),
+    } as unknown as StockfishClient;
+    for (const [id, expected] of [['kann', 'c7c6'], ['tal', 'c7c5']] as const) {
+      const book = buildLegendBook(getLegend(id)!, 'b');
+      const chess = new Chess();
+      chess.move('e4');
+      const result = await chooseBotMove({
+        chess,
+        book,
+        difficulty: 600,
+        baseElo: 2600,
+        historyUcis: ['e2e4'],
+        remainingSec: 0,
+        rng: () => 0.99,
+        maia,
+        sf,
+      });
+      expect(result.usedBook, `${id} uses book`).toBe(true);
+      expect(result.uci, `${id} reply`).toBe(expected);
+      expect(result.decision.lambda).toBe(1);
+    }
+  });
+
+  it('never uses Chess.com or Lichess ratings when analyzed Elo is missing', () => {
     const rated = account('rated', [game('r1', { playerRating: 1850 }), game('r2', { playerRating: 1750 })]);
     const data = buildBlendData([rated], configFor([['rated', 100]]), { withBook: false });
-    const summary = summarizeBlendElo(data)!;
-    expect(summary.elo).toBeCloseTo(1800, 10);
-    expect(summary.source).toBe('ratings');
-    expect(summary.ratingGames).toBe(2);
-    expect(summary.games).toBe(0);
+    expect(summarizeBlendElo(data)).toBeNull();
   });
 
   it('weights base Elo only by accounts that contribute games and by legend shares', () => {
@@ -400,6 +471,67 @@ describe('bot candidate blending', () => {
     expect(decision.candidates.find((c) => c.uci === 'g2g4')!.probability).toBe(0);
   });
 
+  it('lists the top 3 bot moves with their real play percentages', () => {
+    const bookDecision = blendCandidates(inputs, 600, () => 0.99, 80, { d2d4: 3, a2a3: 1 });
+    const bookTop = topBotMoves(bookDecision, bookDecision.chosen.uci);
+    expect(bookTop.map((m) => m.san)).toEqual(['d4', 'a3']);
+    expect(bookTop.map((m) => m.rank)).toEqual([1, 2]);
+    expect(bookTop[0].probability).toBeCloseTo(0.75, 10);
+    expect(bookTop[1].probability).toBeCloseTo(0.25, 10);
+    expect(bookTop[0].chosen).toBe(false);
+    expect(bookTop[1].chosen).toBe(true);
+
+    const blended = blendCandidates(inputs, -600, () => 0.5);
+    const top = topBotMoves(blended, blended.chosen.uci);
+    expect(top).toHaveLength(3);
+    expect(top.map((m) => m.probability)).toEqual([...top].map((m) => m.probability).sort((a, b) => b - a));
+    expect(top.reduce((sum, m) => sum + m.probability, 0)).toBeLessThanOrEqual(1);
+    expect(top.every((m) => m.probability > 0)).toBe(true);
+    expect(top.some((m) => m.chosen)).toBe(true);
+  });
+
+  it('reports a decision preview before the bot plays its move', async () => {
+    const tal = getLegend('tal')!;
+    const book = buildLegendBook(tal);
+    const chess = new Chess();
+    chess.move('e4');
+    chess.move('c5');
+    const maia = {
+      predict: async () => ({ d2d4: 0.6, g1f3: 0.1, b1c3: 0.1, f1c4: 0.1, d1h5: 0.1 }),
+    } as unknown as MaiaClient;
+    const sf = {
+      analyze: async () => ({
+        bestMove: 'd2d4',
+        lines: [
+          { multipv: 1, depth: 8, cp: 20, mate: null, pv: ['d2d4'] },
+          { multipv: 2, depth: 8, cp: 80, mate: null, pv: ['g1f3'] },
+        ],
+      }),
+    } as unknown as StockfishClient;
+    let preview: Parameters<NonNullable<Parameters<typeof chooseBotMove>[0]['onDecision']>>[0] | null = null;
+    const result = await chooseBotMove({
+      chess,
+      book,
+      difficulty: 600,
+      baseElo: 2580,
+      historyUcis: ['e2e4', 'c7c5'],
+      remainingSec: 0,
+      rng: () => 0.5,
+      maia,
+      sf,
+      onDecision: (value) => {
+        preview = value;
+      },
+    });
+    expect(preview).not.toBeNull();
+    expect(preview!.fen).toBe(chess.fen());
+    expect(preview!.uci).toBe(result.uci);
+    expect(preview!.usedBook).toBe(true);
+    const top = topBotMoves(preview!.decision, preview!.uci);
+    expect(top.length).toBeGreaterThan(0);
+    expect(top[0].probability).toBeCloseTo(1, 10);
+  });
+
   it('opens a legend bot with the legend signature lines', async () => {
     const tal = getLegend('tal')!;
     const book = buildLegendBook(tal);
@@ -431,6 +563,45 @@ describe('bot candidate blending', () => {
     });
     expect(result.usedBook).toBe(true);
     expect(result.uci).toBe('g1f3');
+    expect(result.decision.lambda).toBe(1);
+  });
+
+  it('keeps following the legend book after the opening phase while still in the line', async () => {
+    const fischer = getLegend('fischer')!;
+    const book = buildLegendBook(fischer);
+    // Fischer's Ruy Lopez line through 10...c5 (20 plies): the next move is 11.d4.
+    const historyUcis = [
+      'e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5', 'a7a6', 'b5a4', 'g8f6', 'e1g1', 'f8e7',
+      'f1e1', 'b7b5', 'a4b3', 'd7d6', 'c2c3', 'e8g8', 'h2h3', 'c6a5', 'b3c2', 'c7c5',
+    ];
+    const { finalFen } = replayUcis(historyUcis, START_FEN);
+    const chess = new Chess(finalFen);
+    expect(phaseForPly(finalFen, historyUcis.length)).toBe('middlegame');
+    const maia = {
+      predict: async () => ({ c2c3: 0.6, b1c3: 0.3, a2a3: 0.1 }),
+    } as unknown as MaiaClient;
+    const sf = {
+      analyze: async () => ({
+        bestMove: 'c2c3',
+        lines: [
+          { multipv: 1, depth: 8, cp: 20, mate: null, pv: ['c2c3'] },
+          { multipv: 2, depth: 8, cp: 90, mate: null, pv: ['d2d4'] },
+        ],
+      }),
+    } as unknown as StockfishClient;
+    const result = await chooseBotMove({
+      chess,
+      book,
+      difficulty: 600,
+      baseElo: 2600,
+      historyUcis,
+      remainingSec: 0,
+      rng: () => 0.99,
+      maia,
+      sf,
+    });
+    expect(result.usedBook).toBe(true);
+    expect(result.uci).toBe('d2d4');
     expect(result.decision.lambda).toBe(1);
   });
 

@@ -1,7 +1,46 @@
 import { Chess } from 'chess.js';
 import type { BlendBook, BookPosition } from './blend';
 import { normalizeFenKey } from './chess';
+import type { Color } from '../types';
 import type { LegendBot } from '../data/legends';
+
+type LineSide = 'w' | 'b' | 'both';
+
+/**
+ * Which side each signature line belongs to for the legend bot.
+ * `w` = the legend plays White in that line; `b` = the legend plays Black;
+ * `both` = the opening is a fitting line for the legend on either side.
+ * This keeps a black repertoire free of White-only choices such as 1...e5
+ * in an Evans Gambit line, so Marcus Kann always answers 1.e4 with the
+ * Caro-Kann and Mikhail Tal always answers 1.e4 with the Sicilian.
+ */
+const LEGEND_LINE_SIDES: Record<string, LineSide[]> = {
+  fischer: ['both', 'w', 'w', 'both', 'b'],
+  tal: ['b', 'b', 'w', 'b', 'b'],
+  koblents: ['w', 'b', 'b', 'b'],
+  petrosian: ['both', 'w', 'b', 'b'],
+  karpov: ['w', 'b', 'b', 'b'],
+  kasparov: ['both', 'both', 'both', 'both'],
+  marshall: ['w', 'both', 'b'],
+  morphy: ['both', 'both', 'both'],
+  polgar: ['both', 'both', 'both', 'both'],
+  capablanca: ['w', 'both', 'b'],
+  smirnov: ['w', 'b', 'w', 'b'],
+  kann: ['b', 'b', 'w', 'w'],
+  napoleon: ['both', 'both', 'both', 'both'],
+  alekhine: ['w', 'b', 'b', 'w'],
+  lasker: ['both', 'b', 'b'],
+  botvinnik: ['both', 'b', 'b', 'b'],
+  steinitz: ['both', 'both', 'b'],
+  smyslov: ['w', 'b', 'b'],
+  spassky: ['w', 'b', 'b', 'b'],
+  timman: ['w', 'b', 'b', 'b'],
+};
+
+/** Line-side metadata for tests and tools. */
+export function legendLineSides(legend: Pick<LegendBot, 'id'>): LineSide[] | null {
+  return LEGEND_LINE_SIDES[legend.id] ?? null;
+}
 
 const bookCache = new Map<string, BlendBook>();
 
@@ -32,12 +71,17 @@ export function legendAggression(legend: Pick<LegendBot, 'style'>): number | nul
  * the bot follows the line while the game stays inside it. Lines are SAN from
  * the standard starting position; illegal moves are skipped.
  */
-export function buildLegendBook(legend: LegendBot): BlendBook {
-  const cached = bookCache.get(legend.id);
+export function buildLegendBook(legend: LegendBot, color?: Color): BlendBook {
+  const cacheKey = `${legend.id}:${color ?? 'all'}`;
+  const cached = bookCache.get(cacheKey);
   if (cached) return cached;
   const positions: Record<string, BookPosition> = {};
   let sampleLines = 0;
-  for (const rawLine of legend.lines) {
+  const sides = LEGEND_LINE_SIDES[legend.id];
+  for (let lineIndex = 0; lineIndex < legend.lines.length; lineIndex++) {
+    const rawLine = legend.lines[lineIndex];
+    const side = sides?.[lineIndex];
+    if (color && side && side !== 'both' && side !== color) continue;
     const moves = rawLine.trim().split(/\s+/).filter(Boolean);
     if (!moves.length) continue;
     const chess = new Chess();
@@ -68,11 +112,11 @@ export function buildLegendBook(legend: LegendBot): BlendBook {
   const book: BlendBook = {
     positions,
     thinkMedians: { opening: null, middlegame: null, endgame: null },
-    style: { aggression: legendAggression(legend) },
+    style: { aggression: legendAggression(legend), endgame: null },
     sampleGames: sampleLines,
     positionsCount: Object.keys(positions).length,
   };
-  bookCache.set(legend.id, book);
+  bookCache.set(cacheKey, book);
   return book;
 }
 

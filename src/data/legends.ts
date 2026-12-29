@@ -22,6 +22,8 @@ export interface LegendBot {
   /** Main achievement, shown as a badge. */
   title: string;
   blurb: string;
+  /** Named signature openings shown in the player biography. */
+  openings: string[];
   style: string[];
   /** Maia-3 Elo target (engine setting, 600..2600). */
   strength: number;
@@ -41,6 +43,7 @@ export const LEGENDS: LegendBot[] = [
     title: '11th World Champion, 1972–1975',
     blurb:
       'World champion from 1972 to 1975 and widely seen as one of the strongest players of all time. He prepared deeply, fought for every game and played with great accuracy.',
+    openings: ['Fischer–Sozin Attack', 'Najdorf Sicilian', "King's Indian Defence"],
     style: ['Precision', 'Preparation', 'Fighting'],
     strength: 2600,
     accent: 'linear-gradient(140deg, #3f5b7a, #18222f)',
@@ -61,6 +64,7 @@ export const LEGENDS: LegendBot[] = [
     title: '8th World Champion, 1960–1961',
     blurb:
       'World champion at 23 and famous for bold sacrifices and attacks. He often gave up material to keep the initiative and create chaos.',
+    openings: ['Sicilian Defence', 'Evans Gambit', 'Nimzo–Indian Defence'],
     style: ['Sacrifices', 'Attacking', 'Initiative'],
     strength: 2580,
     accent: 'linear-gradient(140deg, #7a3f56, #2c1620)',
@@ -81,6 +85,7 @@ export const LEGENDS: LegendBot[] = [
     title: 'Four-time Latvian champion; coach of Mikhail Tal',
     blurb:
       'A Latvian master and trainer who won the Latvian championship four times. He coached Mikhail Tal from 1955 to 1979, including during Tal’s world championship years.',
+    openings: ['Ruy Lopez', "Queen's Gambit Declined", 'Caro–Kann Defence'],
     style: ['Positional', 'Classical', 'Coach'],
     strength: 2300,
     accent: 'linear-gradient(140deg, #4a6741, #1b2a18)',
@@ -100,6 +105,7 @@ export const LEGENDS: LegendBot[] = [
     title: '9th World Champion, 1963–1969',
     blurb:
       'World champion from 1963 to 1969 and famous for his defence. He stopped his opponent’s plans before they started and rarely left weaknesses.',
+    openings: ['Caro–Kann Defence', 'Nimzo–Indian Defence', 'French Defence'],
     style: ['Prophylaxis', 'Defence', 'Positional'],
     strength: 2580,
     accent: 'linear-gradient(140deg, #445c80, #182130)',
@@ -119,6 +125,7 @@ export const LEGENDS: LegendBot[] = [
     title: '12th World Champion, 1975–1985',
     blurb:
       'World champion from 1975 to 1985. He improved his pieces slowly, took small advantages and pressed for many moves.',
+    openings: ['Caro–Kann Defence', 'Ruy Lopez', 'Sicilian Defence'],
     style: ['Positional', 'Endgames', 'Prophylaxis'],
     strength: 2600,
     accent: 'linear-gradient(140deg, #5a4b7a, #1e1a2b)',
@@ -138,6 +145,7 @@ export const LEGENDS: LegendBot[] = [
     title: '13th World Champion, 1985–2000',
     blurb:
       'World champion from 1985 to 2000. He played sharp, dynamic chess, used deep opening preparation and held the top rating for many years.',
+    openings: ['Najdorf Sicilian', "King's Indian Defence", 'Semi–Slav Defence'],
     style: ['Dynamic', 'Aggressive', 'Preparation'],
     strength: 2600,
     accent: 'linear-gradient(140deg, #7a4a36, #2c1a12)',
@@ -157,6 +165,7 @@ export const LEGENDS: LegendBot[] = [
     title: 'US Champion, 1909–1936',
     blurb:
       'US champion for 27 years and one of the strongest players of his era. He loved open positions, gambits and attacks, and gave his name to the Marshall Attack in the Ruy Lopez.',
+    openings: ['Marshall Attack', 'Evans Gambit', "Queen's Gambit Declined"],
     style: ['Attacking', 'Gambits', 'Tactics'],
     strength: 2500,
     accent: 'linear-gradient(140deg, #7a5a2e, #2c2010)',
@@ -175,6 +184,7 @@ export const LEGENDS: LegendBot[] = [
     title: "Unofficial world's best player, 1850s",
     blurb:
       'An American lawyer who dominated the strongest players of his day in the late 1850s. He favoured open games, fast development and direct attacks on the king.',
+    openings: ['Evans Gambit', 'Italian Game', 'Two Knights Defence'],
     style: ['Open games', 'Rapid development', 'Attacking'],
     strength: 2550,
     accent: 'linear-gradient(140deg, #6a5a8a, #221d2e)',
@@ -193,6 +203,7 @@ export const LEGENDS: LegendBot[] = [
     title: 'Grandmaster at 15; first woman in the world top 10',
     blurb:
       'A Hungarian grandmaster who beat many of the world’s top players. She became a grandmaster at 15 and was the first woman to reach the top 10 of the world ranking.',
+    openings: ['Sicilian Defence', 'Najdorf Sicilian', "King's Indian Defence"],
     style: ['Attacking', 'Tactics', 'Fighting'],
     strength: 2560,
     accent: 'linear-gradient(140deg, #6e3f6a, #27172a)',
@@ -212,6 +223,7 @@ export const LEGENDS: LegendBot[] = [
     title: '3rd World Champion, 1921–1927',
     blurb:
       'World champion from 1921 to 1927 and famous for simple, clear play. He traded pieces when it helped and was very strong in endgames.',
+    openings: ['Ruy Lopez', "Queen's Gambit Declined", 'Exchange Ruy Lopez'],
     style: ['Endgame mastery', 'Simple play', 'Positional'],
     strength: 2600,
     accent: 'linear-gradient(140deg, #3d6a6a, #142626)',
@@ -230,6 +242,7 @@ export const LEGENDS: LegendBot[] = [
     title: 'Grandmaster (2008); founder of Remote Chess Academy',
     blurb:
       'A Ukrainian grandmaster and chess coach. He reached a peak FIDE rating of 2505 and founded Remote Chess Academy, which teaches practical plans and clear thinking.',
+    openings: ['Ruy Lopez', 'Nimzo–Indian Defence', 'Caro–Kann Defence'],
     style: ['Positional', 'Clear plans', 'Coach'],
     strength: 2450,
     accent: 'linear-gradient(140deg, #38658a, #13202e)',
@@ -249,6 +262,7 @@ export const LEGENDS: LegendBot[] = [
     title: 'Co-namesake of the Caro–Kann Defence',
     blurb:
       'An Austrian master remembered for the Caro–Kann Defence (1.e4 c6). He beat Jacques Mieses with it in 1885, and Horatio Caro later published the analysis.',
+    openings: ['Caro–Kann Defence', 'Giuoco Piano', 'Ruy Lopez'],
     style: ['Solid', 'Classical', 'Caro–Kann'],
     strength: 2200,
     accent: 'linear-gradient(140deg, #5c4c3a, #1e1913)',
@@ -268,6 +282,7 @@ export const LEGENDS: LegendBot[] = [
     title: 'Emperor of France; amateur player',
     blurb:
       'Napoleon loved chess but was described by people who knew him as a weak player. The Napoleon Opening (1.e4 e5 2.Qf3) is named after him, and stories say he played it against the fake Turk automaton in 1809.',
+    openings: ['Napoleon Opening', "King's Gambit", 'Giuoco Piano'],
     style: ['Romantic', 'Quick attacks', 'Beginner'],
     strength: 900,
     accent: 'linear-gradient(140deg, #7a3e3e, #2c1414)',
@@ -287,6 +302,7 @@ export const LEGENDS: LegendBot[] = [
     title: '4th World Champion, 1927–1935 and 1937–1946',
     blurb:
       'A world champion known for complex attacks and deep combinations. He also gave his name to a defence to 1.e4: 1...Nf6.',
+    openings: ["Alekhine's Defence", 'Ruy Lopez', "Queen's Gambit Declined"],
     style: ['Combinations', 'Dynamic', 'Attacking'],
     strength: 2600,
     accent: 'linear-gradient(140deg, #425a70, #17212a)',
@@ -306,6 +322,7 @@ export const LEGENDS: LegendBot[] = [
     title: '2nd World Champion, 1894–1921',
     blurb:
       'The second world champion held the title for 27 years, the longest reign in chess history. He adapted his play to each opponent and fought hard in difficult positions.',
+    openings: ['Ruy Lopez Exchange', "Queen's Gambit Declined", 'Slav Defence'],
     style: ['Practical', 'Adaptable', 'Fighting'],
     strength: 2580,
     accent: 'linear-gradient(140deg, #5e5a3a, #201f13)',
@@ -324,6 +341,7 @@ export const LEGENDS: LegendBot[] = [
     title: '6th World Champion (1948–1957, 1958–1960, 1961–1963)',
     blurb:
       'World champion in three periods and a trained engineer. He prepared openings in great detail and played with clear positional plans.',
+    openings: ['Semi–Slav Defence', 'Caro–Kann Defence', "King's Indian Defence"],
     style: ['Positional', 'Preparation', 'Endgames'],
     strength: 2580,
     accent: 'linear-gradient(140deg, #4a5a66, #191f23)',
@@ -343,6 +361,7 @@ export const LEGENDS: LegendBot[] = [
     title: '1st World Champion, 1886–1894',
     blurb:
       'The first official world champion. He argued that a player should collect small advantages and avoid weaknesses, and he defended stubbornly.',
+    openings: ['Ruy Lopez', "Queen's Gambit Declined", 'Steinitz Defence'],
     style: ['Positional', 'Defence', 'Prophylaxis'],
     strength: 2550,
     accent: 'linear-gradient(140deg, #5a4f6a, #1e1b24)',
@@ -361,6 +380,7 @@ export const LEGENDS: LegendBot[] = [
     title: '7th World Champion, 1957–1958',
     blurb:
       'World champion from 1957 to 1958. He played with a natural sense of harmony, had fine endgame technique and also trained as an opera singer.',
+    openings: ['Ruy Lopez', "Queen's Indian Defence", 'Sicilian Defence'],
     style: ['Harmony', 'Endgames', 'Positional'],
     strength: 2580,
     accent: 'linear-gradient(140deg, #3f5e5a, #16211f)',
@@ -379,6 +399,7 @@ export const LEGENDS: LegendBot[] = [
     title: '10th World Champion, 1969–1972',
     blurb:
       'World champion from 1969 to 1972. He played many styles well, from sharp attacks to quiet positional games, and was known for his sportsmanship.',
+    openings: ['Ruy Lopez', "Queen's Gambit Declined", 'Sicilian Defence'],
     style: ['Universal', 'Dynamic', 'Endgames'],
     strength: 2580,
     accent: 'linear-gradient(140deg, #4b5a7a, #191e2c)',
@@ -398,6 +419,7 @@ export const LEGENDS: LegendBot[] = [
     title: 'Grandmaster; FIDE World Championship finalist, 1993',
     blurb:
       'A Dutch grandmaster and one of the leading players from the 1970s to the 1990s. He played the FIDE World Championship final in 1993 and is also known as a chess writer and study composer.',
+    openings: ['Ruy Lopez', 'Sicilian Defence', 'Nimzo–Indian Defence'],
     style: ['Attacking', 'Endgames', 'Creative'],
     strength: 2520,
     accent: 'linear-gradient(140deg, #7a5a3f, #2c2016)',
@@ -415,13 +437,16 @@ export function getLegend(id: string | null | undefined): LegendBot | null {
   return LEGENDS.find((legend) => legend.id === id) ?? null;
 }
 
+function searchKey(text: string): string {
+  return text.toLowerCase().replace(/[\u2010-\u2015-]+/g, ' ');
+}
+
 export function searchLegends(query: string): LegendBot[] {
-  const q = query.trim().toLowerCase();
+  const q = searchKey(query.trim());
   if (!q) return LEGENDS;
   return LEGENDS.filter((legend) =>
-    [legend.name, legend.signature, legend.country, legend.title, legend.blurb, legend.style.join(' ')]
-      .join(' ')
-      .toLowerCase()
-      .includes(q),
+    searchKey(
+      [legend.name, legend.signature, legend.country, legend.title, legend.blurb, legend.openings.join(' '), legend.style.join(' ')].join(' '),
+    ).includes(q),
   );
 }

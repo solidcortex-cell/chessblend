@@ -134,9 +134,9 @@ describe('Lichess import with mocked API', () => {
       white: { user: { name: 'LichessUser', id: 'lichessuser' }, rating: 1700 },
       black: { user: { name: 'Opponent', id: 'opponent' }, rating: 1650 },
     },
-    clock: { initial: 300000, increment: 3000 },
+    clock: { initial: 300, increment: 3 },
     clocks: [29700, 29600, 29300, 29300, 29000, 28900],
-    moves: 'e2e4 e7e5 g1f3 b8c6 f1b5 a7a6',
+    moves: 'e4 e5 Nf3 Nc6 Bb5 a6',
     opening: { eco: 'C60', name: 'Ruy Lopez' },
   };
   const g2 = {
@@ -151,11 +151,11 @@ describe('Lichess import with mocked API', () => {
       white: { user: { name: 'Other', id: 'other' }, rating: 1500 },
       black: { user: { name: 'LichessUser', id: 'lichessuser' }, rating: 1720 },
     },
-    clock: { initial: 600000, increment: 0 },
+    clock: { initial: 600, increment: 0 },
     moves: 'd2d4 d7d5 c2c4 e7e6',
   };
 
-  it('streams NDJSON games, converts UCI to SAN, parses clocks/openings, and handles malformed lines', async () => {
+  it('streams NDJSON games, parses SAN/UCI moves, clocks and openings, and handles malformed lines', async () => {
     const ndjson = [
       JSON.stringify(g1),
       JSON.stringify(g1), // duplicate id
@@ -175,6 +175,7 @@ describe('Lichess import with mocked API', () => {
         if (url.includes('/api/games/user/')) {
           expect(url).toContain('clocks=true');
           expect(url).toContain('max=200');
+          expect(url).toContain('perfType=ultraBullet%2Cbullet%2Cblitz%2Crapid%2Cclassical%2Ccorrespondence');
           return text(ndjson, 200, 'application/x-ndjson');
         }
         throw new Error('unexpected ' + url);
@@ -219,6 +220,53 @@ describe('Lichess import with mocked API', () => {
     expect(second.termination).toBe('resignation');
     expect(second.opening?.toLowerCase()).toContain("queen's gambit declined");
     expect(second.clocks).toBeUndefined();
+  });
+
+  it('uses Lichess clock seconds and current termination status names', async () => {
+    const liveStyleGame = {
+      ...g1,
+      id: 'live789',
+      status: 'outoftime',
+      winner: 'black',
+      clock: { initial: 180, increment: 2, totalTime: 180 },
+      clocks: [18003, 17899],
+      moves: 'e4 e5',
+      opening: undefined,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).includes('/api/user/') ? json(profile) : text(JSON.stringify(liveStyleGame) + '\n', 200, 'application/x-ndjson'),
+      ),
+    );
+    const outcome = await importLichess('LichessUser');
+    const game = outcome.accounts[0].games[0];
+    expect(game.moves).toEqual(['e4', 'e5']);
+    expect(game.ucis).toEqual(['e2e4', 'e7e5']);
+    expect(game.initialClock).toBe(180);
+    expect(game.increment).toBe(2);
+    expect(game.timeControl).toBe('180+2');
+    expect(game.clocks).toEqual([180.03, 178.99]);
+    expect(game.result).toBe('loss');
+    expect(game.termination).toBe('timeout');
+  });
+
+  it('still imports games when the Lichess profile request is rate-limited', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        urls.push(url);
+        if (url.includes('/api/user/')) return json({ error: 'Use an oauth token to get more requests per minute.' }, 429);
+        return text(JSON.stringify(g1) + '\n', 200, 'application/x-ndjson');
+      }),
+    );
+    const outcome = await importLichess('LichessUser', { maxGames: 10 });
+    expect(urls).toHaveLength(2);
+    expect(outcome.accounts[0].displayName).toBe('LichessUser');
+    expect(outcome.accounts[0].title).toBeUndefined();
+    expect(outcome.accounts[0].games).toHaveLength(1);
   });
 
   it('turns profile and stream errors into helpful ImportError messages', async () => {

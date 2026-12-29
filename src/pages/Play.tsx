@@ -10,6 +10,7 @@ import {
   Clock,
   Cpu,
   Crown,
+  Crosshair,
   Eraser,
   FlipVertical2,
   Flag,
@@ -25,6 +26,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Swords,
+  Target,
   TriangleAlert,
   Trophy,
   Undo2,
@@ -67,19 +69,26 @@ import {
   effectiveMaiaElo,
   formatDifficulty,
   isDifficulty,
+  topBotMoves,
+  type BotDecisionPreview,
   type BotMoveResult,
 } from '../lib/bot';
 import { LEGENDS, getLegend } from '../data/legends';
 import { legendPortrait } from '../lib/legendPortraits';
 import { buildLegendBook } from '../lib/legends';
 import { playCheckmate, playSound } from '../lib/sounds';
-import { analyzeGame, evalBarWhitePercent, evalForWhite, moveAccuracy, summarizeWeightedElo } from '../lib/analysis';
+import { GAME_PHASES, PHASE_LABEL, analyzeGame, evalBarWhitePercent, evalForWhite, moveAccuracy, summarizeWeightedElo } from '../lib/analysis';
 import { classifyOpening } from '../lib/openings';
 import { CHESS_PRINCIPLE_LABEL, MOVE_CLASS_LABEL, explainMove, moveLabel, type MoveExplanation } from '../lib/explain';
 import { buildGameReview, type GameReview } from '../lib/review';
+import { buildHint, buildTopMoves, type TopHint, type TopMove } from '../lib/topMoves';
+import { buildThreatReport, type ThreatReport } from '../lib/threats';
+import { buildPositionFactors } from '../lib/positionFactors';
+import { buildTacticsFinder, type TacticsFinderReport } from '../lib/tacticsFinder';
 import { newActiveGameId, type ActiveGame } from '../lib/activeGames';
-import { Board, type AnnotationTool } from '../components/Board';
+import { Board, type AnnotationTool, type BoardMarker } from '../components/Board';
 import { GameReviewPanel } from '../components/GameReviewPanel';
+import { LegendOpenings } from '../components/LegendOpenings';
 import { PieceIcon } from '../components/Pieces';
 import {
   Avatar,
@@ -234,7 +243,8 @@ export function Play({
   const [botStage, setBotStage] = useState('');
   const [engineError, setEngineError] = useState<string | null>(null);
   const [botInfo, setBotInfo] = useState<(BotMoveResult & { warnings: string[] }) | null>(null);
-  const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string } | null>(null);
+  const [botPreview, setBotPreview] = useState<BotDecisionPreview | null>(null);
+  const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string; custom?: boolean } | null>(null);
   const [viewPly, setViewPly] = useState<number | null>(null);
   const viewPlyRef = useRef<number | null>(null);
   viewPlyRef.current = viewPly;
@@ -242,6 +252,22 @@ export function Play({
   const [movesOpen, setMovesOpen] = useState(true);
   const [showEval, setShowEval] = useState(true);
   const [evalInfo, setEvalInfo] = useState<{ fen: string; cp: number } | null>(null);
+  const [showTopMoves, setShowTopMoves] = useState(false);
+  const [topMoves, setTopMoves] = useState<{ fen: string; depth: number; side: Color; moves: TopMove[] } | null>(null);
+  const [topMovesLoading, setTopMovesLoading] = useState(false);
+  const [topMovesError, setTopMovesError] = useState<string | null>(null);
+  const [hint, setHint] = useState<TopHint | null>(null);
+  const [hintLoading, setHintLoading] = useState(false);
+  const [hintError, setHintError] = useState<string | null>(null);
+  const hintRequestRef = useRef(0);
+  const [threatsPly, setThreatsPly] = useState<number | null>(null);
+  const [tacticsPly, setTacticsPly] = useState<number | null>(null);
+  const [tacticsReport, setTacticsReport] = useState<TacticsFinderReport | null>(null);
+  const [tacticsLoading, setTacticsLoading] = useState(false);
+  const [tacticsError, setTacticsError] = useState<string | null>(null);
+  const tacticsRequestRef = useRef(0);
+  const [botHold, setBotHold] = useState(false);
+  const [customBotMove, setCustomBotMove] = useState(false);
   const [annotationTool, setAnnotationTool] = useState<AnnotationTool>('move');
   const [clearMarksKey, setClearMarksKey] = useState(0);
   const [resignOpen, setResignOpen] = useState(false);
@@ -293,6 +319,7 @@ export function Play({
     setBotStage('');
     setEngineError(null);
     setBotInfo(saved.botInfo ?? null);
+    setBotPreview(null);
     setPendingPromotion(null);
     setViewPly(null);
     setShowResult(false);
@@ -301,6 +328,18 @@ export function Play({
     setAnnotationTool('move');
     setResignOpen(false);
     setEvalInfo(null);
+    hintRequestRef.current++;
+    setHint(null);
+    setHintError(null);
+    setHintLoading(false);
+    setThreatsPly(null);
+    setTacticsPly(null);
+    setTacticsReport(null);
+    setTacticsLoading(false);
+    setTacticsError(null);
+    tacticsRequestRef.current++;
+    setBotHold(false);
+    setCustomBotMove(false);
     setExplanations({});
     setExplainPending({});
     setExplainErrors({});
@@ -415,9 +454,15 @@ export function Play({
     }
     return { ...config, tcInfluence };
   }, [config, tcOverrides]);
-  const blend = useMemo(() => buildBlendData(accounts, playConfig), [accounts, playConfig]);
+  const blend = useMemo(
+    () => buildBlendData(accounts, playConfig, { botColor: state.botColor }),
+    [accounts, playConfig, state.botColor],
+  );
   const legend = useMemo(() => getLegend(legendId), [legendId]);
-  const legendBook = useMemo(() => (legend ? buildLegendBook(legend) : null), [legend]);
+  const legendBook = useMemo(
+    () => (legend ? buildLegendBook(legend, state.botColor) : null),
+    [legend, state.botColor],
+  );
   const opponentBook = legendBook ?? blend.book;
   const baseSummary = useMemo(() => summarizeBlendElo(blend), [blend]);
   const baseElo = legend ? legend.strength : baseSummary?.elo ?? null;
@@ -435,6 +480,7 @@ export function Play({
         : blendNames.length === 1
           ? blendNames[0]
           : `${blendNames[0]} + ${blendNames.length - 1} more`);
+  const pageTitle = legend ? `Face ${legend.name}` : customBlendName ? `Face ${customBlendName}` : 'Face your blend';
   const botPortrait = legend ? legendPortrait(legend.id) : legendPortrait(activeLegendShares[0]?.legendId);
   const botAccent = legend?.accent ?? activeLegendShares[0]?.accent;
   const blendMembers = useMemo(() => {
@@ -490,7 +536,10 @@ export function Play({
     botBusyRef.current = false;
     setThinking(false);
     setBotStage('');
+    setBotPreview(null);
     setPendingPromotion(null);
+    setBotHold(false);
+    setCustomBotMove(false);
     const next: PlayState = {
       ...cur,
       token: tokenRef.current,
@@ -517,6 +566,7 @@ export function Play({
     setBotStage('');
     setEngineError(null);
     setBotInfo(null);
+    setBotPreview(null);
     setPendingPromotion(null);
     setViewPly(null);
     setShowResult(false);
@@ -525,6 +575,18 @@ export function Play({
     setAnnotationTool('move');
     setResignOpen(false);
     setEvalInfo(null);
+    hintRequestRef.current++;
+    setHint(null);
+    setHintError(null);
+    setHintLoading(false);
+    setThreatsPly(null);
+    setTacticsPly(null);
+    setTacticsReport(null);
+    setTacticsLoading(false);
+    setTacticsError(null);
+    tacticsRequestRef.current++;
+    setBotHold(false);
+    setCustomBotMove(false);
     setExplainPly(null);
     setExplanations({});
     setExplainPending({});
@@ -696,6 +758,46 @@ export function Play({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.moves.length, state.token, explainPly]);
 
+  // Find tactics and ideas for the move selected in the tactics finder.
+  useEffect(() => {
+    if (tacticsPly === null || tacticsPly < 1 || tacticsPly > state.moves.length) {
+      tacticsRequestRef.current++;
+      setTacticsReport(null);
+      setTacticsLoading(false);
+      setTacticsError(null);
+      return;
+    }
+    if (!ready || !configReady) return;
+    const requestId = ++tacticsRequestRef.current;
+    setTacticsLoading(true);
+    setTacticsError(null);
+    setTacticsReport(null);
+    let fen: string;
+    try {
+      fen = replayUcis(state.historyUcis.slice(0, tacticsPly), START_FEN).finalFen;
+    } catch (err) {
+      setTacticsError(err instanceof Error ? err.message : 'Could not read this position.');
+      setTacticsLoading(false);
+      return;
+    }
+    const movesSan = state.moves.slice(0, tacticsPly).map((m) => m.san);
+    const lastMoveSan = state.moves[tacticsPly - 1]?.san ?? null;
+    const depth = 12;
+    getStockfish()
+      .analyze(fen, { depth, multipv: 3 })
+      .then((res) => {
+        if (tacticsRequestRef.current !== requestId) return;
+        setTacticsReport(buildTacticsFinder({ fen, movesSan, lastMoveSan, depth, analysis: res }));
+        setTacticsLoading(false);
+      })
+      .catch((err: unknown) => {
+        if (tacticsRequestRef.current !== requestId) return;
+        setTacticsError(err instanceof Error ? err.message : 'Stockfish could not analyse tactics.');
+        setTacticsLoading(false);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tacticsPly, state.historyUcis, state.moves, state.token, ready, configReady]);
+
   /* ------------------------------ saved active game -------------------------- */
   // Keep the ongoing game in the Active games list after each move or setting
   // change. A finished game leaves the list.
@@ -771,7 +873,15 @@ export function Play({
       moves: gameMoves,
       importedAt: Date.now(),
     };
-    analyzeGame(stored, 8, (fen, d) => getStockfish().evaluate(fen, d), {
+    const reviewEvaluate = async (fen: string, d: number) => {
+      const res = await getStockfish().analyze(fen, { depth: d, multipv: 5 });
+      const first = res.lines[0];
+      const topMoves = res.lines.map((line) => line.pv[0]).filter(Boolean);
+      const best = res.bestMove === '(none)' ? '' : res.bestMove;
+      if (best && !topMoves.includes(best)) topMoves.unshift(best);
+      return { cp: first ? first.cp : 0, bestMove: best, topMoves: topMoves.slice(0, 5) };
+    };
+    analyzeGame(stored, 8, reviewEvaluate, {
       signal: controller.signal,
       onProgress: (p) => {
         if (!controller.signal.aborted) setReviewProgress(p);
@@ -789,6 +899,7 @@ export function Play({
             resultTitle: gameResult.title,
             resultReason: gameResult.reason,
             openingName,
+            book: opponentBook,
           }),
         );
         setReviewRunning(false);
@@ -834,7 +945,10 @@ export function Play({
   /* --------------------------- player move handling -------------------------- */
   const handlePlayerMove = (from: string, to: string) => {
     const cur = stateRef.current;
-    if (!cur || cur.status !== 'playing' || cur.turn !== cur.playerColor || viewPly !== null) return;
+    if (!cur || cur.status !== 'playing' || viewPly !== null) return;
+    const custom = cur.turn === cur.botColor;
+    if (custom && !customBotMove) return;
+    if (!custom && cur.turn !== cur.playerColor) return;
     const chess = chessRef.current;
     const candidates = chess.moves({ verbose: true }).filter((m) => m.from === from && m.to === to);
     if (!candidates.length) {
@@ -842,15 +956,17 @@ export function Play({
       return;
     }
     if (candidates.some((m) => m.promotion)) {
-      setPendingPromotion({ from, to });
+      setPendingPromotion({ from, to, custom });
       return;
     }
-    commitPlayerMove(from, to, undefined);
+    commitLocalMove(from, to, undefined, custom);
   };
 
-  const commitPlayerMove = (from: string, to: string, promotion?: 'q' | 'r' | 'b' | 'n') => {
+  /** Commit a move for the player, or for the bot in custom bot move mode. */
+  const commitLocalMove = (from: string, to: string, promotion?: 'q' | 'r' | 'b' | 'n', custom = false) => {
     const cur = stateRef.current;
     if (!cur || cur.status !== 'playing') return;
+    if (custom ? cur.turn !== cur.botColor : cur.turn !== cur.playerColor) return;
     const chess = chessRef.current;
     let move: Move;
     try {
@@ -861,23 +977,28 @@ export function Play({
     }
     const next = commitMoveState(cur, chess, move);
     commit(next);
-    const playerPly = next.moves.length;
+    setTacticsPly(null);
+    setBotHold(false);
+    if (custom) setCustomBotMove(false);
+    const playedPly = next.moves.length;
     if (next.status === 'over' && next.result) {
       tokenRef.current++;
       abortRef.current?.abort();
       botBusyRef.current = false;
       setThinking(false);
+      setCustomBotMove(false);
+      setBotHold(false);
       const overState = { ...next, token: tokenRef.current };
       commit(overState);
-      setExplainPly(playerPly);
-      requestExplanation(playerPly);
+      setExplainPly(playedPly);
+      requestExplanation(playedPly);
       setShowResult(true);
       playGameEndSound(next.result.outcome, next.result.termination, settings.sound);
       return;
     }
-    // Keep the explanation balloon open after the player's move too.
-    setExplainPly(playerPly);
-    requestExplanation(playerPly);
+    // Keep the explanation balloon open after the move too.
+    setExplainPly(playedPly);
+    requestExplanation(playedPly);
     playMoveSound(chess, move, settings.sound);
   };
 
@@ -891,15 +1012,15 @@ export function Play({
 
   const choosePromotion = (piece: 'q' | 'r' | 'b' | 'n') => {
     if (!pendingPromotion) return;
-    const { from, to } = pendingPromotion;
+    const { from, to, custom } = pendingPromotion;
     setPendingPromotion(null);
-    commitPlayerMove(from, to, piece);
+    commitLocalMove(from, to, piece, !!custom);
   };
 
   /* ------------------------------ premoves ---------------------------------- */
   const handlePremove = (from: string, to: string) => {
     const cur = stateRef.current;
-    if (!cur || cur.status !== 'playing' || cur.turn !== cur.botColor) return;
+    if (!cur || cur.status !== 'playing' || cur.turn !== cur.botColor || customBotMove) return;
     if (from === to) return;
     const move: { from: string; to: string } = { from, to };
     const same = cur.premove?.from === from && cur.premove?.to === to;
@@ -931,6 +1052,9 @@ export function Play({
         thinkMode: settings.botThink === 'quick' ? 'quick' : 'realistic',
         signal: abort.signal,
         onStage: (stage) => setBotStage(stage),
+        onDecision: (preview) => {
+          if (tokenRef.current === token) setBotPreview(preview);
+        },
       });
       if (abort.signal.aborted || tokenRef.current !== token || stateRef.current?.token !== token || stateRef.current.status !== 'playing') return;
       const live = stateRef.current;
@@ -957,6 +1081,7 @@ export function Play({
       }
 
       setBotInfo({ ...res, warnings: res.warnings });
+      setBotPreview(null);
       // The bot move is at this 1-based ply. Open its explanation at once so
       // every bot move shows the surface idea and the deeper idea.
       const botPly = live.moves.length + 1;
@@ -971,6 +1096,7 @@ export function Play({
         tokenRef.current++;
         const overState = { ...finalState, token: tokenRef.current, premove: null };
         commit(overState);
+        setTacticsPly(null);
         showBotExplanation();
         setShowResult(true);
         setBotStage('');
@@ -978,6 +1104,7 @@ export function Play({
         playGameEndSound(finalState.result.outcome, finalState.result.termination, settings.sound);
       } else {
         commit(finalState);
+        setTacticsPly(null);
         showBotExplanation();
         setBotStage('');
         setThinking(false);
@@ -987,6 +1114,7 @@ export function Play({
       if ((err as Error).name === 'AbortError' || abort.signal.aborted || tokenRef.current !== token) return;
       if (stateRef.current?.status === 'over') return;
       setEngineError((err as Error).message || 'The bot could not move.');
+      setBotPreview(null);
       setBotStage('');
       setThinking(false);
     } finally {
@@ -997,13 +1125,13 @@ export function Play({
 
   // Trigger the bot whenever it is its turn and no request is in flight.
   useEffect(() => {
-    if (!ready || !configReady) return;
+    if (!ready || !configReady || botHold || customBotMove) return;
     const cur = stateRef.current;
     if (!cur || cur.status !== 'playing' || cur.turn !== cur.botColor) return;
     if (botBusyRef.current) return;
     void runBotMove(cur.token);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.fen, state.status, state.turn, state.token, configReady, ready]);
+  }, [state.fen, state.status, state.turn, state.token, configReady, ready, botHold, customBotMove]);
 
   // Clean up on unmount.
   useEffect(() => {
@@ -1011,6 +1139,7 @@ export function Play({
       abortRef.current?.abort();
       reviewAbortRef.current?.abort();
       tokenRef.current++;
+      tacticsRequestRef.current++;
       botBusyRef.current = false;
     };
   }, []);
@@ -1035,8 +1164,9 @@ export function Play({
       : state.lastMove;
   const viewingHistory = activeViewPly !== null && activeViewPly < totalPlies;
   const live = state.status === 'playing' && activeViewPly === null;
-  const movableColor: Color | null = live && state.turn === state.playerColor ? state.playerColor : null;
-  const premoveColor: Color | null = live && state.turn === state.botColor ? state.playerColor : null;
+  const customBotActive = customBotMove && live && state.turn === state.botColor;
+  const movableColor: Color | null = customBotActive ? state.botColor : live && state.turn === state.playerColor ? state.playerColor : null;
+  const premoveColor: Color | null = live && state.turn === state.botColor && !customBotMove ? state.playerColor : null;
   const orientation: Color = flipped ? (state.playerColor === 'w' ? 'b' : 'w') : state.playerColor;
 
   const appearance = {
@@ -1055,7 +1185,7 @@ export function Play({
   }
 
   const moveOpening = useMemo(() => classifyOpening(state.moves.map((m) => m.san)), [state.moves]);
-  const canTakeback = state.moves.some((m) => m.color === state.playerColor);
+  const canTakeback = state.moves.length > 0;
 
   const liveAccuracy = useMemo(() => {
     const totals: Record<Color, { sum: number; count: number }> = {
@@ -1102,30 +1232,53 @@ export function Play({
     setShowResult(false);
     setExplainPly(ply);
     requestExplanation(ply);
+    setTacticsPly(ply);
     if (ply >= totalPlies) setViewPly(null);
     else setViewPly(ply);
   };
 
   const returnToLive = () => {
     setViewPly(null);
+    setTacticsPly(null);
     const latest = stateRef.current?.moves.length ?? 0;
     setExplainPly(latest > 0 ? latest : null);
     if (latest > 0) requestExplanation(latest);
   };
 
-  /** Undo the player's last move and every move after it (the bot's reply). */
+  /** Turn custom bot move mode on or off. Turning it on cancels a bot search in flight. */
+  const toggleCustomBotMove = () => {
+    if (stateRef.current?.status !== 'playing') return;
+    setCustomBotMove((on) => {
+      const next = !on;
+      if (next) {
+        abortRef.current?.abort();
+        abortRef.current = null;
+        botBusyRef.current = false;
+        setThinking(false);
+        setBotStage('');
+        setBotPreview(null);
+        setEngineError(null);
+        setPendingPromotion(null);
+        setBotHold(false);
+      }
+      return next;
+    });
+  };
+
+  /** Let the bot move after a takeback paused it. */
+  const playHeldBotMove = () => {
+    const cur = stateRef.current;
+    if (!cur || cur.status !== 'playing' || cur.turn !== cur.botColor || customBotMove) return;
+    setBotHold(false);
+    botBusyRef.current = false;
+    void runBotMove(cur.token);
+  };
+
+  /** Roll back exactly one move (one ply). If the bot is next, it waits so a second click can undo more. */
   const takeback = () => {
     const cur = stateRef.current;
-    if (!cur) return;
-    let cut = -1;
-    for (let i = cur.moves.length - 1; i >= 0; i--) {
-      if (cur.moves[i].color === cur.playerColor) {
-        cut = i;
-        break;
-      }
-    }
-    if (cut < 0) return;
-    const kept = cur.moves.slice(0, cut);
+    if (!cur || cur.moves.length === 0) return;
+    const kept = cur.moves.slice(0, -1);
     const chess = new Chess();
     try {
       for (const m of kept) chess.move(uciToMove(m.uci));
@@ -1138,11 +1291,19 @@ export function Play({
     botBusyRef.current = false;
     setThinking(false);
     setBotStage('');
+    setBotPreview(null);
     setEngineError(null);
     setPendingPromotion(null);
     setResignOpen(false);
     setShowResult(false);
     setBotInfo(null);
+    setCustomBotMove(false);
+    setTacticsPly(null);
+    setTacticsReport(null);
+    setTacticsLoading(false);
+    setTacticsError(null);
+    tacticsRequestRef.current++;
+    setThreatsPly(null);
     reviewAbortRef.current?.abort();
     setReview(null);
     setReviewRunning(false);
@@ -1158,6 +1319,8 @@ export function Play({
     if (cur.status === 'over') removeHistoryGame(activeIdRef.current);
     const last = kept[kept.length - 1];
     chessRef.current = chess;
+    const holdBot = chess.turn() === cur.botColor && kept.length > 0 && !chess.isGameOver();
+    setBotHold(holdBot);
     commit({
       ...cur,
       token,
@@ -1214,10 +1377,210 @@ export function Play({
     };
   }, [showEval, displayFen, ready, configReady]);
 
+  /* --------------------------- top move suggestions --------------------------- */
+  useEffect(() => {
+    if (!legend || !showTopMoves || !ready || !configReady) return;
+    const fen = displayFen;
+    let terminal = false;
+    try {
+      const position = new Chess(fen);
+      terminal = position.isCheckmate() || position.isGameOver();
+    } catch {
+      terminal = true;
+    }
+    if (terminal) {
+      setTopMoves(null);
+      setTopMovesError(null);
+      setTopMovesLoading(false);
+      return;
+    }
+    let cancelled = false;
+    const depth = 12;
+    setTopMovesLoading(true);
+    setTopMovesError(null);
+    const timer = window.setTimeout(() => {
+      getStockfish()
+        .analyze(fen, { depth, multipv: 3 })
+        .then((res) => {
+          if (cancelled) return;
+          const side: Color = fen.split(' ')[1] === 'b' ? 'b' : 'w';
+          setTopMoves({ fen, depth, side, moves: buildTopMoves(fen, res.lines, 3) });
+          setTopMovesLoading(false);
+        })
+        .catch((err: unknown) => {
+          if (cancelled) return;
+          setTopMoves(null);
+          setTopMovesError(err instanceof Error ? err.message : 'Stockfish could not analyse this position.');
+          setTopMovesLoading(false);
+        });
+    }, 150);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [legend, showTopMoves, displayFen, ready, configReady]);
+
+  // Clear a hint when the position changes; late engine results are ignored.
+  useEffect(() => {
+    hintRequestRef.current++;
+    setHint(null);
+    setHintError(null);
+    setHintLoading(false);
+  }, [displayFen]);
+
   const evalForFen = evalInfo && evalInfo.fen === displayFen ? evalInfo.cp : null;
   const evalWhitePct = evalForFen === null ? 50 : evalBarWhitePercent(evalForFen);
+  const positionFactors = useMemo(() => buildPositionFactors(displayFen), [displayFen]);
   const evalLabel = evalForFen === null ? '…' : formatEval(evalForFen);
   const whiteOnTop = orientation === 'b';
+  const topMovesForFen = topMoves && topMoves.fen === displayFen ? topMoves : null;
+  const lastBotDecisionPly = (() => {
+    if (!botInfo) return null;
+    for (let i = state.moves.length - 1; i >= 0; i--) {
+      const move = state.moves[i];
+      if (move.color === state.botColor && move.uci === botInfo.uci) return i + 1;
+    }
+    return null;
+  })();
+  const botPreviewLive =
+    botPreview && live && state.turn === state.botColor && botPreview.fen === state.fen ? botPreview : null;
+  const botThinkingNow = live && state.turn === state.botColor && !customBotMove && !botHold && !botPreviewLive;
+  const botTopChoices = botPreviewLive
+    ? topBotMoves(botPreviewLive.decision, botPreviewLive.uci, 3)
+    : botInfo
+      ? topBotMoves(botInfo.decision, botInfo.uci, 3)
+      : [];
+  const botTopUsedBook = botPreviewLive ? botPreviewLive.usedBook : botInfo?.usedBook ?? false;
+  const botTopMode = botPreviewLive ? botPreviewLive.mode : botInfo?.mode ?? null;
+  const botTopSourceLabel = botTopUsedBook
+    ? 'Opening book'
+    : botTopMode === 'maia+stockfish+history'
+      ? 'Maia-3 + Stockfish + history'
+      : botTopMode === 'maia+history'
+        ? 'Maia-3 + history (Stockfish unavailable)'
+        : 'Stockfish + history (Maia unavailable)';
+  const botTopSubtitle = botPreviewLive
+    ? `${botName} is choosing now · ${botTopUsedBook ? 'opening book' : botTopSourceLabel}`
+    : botInfo
+      ? `${botThinkingNow ? `${botName} is choosing its next move · last turn shown` : `Last bot turn${lastBotDecisionPly ? ` · move ${Math.ceil(lastBotDecisionPly / 2)}${lastBotDecisionPly % 2 === 1 ? '.' : '...'}` : ''}`} · ${botTopUsedBook ? 'opening book' : botTopSourceLabel}`
+      : botThinkingNow
+        ? `${botName} is choosing its move. The top 3 chances will appear here in a moment.`
+        : 'Probabilities appear when the bot has a move to choose.';
+  const botTopChosen = botPreviewLive
+    ? { san: botPreviewLive.san, uci: botPreviewLive.uci, probability: botPreviewLive.decision.chosen.probability }
+    : botInfo
+      ? { san: botInfo.san, uci: botInfo.uci, probability: botInfo.decision.chosen.probability }
+      : null;
+  const botTopChosenInList = botTopChosen ? botTopChoices.some((c) => c.uci === botTopChosen.uci) : true;
+  const hintForFen = hint && hint.fen === displayFen ? hint : null;
+  const canHint = live && state.turn === state.playerColor;
+
+  const clearHint = () => {
+    hintRequestRef.current++;
+    setHint(null);
+    setHintError(null);
+    setHintLoading(false);
+  };
+
+  const requestHint = async () => {
+    if (!canHint || hintLoading || !ready || !configReady) return;
+    const fen = displayFen;
+    const requestId = ++hintRequestRef.current;
+    setHintError(null);
+    const cached = topMovesForFen?.moves[0];
+    if (cached) {
+      const built = buildHint(fen, cached.uci);
+      if (built) {
+        setHint(built);
+        return;
+      }
+    }
+    setHintLoading(true);
+    try {
+      const res = await getStockfish().analyze(fen, { depth: 12, multipv: 1 });
+      if (hintRequestRef.current !== requestId) return;
+      const uci = res.lines[0]?.pv[0] ?? res.bestMove;
+      const built = buildHint(fen, uci);
+      if (!built) throw new Error('Stockfish did not return a legal move.');
+      setHint(built);
+    } catch (err) {
+      if (hintRequestRef.current !== requestId) return;
+      setHintError(err instanceof Error ? err.message : 'Stockfish could not find a hint.');
+    } finally {
+      if (hintRequestRef.current === requestId) setHintLoading(false);
+    }
+  };
+
+  // The move explanation shown in the balloon, including the last finished
+  // text while the next move is still being checked.
+  const explanationView = (() => {
+    if (explainPly === null || !state.moves[explainPly - 1]) return null;
+    const targetMove = state.moves[explainPly - 1];
+    const exp = explanations[explainPly];
+    const pending = !!explainPending[explainPly];
+    const err = explainErrors[explainPly];
+    let shownPly = explainPly;
+    let shownExp = exp;
+    if (!exp && !err) {
+      const ready = Object.keys(explanations)
+        .map(Number)
+        .filter((p) => p !== explainPly && explanations[p] && state.moves[p - 1]);
+      const earlier = ready.filter((p) => p < explainPly);
+      const fallback = earlier.length ? Math.max(...earlier) : ready.length ? Math.max(...ready) : null;
+      if (fallback !== null && explanations[fallback]) {
+        shownPly = fallback;
+        shownExp = explanations[fallback];
+      }
+    }
+    return { targetPly: explainPly, targetMove, exp, pending, err, shownPly, shownExp, shownMove: state.moves[shownPly - 1] ?? targetMove };
+  })();
+
+  // Threats are tied to the move whose position is on the board, so they clear
+  // as soon as a new move is played or another move is selected.
+  const threatPly = activeViewPly !== null ? activeViewPly : totalPlies;
+  const threatsOpen = threatsPly !== null && threatsPly === threatPly;
+  const threatMove = threatPly >= 1 ? state.moves[threatPly - 1] ?? null : null;
+  const threatReport: ThreatReport | null = (() => {
+    if (!threatsOpen || !threatMove) return null;
+    try {
+      return buildThreatReport(replay.positions[threatPly - 1] ?? START_FEN, threatMove.uci);
+    } catch {
+      return null;
+    }
+  })();
+  const threatArrows = threatReport ? threatReport.threats.map((t) => ({ from: t.from, to: t.to, color: t.color })) : [];
+  const threatMarkers = threatReport ? threatReport.threats.map((t) => ({ square: t.to, label: '!', color: t.color })) : [];
+  const threatSquares = threatReport ? [...new Set(threatReport.threats.map((t) => t.to))] : [];
+
+  // Tactics finder data for the move currently selected in the panel.
+  const tacticsMove = tacticsPly !== null && tacticsPly >= 1 ? state.moves[tacticsPly - 1] ?? null : null;
+  const tacticsForPly =
+    tacticsPly !== null && tacticsReport && tacticsReport.fen === (replay.positions[tacticsPly] ?? '')
+      ? tacticsReport
+      : null;
+  const tacticsArrows = tacticsForPly ? tacticsForPly.arrows : [];
+  const currentMovePly = activeViewPly ?? totalPlies;
+
+  // Review icon (?? for a blunder, !! for a brilliant) over the moved piece.
+  const activeReviewBadge = (() => {
+    if (!review || currentMovePly < 1) return null;
+    const item = review.groups.flatMap((group) => group.items).find((entry) => entry.ply === currentMovePly);
+    if (!item || (item.cls !== 'blunder' && item.cls !== 'brilliant')) return null;
+    const move = state.moves[currentMovePly - 1];
+    if (!move) return null;
+    return { square: move.uci.slice(2, 4), cls: item.cls };
+  })();
+  const reviewMarkers: BoardMarker[] = activeReviewBadge
+    ? [
+        {
+          square: activeReviewBadge.square,
+          label: activeReviewBadge.cls === 'blunder' ? '??' : '!!',
+          color: activeReviewBadge.cls === 'blunder' ? '#e0524d' : '#1fb8a8',
+          tone: activeReviewBadge.cls,
+        },
+      ]
+    : [];
+  const reviewDimmedSquares = activeReviewBadge ? [activeReviewBadge.square] : [];
 
   // For the result modal's material count.
   const result = state.result;
@@ -1227,11 +1590,11 @@ export function Play({
       <div className="page-header">
         <div>
           <div className="eyebrow">Play</div>
-          <h1 className="page-title">{legend ? `Face ${legend.name}` : 'Face your blend'}</h1>
+          <h1 className="page-title">{pageTitle}</h1>
           <p className="page-subtitle">
             {legend
               ? `A stylised legend bot: it opens with ${legend.name}'s signature lines, then plays with Maia-3 human move predictions and a Stockfish quality check at the bot strength of about ${legend.strength} Elo.`
-              : "Every bot move combines Maia-3's human move predictions at the blended Elo, the player's learned history, and a Stockfish quality check for the chosen difficulty."}
+              : `${customBlendName ? `${customBlendName}: ` : ''}${blend.style.summary} Every bot move combines Maia-3 human move predictions at the blended Elo, the players' learned history, and a Stockfish quality check for the chosen difficulty.`}
           </p>
         </div>
         <div className="page-actions">
@@ -1263,10 +1626,14 @@ export function Play({
                       </button>
                     )}
                     <Badge tone="green">{effectiveElo} Elo</Badge>
-                    <span className="live-accuracy" title="Live accuracy from the moves played so far">
-                      Acc {botAccuracy === null ? '—' : `${botAccuracy.toFixed(1)}%`}
+                    <span className="live-accuracy" title="Live accuracy from the moves played so far, using the same Stockfish formula as the game review">
+                      Accuracy {botAccuracy === null ? '—' : `${botAccuracy.toFixed(1)}%`}
                     </span>
-                    {legend && <span className="player-bar-hint">{legend.signature}</span>}
+                    {legend ? (
+                      <span className="player-bar-hint">{legend.signature}</span>
+                    ) : blend.style.traits.length > 0 && (
+                      <span className="player-bar-hint">{blend.style.traits.slice(0, 3).join(' · ')}</span>
+                    )}
                     {topActive && thinking && (
                       <span className="thinking-pill">
                         <span className="thinking-dots"><i /><i /><i /></span> thinking
@@ -1291,26 +1658,8 @@ export function Play({
               </div>
 
               <div className="move-balloon-slot">
-              {explainPly !== null && state.moves[explainPly - 1] ? (() => {
-                const targetMove = state.moves[explainPly - 1];
-                const exp = explanations[explainPly];
-                const pending = !!explainPending[explainPly];
-                const err = explainErrors[explainPly];
-                // Keep the last finished idea text on screen while the next move is checked.
-                let shownPly = explainPly;
-                let shownExp = exp;
-                if (!exp && !err) {
-                  const ready = Object.keys(explanations)
-                    .map(Number)
-                    .filter((p) => p !== explainPly && explanations[p] && state.moves[p - 1]);
-                  const earlier = ready.filter((p) => p < explainPly);
-                  const fallback = earlier.length ? Math.max(...earlier) : ready.length ? Math.max(...ready) : null;
-                  if (fallback !== null && explanations[fallback]) {
-                    shownPly = fallback;
-                    shownExp = explanations[fallback];
-                  }
-                }
-                const shownMove = state.moves[shownPly - 1] ?? targetMove;
+              {explanationView ? (() => {
+                const { targetPly, targetMove, exp, pending, err, shownPly, shownExp, shownMove } = explanationView;
                 const tone = shownExp
                   ? shownExp.cls === 'blunder' || shownExp.cls === 'mistake'
                     ? 'red'
@@ -1335,25 +1684,100 @@ export function Play({
                         )}
                         {pending && !exp && (
                           <span className="move-balloon-pending">
-                            <LoaderCircle size={12} className="spin" /> Checking {moveLabel(explainPly, targetMove.san)}…
+                            <LoaderCircle size={12} className="spin" /> Checking {moveLabel(targetPly, targetMove.san)}…
                           </span>
                         )}
                       </span>
-                      <button type="button" className="icon-btn" onClick={() => setExplainPly(null)} aria-label="Close move explanation">
-                        <X size={15} />
-                      </button>
+                      <span className="move-balloon-actions">
+                        {shownExp && (
+                          <button
+                            type="button"
+                            className={`balloon-threats-btn ${currentMovePly >= 1 && tacticsPly === currentMovePly ? 'is-active' : ''}`}
+                            onClick={() => {
+                              if (currentMovePly < 1) return;
+                              setTacticsPly((current) => (current === currentMovePly ? null : currentMovePly));
+                            }}
+                            aria-pressed={currentMovePly >= 1 && tacticsPly === currentMovePly}
+                            title="Show tactics and ideas for the position after this move"
+                          >
+                            <Crosshair size={13} /> Tactics
+                          </button>
+                        )}
+                        {shownExp && (
+                          <button
+                            type="button"
+                            className={`balloon-threats-btn ${threatsOpen ? 'is-active' : ''}`}
+                            onClick={() => setThreatsPly((current) => (current === threatPly ? null : threatPly))}
+                            aria-pressed={threatsOpen}
+                            title="Highlight the threats from this move and show the board dynamics"
+                          >
+                            <Target size={13} /> Threats
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          onClick={() => {
+                            setExplainPly(null);
+                            setThreatsPly(null);
+                          }}
+                          aria-label="Close move explanation"
+                        >
+                          <X size={15} />
+                        </button>
+                      </span>
                     </div>
                     {shownExp ? (
-                      <div className="move-balloon-ideas">
-                        <div className="move-idea">
-                          <span>Surface idea</span>
-                          <p>{shownExp.surface}</p>
+                      threatsOpen ? (
+                        <div className="move-balloon-ideas threat-ideas">
+                          <div className="move-idea">
+                            <span>Threats{threatMove ? ` after ${moveLabel(threatPly, threatMove.san)}` : ''}</span>
+                            {threatReport ? (
+                              threatReport.threats.length > 0 ? (
+                                <ul className="threat-list">
+                                  {threatReport.threats.map((threat) => (
+                                    <li key={`${threat.from}-${threat.to}-${threat.kind}`} className={`threat-item is-${threat.kind}`}>
+                                      <i style={{ background: threat.color }} />
+                                      <span>{threat.label}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                <p>
+                                  {threatReport.checkmate
+                                    ? 'Checkmate. The game ends here.'
+                                    : `${threatReport.givenCheck ? 'The move gives check. ' : ''}No new capture or mate threat.${threatReport.ongoingCount > 0 ? ` ${threatReport.ongoingCount} older threat${threatReport.ongoingCount === 1 ? '' : 's'} still on the board.` : ''}`}
+                                </p>
+                              )
+                            ) : (
+                              <p>No move to analyse for threats.</p>
+                            )}
+                          </div>
+                          <div className="move-idea">
+                            <span>Board dynamics</span>
+                            {threatReport ? (
+                              <ul className="dynamics-list">
+                                {threatReport.dynamics.map((line, index) => (
+                                  <li key={index}>{line}</li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <p>Make a move to see the board dynamics.</p>
+                            )}
+                          </div>
                         </div>
-                        <div className="move-idea">
-                          <span>Deeper idea</span>
-                          <p>{shownExp.deeper}</p>
+                      ) : (
+                        <div className="move-balloon-ideas">
+                          <div className="move-idea">
+                            <span>Surface idea</span>
+                            <p>{shownExp.surface}</p>
+                          </div>
+                          <div className="move-idea">
+                            <span>Deeper idea</span>
+                            <p>{shownExp.deeper}</p>
+                          </div>
                         </div>
-                      </div>
+                      )
                     ) : err ? (
                       <p className="move-balloon-error">{err}</p>
                     ) : (
@@ -1388,16 +1812,35 @@ export function Play({
 
               <div className="play-board-holder">
                 <div className="play-board-stage">
-                  {showEval && (
-                    <div className="eval-bar" role="img" aria-label={`Stockfish evaluation ${evalLabel} for White`}>
-                      <div className="eval-bar-track" style={{ flexDirection: whiteOnTop ? 'column' : 'column-reverse' }}>
-                        <div className="eval-bar-white" style={{ height: `${evalWhitePct}%` }} />
-                        <div className="eval-bar-black" style={{ height: `${100 - evalWhitePct}%` }} />
+                  <div className={`play-board-main${showEval ? ' has-eval' : ''}`}>
+                    {showEval && (
+                      <div className="eval-bar" role="img" aria-label={`Stockfish evaluation ${evalLabel} for White`}>
+                        <div className="eval-bar-track" style={{ flexDirection: whiteOnTop ? 'column' : 'column-reverse' }}>
+                          <div className="eval-bar-white" style={{ height: `${evalWhitePct}%` }} />
+                          <div className="eval-bar-black" style={{ height: `${100 - evalWhitePct}%` }} />
+                        </div>
+                        <span className="eval-bar-value" title="Stockfish 19 evaluation from White's view, depth 8">{evalLabel}</span>
                       </div>
-                      <span className="eval-bar-value" title="Stockfish 19 evaluation from White's view, depth 8">{evalLabel}</span>
+                    )}
+                    <div className="position-factors" aria-label="Position factors beside the evaluation bar">
+                      <span className="position-factors-title">Position factors</span>
+                      {positionFactors.factors.map((factor, index) => (
+                        <div
+                          className="position-factor"
+                          key={factor.key}
+                          title={`${factor.label}: White ${factor.whiteScore}, Black ${factor.blackScore}`}
+                        >
+                          <span className="position-factor-label">
+                            <i>{index + 1}</i>
+                            {factor.label}
+                          </span>
+                          <span className={`position-factor-verdict is-${factor.verdict}`}>
+                            {factor.verdict === 'white' ? 'White' : factor.verdict === 'black' ? 'Black' : 'Equal'}
+                          </span>
+                        </div>
+                      ))}
                     </div>
-                  )}
-                  <div className="play-board-canvas">
+                    <div className="play-board-canvas">
                     <Board
                       fen={displayFen}
                       orientation={orientation}
@@ -1412,9 +1855,15 @@ export function Play({
                       animations={settings.animations}
                       interactive={live}
                       annotationTool={annotationTool}
+                      hintSquare={canHint ? hintForFen?.from ?? null : null}
+                      arrows={[...threatArrows, ...tacticsArrows]}
+                      markers={[...threatMarkers, ...reviewMarkers]}
+                      threatSquares={threatSquares}
+                      dimmedSquares={reviewDimmedSquares}
                       size="play"
                       resetKey={`${state.token}-${activeViewPly === null ? 'live' : activeViewPly}-${clearMarksKey}`}
                     />
+                    </div>
                   </div>
                 </div>
                 {viewingHistory && (
@@ -1449,8 +1898,8 @@ export function Play({
                   <div className="player-bar-name">
                     <strong>You</strong>
                     <Badge tone="neutral">{state.playerColor === 'w' ? 'White' : 'Black'}</Badge>
-                    <span className="live-accuracy" title="Live accuracy from the moves played so far">
-                      Acc {playerAccuracy === null ? '—' : `${playerAccuracy.toFixed(1)}%`}
+                    <span className="live-accuracy" title="Live accuracy from the moves played so far, using the same Stockfish formula as the game review">
+                      Accuracy {playerAccuracy === null ? '—' : `${playerAccuracy.toFixed(1)}%`}
                     </span>
                     {live && state.turn === state.botColor && state.premove && (
                       <Badge tone="amber">Premove queued: {state.premove.from}–{state.premove.to}</Badge>
@@ -1479,6 +1928,41 @@ export function Play({
                   title="Show or hide the Stockfish evaluation bar"
                 >
                   <BarChart3 size={15} /> Eval bar
+                </Button>
+                {legend && (
+                  <Button
+                    variant={showTopMoves ? 'secondary' : 'ghost'}
+                    size="sm"
+                    aria-pressed={showTopMoves}
+                    onClick={() => setShowTopMoves((v) => !v)}
+                    title="Show the top 3 recommended moves and their evaluations"
+                  >
+                    <Lightbulb size={15} /> Top 3 moves
+                  </Button>
+                )}
+                <Button
+                  variant={hintForFen ? 'secondary' : 'ghost'}
+                  size="sm"
+                  aria-pressed={!!hintForFen}
+                  aria-busy={hintLoading}
+                  onClick={() => {
+                    if (hintForFen) clearHint();
+                    else void requestHint();
+                  }}
+                  disabled={!canHint && !hintForFen}
+                  title={canHint ? 'Highlight the piece for Stockfish’s top move' : 'Hint is available on your turn'}
+                >
+                  {hintLoading ? <LoaderCircle size={15} className="spin" /> : <Lightbulb size={15} />} {hintLoading ? 'Finding hint…' : 'Hint'}
+                </Button>
+                <Button
+                  variant={customBotMove ? 'secondary' : 'ghost'}
+                  size="sm"
+                  aria-pressed={customBotMove}
+                  onClick={toggleCustomBotMove}
+                  disabled={state.status !== 'playing' || activeViewPly !== null}
+                  title="Make the bot's next move yourself"
+                >
+                  <Bot size={15} /> Custom bot move
                 </Button>
                 <Button
                   variant={annotationTool === 'arrow' ? 'secondary' : 'ghost'}
@@ -1514,7 +1998,226 @@ export function Play({
                     ? 'Highlight tool is on. Click a square to highlight it. Click Highlight again to move pieces.'
                     : 'Drag or tap to move. On the bot\u2019s turn, drag your piece to queue a premove. Right-click a square to highlight; right-drag to draw an arrow. You can also use the Arrow and Highlight tools.'}
               </span>
+              {hintForFen && canHint && (
+                <span className="hint-note" role="status">
+                  <Lightbulb size={14} /> Hint: move the {hintForFen.piece} on {hintForFen.from}.
+                </span>
+              )}
+              {hintError && <span className="hint-error" role="alert">{hintError}</span>}
+              {customBotMove && state.status === 'playing' && (
+                <span className="custom-move-note" role="status">
+                  <Bot size={14} />{' '}
+                  {live && state.turn === state.botColor
+                    ? `Custom bot move is on. Move a ${botName} piece on the board.`
+                    : 'Custom bot move is on. Make your move, then move the bot piece.'}
+                  <button type="button" className="link-btn" onClick={() => setCustomBotMove(false)}>
+                    Cancel
+                  </button>
+                </span>
+              )}
             </div>
+
+            {tacticsPly !== null && (
+              <Card className="tactics-finder-card">
+                <CardHeader
+                  icon={<Crosshair size={18} />}
+                  title="Tactics finder"
+                  subtitle={
+                    tacticsMove && tacticsPly !== null
+                      ? `Position after ${moveLabel(tacticsPly, tacticsMove.san)} · Stockfish 19 · depth 12`
+                      : 'Position tactics and ideas · Stockfish 19 · depth 12'
+                  }
+                  action={
+                    <Button variant="ghost" size="sm" onClick={() => setTacticsPly(null)}>
+                      <X size={14} /> Close
+                    </Button>
+                  }
+                />
+                {tacticsLoading || (!tacticsForPly && !tacticsError) ? (
+                  <div className="top-moves-state">
+                    <LoaderCircle size={15} className="spin" /> Stockfish is finding tactics and ideas…
+                  </div>
+                ) : tacticsError ? (
+                  <p className="top-moves-error">{tacticsError}</p>
+                ) : tacticsForPly ? (
+                  <div className="tactics-finder-body">
+                    <p className="tactics-summary">{tacticsForPly.summary}</p>
+                    {tacticsForPly.motifs.length > 0 && (
+                      <section className="analysis-plan-section">
+                        <h5>Tactical chances for {tacticsForPly.sideName}</h5>
+                        <ul className="analysis-plan-list">
+                          {tacticsForPly.motifs.map((motif, index) => (
+                            <li key={`${motif.kind}-${index}`} className={`tactics-motif is-${motif.kind}`}>
+                              <strong>{motif.title}:</strong> {motif.detail}
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    )}
+                    {tacticsForPly.candidates.length > 0 && (
+                      <section className="analysis-plan-section">
+                        <h5>Best moves and detailed explanation</h5>
+                        <ol className="tactics-candidates">
+                          {tacticsForPly.candidates.map((candidate, index) => (
+                            <li className="tactics-candidate" key={`${candidate.rank}-${candidate.uci}`}>
+                              <div className="tactics-candidate-head">
+                                <span
+                                  className="tactics-candidate-dot"
+                                  style={{ background: tacticsForPly.arrows[index]?.color ?? '#8be36b' }}
+                                />
+                                <strong>{candidate.label}</strong>
+                                <span className="tactics-candidate-eval">{candidate.evalText}</span>
+                              </div>
+                              <div className="tactics-tags">
+                                {candidate.tags.map((tag) => (
+                                  <span key={tag}>{tag}</span>
+                                ))}
+                              </div>
+                              <p>{candidate.explanation}</p>
+                            </li>
+                          ))}
+                        </ol>
+                        <p className="tactics-note">Arrows on the board show these candidate moves. Evaluation is from White&apos;s view.</p>
+                      </section>
+                    )}
+                    {tacticsForPly.ideas.length > 0 && (
+                      <section className="analysis-plan-section">
+                        <h5>Ideas on this board</h5>
+                        <ul className="analysis-plan-list">
+                          {tacticsForPly.ideas.map((idea, index) => (
+                            <li key={index}>
+                              <strong>{idea.title}:</strong> {idea.detail}
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    )}
+                    <section className="analysis-plan-section">
+                      <h5>
+                        Opening plan
+                        {tacticsForPly.opening.eco ? ` · ${tacticsForPly.opening.eco}` : ''}
+                      </h5>
+                      <p className="analysis-plan-variation">{tacticsForPly.opening.name}</p>
+                      <ul className="analysis-plan-list">
+                        {tacticsForPly.opening.plans.map((text, index) => (
+                          <li key={index}>{text}</li>
+                        ))}
+                      </ul>
+                    </section>
+                  </div>
+                ) : null}
+              </Card>
+            )}
+
+            {legend && showTopMoves && (
+              <Card className="top-moves-card">
+                <CardHeader
+                  icon={<Lightbulb size={18} />}
+                  title="Top 3 recommended moves"
+                  subtitle={
+                    topMovesForFen
+                      ? `Stockfish 19 · depth ${topMovesForFen.depth} · ${topMovesForFen.side === 'w' ? 'White' : 'Black'} to move`
+                      : 'Stockfish 19 · depth 12'
+                  }
+                  action={
+                    <Button variant="ghost" size="sm" onClick={() => setShowTopMoves(false)}>
+                      <X size={14} /> Hide
+                    </Button>
+                  }
+                />
+                {topMovesLoading && !topMovesForFen ? (
+                  <div className="top-moves-state"><LoaderCircle size={15} className="spin" /> Stockfish is finding the top 3 moves…</div>
+                ) : topMovesError ? (
+                  <p className="top-moves-error">{topMovesError}</p>
+                ) : topMovesForFen && topMovesForFen.moves.length > 0 ? (
+                  <ol className="top-moves-list">
+                    {topMovesForFen.moves.map((move) => (
+                      <li className="top-move-row" key={`${move.rank}-${move.uci}`}>
+                        <span className="top-move-rank">{move.rank}</span>
+                        <strong className="top-move-san">{move.san}</strong>
+                        <span
+                          className={`top-move-eval ${move.whiteCp >= 0 ? 'is-white' : 'is-black'}`}
+                          title={`Evaluation: ${move.evalLabel} (from White's view)`}
+                        >
+                          {move.evalLabel}
+                        </span>
+                        <span className="top-move-line">
+                          {move.continuation.length ? move.continuation.join(' ') : 'Best move'}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="top-moves-state">No legal moves in this position.</p>
+                )}
+                <p className="top-moves-note">Evaluation is from White&apos;s view. A positive number favours White; a negative number favours Black. M means mate in that many moves.</p>
+              </Card>
+            )}
+
+            <Card className="bot-top-card">
+              <CardHeader
+                icon={<Bot size={18} />}
+                title={`${botName} top 3 moves`}
+                subtitle={botTopSubtitle}
+              />
+              <div className="bot-top-body">
+              {botThinkingNow && !botInfo ? (
+                <div className="top-moves-state">
+                  <LoaderCircle size={15} className="spin" /> {botName} is choosing its move. The top 3 chances will appear here in a moment.
+                </div>
+              ) : customBotMove && state.turn === state.botColor ? (
+                <p className="bot-top-empty">
+                  Custom bot move is on. Turn it off to let {botName} choose its move and show its top 3 chances.
+                </p>
+              ) : botTopChoices.length > 0 ? (
+                <>
+                  <ol className="bot-top-list">
+                    {botTopChoices.map((choice) => (
+                      <li className={`bot-top-row ${choice.chosen ? 'is-chosen' : ''}`} key={choice.uci}>
+                        <span className="bot-top-rank">{choice.rank}</span>
+                        <div className="bot-top-move">
+                          <div className="bot-top-move-head">
+                            <strong className="bot-top-san">{choice.san}</strong>
+                            {choice.chosen && (
+                              <span className="bot-top-badge">{botPreviewLive ? 'Bot’s pick' : 'Played'}</span>
+                            )}
+                          </div>
+                          {!botTopUsedBook && (
+                            <span className="bot-top-meta">
+                              Maia {Math.round(choice.maiaShare * 100)}% · history {Math.round(choice.historyShare * 100)}% ·{' '}
+                              {choice.cpl > 0 ? `−${Math.round(choice.cpl)} cp` : 'best'}
+                            </span>
+                          )}
+                        </div>
+                        <div className="bot-top-bar" aria-hidden="true">
+                          <i style={{ width: `${Math.max(2, choice.probability * 100)}%` }} />
+                        </div>
+                        <span className="bot-top-pct">{(choice.probability * 100).toFixed(1)}%</span>
+                      </li>
+                    ))}
+                  </ol>
+                  {botTopChosen && !botTopChosenInList && (
+                    <p className="bot-top-extra">
+                      The bot chose <strong>{botTopChosen.san}</strong> ({(botTopChosen.probability * 100).toFixed(1)}%), outside its top 3.
+                    </p>
+                  )}
+                  <p className="bot-top-note">
+                    {botTopUsedBook
+                      ? `Percentages are this bot’s opening-book weights. A move that occurs more often in its lines gets a higher chance. Only legal book moves are shown.`
+                      : botTopMode === 'maia+stockfish+history'
+                        ? `Percentages are this bot’s real pick chances, blended from Maia-3 policy, learned history, Stockfish move quality and the current difficulty. They sum to 100% over all legal moves.`
+                        : botTopMode === 'maia+history'
+                          ? `Percentages are this bot’s real pick chances, blended from Maia-3 policy, learned history and the current difficulty. Stockfish is unavailable, so quality filtering is off. They sum to 100% over all legal moves.`
+                          : `Percentages are this bot’s real pick chances, blended from Stockfish move quality, learned history and the current difficulty. Maia-3 is unavailable. They sum to 100% over all legal moves.`}
+                  </p>
+                </>
+              ) : (
+                <p className="bot-top-empty">
+                  Make a move and {botName}’s top 3 replies will appear here with the chance of each move. While {botName} thinks, the percentages update live.
+                </p>
+              )}
+              </div>
+            </Card>
 
             {thinking && (
               <div className="thinking-bar" role="status">
@@ -1609,6 +2312,7 @@ export function Play({
                 <>
                   <span className="legend-signature">{legend.signature}</span>
                   <p className="legend-bio">{legend.blurb}</p>
+                  <LegendOpenings legend={legend} />
                   <div className="legend-tags" aria-label="Play style">
                     {legend.style.map((trait) => (
                       <span className="legend-tag" key={trait}>{trait}</span>
@@ -1658,11 +2362,29 @@ export function Play({
                 </>
               ) : (
                 <>
+                  <div className="combined-style" aria-label="Combined playing style">
+                    <span className="legend-openings-label">Combined playing style</span>
+                    <div className="legend-tags">
+                      {blend.style.traits.length > 0 ? (
+                        blend.style.traits.map((trait) => (
+                          <span className="legend-tag" key={trait}>{trait}</span>
+                        ))
+                      ) : (
+                        <span className="legend-tag">No move data yet</span>
+                      )}
+                    </div>
+                    {blend.style.aggression !== null && (
+                      <small>
+                        Aggression {blend.style.aggression}/100
+                        {blend.style.endgame !== null ? ` · Endgame frequency ${blend.style.endgame}/100` : ''}
+                      </small>
+                    )}
+                  </div>
                   <div className="elo-pair">
                     <div>
                       <span>Blended base Elo</span>
                       <strong>{baseElo ? Math.round(baseElo) : '—'}</strong>
-                      <small>{baseSummary ? (baseSummary.games > 0 && baseSummary.ratingGames > 0 ? `${baseSummary.games} analyzed + ${baseSummary.ratingGames} rated games` : baseSummary.games > 0 ? `${baseSummary.games} analyzed of ${blend.rawSelectedGames} selected games` : baseSummary.ratingGames > 0 ? `${baseSummary.ratingGames} listed player ratings used` : 'historical player strength targets') : 'no analyzed games: Maia baseline 1500 used'}</small>
+                      <small>{baseSummary ? (baseSummary.games > 0 ? `${baseSummary.games} analyzed of ${blend.rawSelectedGames} selected games` : 'historical player strength targets') : 'no analyzed games: Maia baseline 1500 used'}</small>
                     </div>
                     <ChevronRight size={18} className="elo-arrow" />
                     <div>
@@ -1671,6 +2393,20 @@ export function Play({
                       <small>base {Math.round(baseUsed)} {difficulty === 0 ? '±0' : formatDifficulty(difficulty)}</small>
                     </div>
                   </div>
+                  {baseSummary && GAME_PHASES.some((phase) => baseSummary.phases[phase].elo !== null) && (
+                    <div className="phase-elo-grid play-phase-grid" aria-label="Estimated Elo by game phase">
+                      {GAME_PHASES.map((phase) => {
+                        const data = baseSummary.phases[phase];
+                        return (
+                          <div className="phase-elo-item" key={phase}>
+                            <span>{PHASE_LABEL[phase]}</span>
+                            <strong>{data.elo !== null ? Math.round(data.elo) : '—'}</strong>
+                            <small>{data.elo !== null ? `${data.moves} moves` : 'No data'}</small>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                   <div className="opponent-mix">
                     <div className="mix-row">
                       <span>Accounts</span>
@@ -1688,11 +2424,12 @@ export function Play({
                       <span>Learned history</span>
                       <strong>{blend.book.positionsCount.toLocaleString()} positions · {blend.book.sampleGames.toLocaleString()} games</strong>
                     </div>
-                    {blend.book.style.aggression !== null && (
+                    {blend.style.aggression !== null && (
                       <div className="mix-row">
-                        <span>Learned style</span>
+                        <span>Measured style</span>
                         <strong>
-                          Aggression {blend.book.style.aggression}/100
+                          Aggression {blend.style.aggression}/100
+                          {blend.style.endgame !== null ? ` · Endgame ${blend.style.endgame}/100` : ''}
                           {blend.book.thinkMedians.opening !== null ? ` · ~${Math.round(blend.book.thinkMedians.opening)}s opening moves` : ''}
                         </strong>
                       </div>
@@ -1801,12 +2538,20 @@ export function Play({
                   size="sm"
                   onClick={takeback}
                   disabled={!canTakeback}
-                  title="Roll back 1 move on the board: your last move and the bot's reply"
+                  title="Roll back 1 move. Click again to roll back the next move."
                 >
                   <Undo2 size={14} /> Takeback
                 </Button>
-                <span className="moves-takeback-note">Rolls back 1 move on the board</span>
+                <span className="moves-takeback-note">Rolls back 1 move per click. Two clicks undo both players&apos; last moves.</span>
               </div>
+              {botHold && !customBotMove && state.status === 'playing' && state.turn === state.botColor && (
+                <div className="bot-hold-note" role="status">
+                  <span>The bot is paused after takeback. Click Takeback again to undo one more move, or let the bot move.</span>
+                  <Button variant="secondary" size="sm" onClick={playHeldBotMove}>
+                    Play bot move
+                  </Button>
+                </div>
+              )}
               {state.premove && (
                 <div className="premove-note">
                   <Badge tone="amber">Premove</Badge> {state.premove.from}–{state.premove.to} will play automatically after the bot moves, if legal.
@@ -1851,7 +2596,7 @@ export function Play({
                   value={legendId ? `legend:${legendId}` : selectedBotId ? `bot:${selectedBotId}` : ''}
                   onChange={(e) => selectOpponent(e.target.value)}
                 >
-                  <option value="">Your blend (not a saved bot)</option>
+                  <option value="">{customBlendName ? `${customBlendName} (current blend)` : 'Your blend (not a saved bot)'}</option>
                   {bots.length > 0 && (
                     <optgroup label="Saved bots">
                       {bots.map((b) => (
@@ -1911,7 +2656,7 @@ export function Play({
                     {botInfo.decision.candidates
                       .filter((c) => c.allowed)
                       .sort((a, b) => b.probability - a.probability)
-                      .slice(0, 4)
+                      .slice(0, 3)
                       .map((c) => (
                         <div className={`candidate-row ${c.uci === botInfo.uci ? 'is-chosen' : ''}`} key={c.uci}>
                           <span className="candidate-san">{c.san}</span>
@@ -2029,7 +2774,7 @@ export function Play({
             <h3>{result.title}</h3>
             <p>{result.reason} · {state.moves.length} plies · {state.playerColor === 'w' ? 'You were White' : 'You were Black'} · opponent: {botName} ({formatDifficulty(difficulty)} offset, Maia-3 Elo input {effectiveElo}).</p>
             <div className="result-summary">
-              <div><span>{legend ? 'Bot strength target' : 'Base Elo used'}</span><strong>{Math.round(baseUsed)}</strong><small>{legend ? 'engine setting, not a historical rating' : baseSummary ? (baseSummary.games > 0 && baseSummary.ratingGames > 0 ? 'analyzed games, player ratings and legend targets' : baseSummary.games > 0 ? 'estimated from analyzed games and legend targets' : baseSummary.ratingGames > 0 ? 'listed player ratings and legend targets' : 'historical player strength targets') : 'baseline; no analyzed games'}</small></div>
+              <div><span>{legend ? 'Bot strength target' : 'Base Elo used'}</span><strong>{Math.round(baseUsed)}</strong><small>{legend ? 'engine setting, not a historical rating' : baseSummary ? (baseSummary.games > 0 ? 'estimated from analyzed games and legend targets' : 'historical player strength targets') : 'baseline; no analyzed games'}</small></div>
               <div><span>Difficulty</span><strong>{formatDifficulty(difficulty)}</strong><small>{DIFFICULTY_INFO[difficulty].title}</small></div>
               <div><span>Last bot move</span><strong>{botInfo?.san ?? '—'}</strong><small>{botInfo ? `${botInfo.mode} · ${(botInfo.elapsedMs / 1000).toFixed(1)}s` : 'No bot move recorded'}</small></div>
             </div>

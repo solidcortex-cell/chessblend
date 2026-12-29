@@ -142,6 +142,57 @@ describe('estimated Elo from engine analysis only', () => {
     expect(summarizeGameElo(games.filter((g) => g.analysis === undefined))).toBeNull();
   });
 
+  it('estimates opening, middlegame and endgame Elo from moves in each phase only', () => {
+    const game = analyzedGame('phased', 1500, 1500);
+    game.analysis = {
+      ...game.analysis!,
+      phases: {
+        w: {
+          opening: { moves: 4, acpl: 20, accuracy: 95, estElo: 2300 },
+          middlegame: { moves: 6, acpl: 60, accuracy: 82, estElo: 1650 },
+          endgame: { moves: 0, acpl: 0, accuracy: 0, estElo: null },
+        },
+        b: {
+          opening: { moves: 4, acpl: 30, accuracy: 90, estElo: 2000 },
+          middlegame: { moves: 6, acpl: 70, accuracy: 80, estElo: 1500 },
+          endgame: { moves: 0, acpl: 0, accuracy: 0, estElo: null },
+        },
+      },
+    };
+    const summary = summarizeGameElo([game])!;
+    expect(summary.elo).toBeCloseTo(1500, 10);
+    expect(summary.phases.opening.elo).toBe(2300);
+    expect(summary.phases.opening.moves).toBe(4);
+    expect(summary.phases.opening.games).toBe(1);
+    expect(summary.phases.middlegame.elo).toBe(1650);
+    expect(summary.phases.endgame.elo).toBeNull();
+    // White gets White's phase values and Black gets Black's.
+    expect(summarizeGameElo([{ ...game, playerColor: 'b' }])!.phases.opening.elo).toBe(2000);
+    // Site ratings still do not move any phase estimate.
+    const altered = { ...game, playerRating: 2900, opponentRating: 100 };
+    expect(summarizeGameElo([altered])!.phases.opening.elo).toBe(2300);
+  });
+
+  it('rebuilds phase Elo for stored analyses that predate phase summaries', () => {
+    const game = analyzedGame('legacy', 1500, 1500);
+    const assessment = (ply: number, san: string, uci: string) => ({
+      ply, uci, san, cpl: 0, cls: 'best' as const, evalBefore: 20, evalAfter: 20, sacrifice: false,
+    });
+    game.analysis = {
+      ...game.analysis!,
+      phases: undefined,
+      assessments: {
+        w: [assessment(0, 'e4', 'e2e4'), assessment(2, 'Nf3', 'g1f3'), assessment(4, 'Bb5', 'f1b5')],
+        b: [assessment(1, 'e5', 'e7e5'), assessment(3, 'Nc6', 'b8c6'), assessment(5, 'a6', 'a7a6')],
+      },
+    };
+    const summary = summarizeGameElo([game])!;
+    expect(summary.phases.opening.moves).toBe(3);
+    expect(summary.phases.opening.elo).toBe(2900);
+    expect(summary.phases.middlegame.elo).toBeNull();
+    expect(summary.phases.endgame.elo).toBeNull();
+  });
+
   it('weighted average uses blend weights and skips zero-weight games', () => {
     const a = analyzedGame('a', 1000, 1000);
     const b = analyzedGame('b', 2000, 2000);

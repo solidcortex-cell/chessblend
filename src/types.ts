@@ -35,6 +35,15 @@ export interface RawGame {
 }
 
 export type MoveClass = 'brilliant' | 'best' | 'excellent' | 'good' | 'inaccuracy' | 'mistake' | 'blunder';
+export type GamePhase = 'opening' | 'middlegame' | 'endgame';
+
+export interface PhaseAnalysis {
+  moves: number;
+  acpl: number;
+  accuracy: number;
+  /** Estimated Elo for moves in this phase, or null when the phase has no moves. */
+  estElo: number | null;
+}
 
 export interface MoveAssessment {
   ply: number;
@@ -68,8 +77,12 @@ export interface GameAnalysis {
   evals: number[];
   /** Best move UCI from each position; '' for terminal positions. */
   bestMoves: string[];
+  /** Top engine move UCIs from each position (up to 5), when available. */
+  topMoves?: string[][];
   assessments: { w: MoveAssessment[]; b: MoveAssessment[] };
   summary: { w: ColorAnalysis; b: ColorAnalysis };
+  /** Phase summaries are optional so older stored analyses still load. */
+  phases?: { w: Record<GamePhase, PhaseAnalysis>; b: Record<GamePhase, PhaseAnalysis> };
 }
 
 export interface StoredGame extends RawGame {

@@ -17,7 +17,8 @@ export interface BoardMarker {
   label: string;
   /** Badge background colour. Defaults to the brilliant teal. */
   color?: string;
-  tone?: 'brilliant';
+  /** Review markers sit in the centre of the square with a larger badge. */
+  tone?: 'brilliant' | 'blunder';
 }
 
 /** Pick dark or white text for a marker background so the symbol stays readable. */
@@ -54,6 +55,12 @@ interface BoardProps {
   size?: 'play' | 'viewer' | 'hero';
   arrows?: BoardArrow[];
   markers?: BoardMarker[];
+  /** Square of a piece to highlight, for example a hint from the top engine move. */
+  hintSquare?: string | null;
+  /** Squares to highlight as threats, for example targets of the previous move. */
+  threatSquares?: string[];
+  /** Pieces on these squares are shown at 75% opacity, for example under a review icon. */
+  dimmedSquares?: string[];
   resetKey?: string | number;
   className?: string;
 }
@@ -124,6 +131,9 @@ export function Board({
   size = 'play',
   arrows: externalArrows,
   markers,
+  hintSquare = null,
+  threatSquares,
+  dimmedSquares,
   resetKey,
   className = '',
 }: BoardProps) {
@@ -397,6 +407,8 @@ export function Board({
     }
   }
 
+  const threatSet = useMemo(() => new Set(threatSquares ?? []), [threatSquares]);
+  const dimmedSet = useMemo(() => new Set(dimmedSquares ?? []), [dimmedSquares]);
   const allArrows: BoardArrow[] = [...(externalArrows ?? []), ...userArrows];
   if (rightPreview && rightPreview.from !== rightPreview.to) allArrows.push({ from: rightPreview.from, to: rightPreview.to, color: '#f7d36b' });
 
@@ -427,6 +439,8 @@ export function Board({
             const isPremoveTo = premove?.to === square;
             const isCheck = board.checkSq === square;
             const hl = highlights[square] === true;
+            const isHint = hintSquare === square;
+            const isThreat = threatSet.has(square);
             const showRank = coordinates && (square[0] === files[0]);
             const showFile = coordinates && (square[1] === String(ranks[7]));
             return (
@@ -441,6 +455,8 @@ export function Board({
                   isCheck ? 'is-check' : '',
                   isPremoveTo ? 'is-premove' : '',
                   hl ? 'is-hl-red' : '',
+                  isHint ? 'is-hint' : '',
+                  isThreat ? 'is-threat' : '',
                 ].join(' ')}
               >
                 {isTarget && <span className={`move-hint ${pieceAt(fen, square) ? 'is-capture' : ''}`} />}
@@ -455,11 +471,14 @@ export function Board({
           {board.pieces.map((p) => {
             const pos = boardCoordinates(p.square, orientation);
             const dragged = dragSource === p.square;
+            const isHint = hintSquare === p.square;
+            const isThreat = threatSet.has(p.square);
+            const isDimmed = dimmedSet.has(p.square);
             return (
               <div
                 key={`${p.square}-${p.color}${p.type}`}
                 data-square={p.square}
-                className={`board-piece ${dragged ? 'is-dragging-source' : ''}`}
+                className={`board-piece ${dragged ? 'is-dragging-source' : ''} ${isHint ? 'is-hint' : ''} ${isThreat ? 'is-threat' : ''} ${isDimmed ? 'is-review-dimmed' : ''}`}
                 style={{ left: `${pos.file * 12.5}%`, top: `${pos.rank * 12.5}%` }}
               >
                 <Piece type={p.type} color={p.color} theme={appearance.pieceTheme} />
@@ -472,15 +491,16 @@ export function Board({
           <div className="board-markers" aria-hidden="true">
             {markers.map((marker, idx) => {
               const pos = boardCoordinates(marker.square, orientation);
-              const background = marker.color ?? '#22bfae';
+              const isReview = marker.tone === 'brilliant' || marker.tone === 'blunder';
+              const background = marker.color ?? (isReview ? (marker.tone === 'blunder' ? '#e0524d' : '#1fb8a8') : '#22bfae');
               const long = marker.label.length > 2;
               return (
                 <span
                   key={`${marker.square}-${idx}`}
-                  className="board-marker"
+                  className={`board-marker ${isReview ? `is-review is-${marker.tone}` : ''}`}
                   style={{
-                    left: `${(pos.file + (long ? 0.76 : 0.82)) * 12.5}%`,
-                    top: `${(pos.rank + 0.18) * 12.5}%`,
+                    left: `${(pos.file + (isReview ? 0.5 : long ? 0.76 : 0.82)) * 12.5}%`,
+                    top: `${(pos.rank + (isReview ? 0.5 : 0.18)) * 12.5}%`,
                     background,
                     color: markerTextColor(background),
                   }}

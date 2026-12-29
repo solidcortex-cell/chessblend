@@ -1,18 +1,56 @@
-import { Check, Lightbulb, LoaderCircle, Sparkles, TrendingDown, TriangleAlert } from 'lucide-react';
-import type { GameReview, ReviewItem } from '../lib/review';
-import { MOVE_CLASS_LABEL } from '../lib/explain';
-import type { MoveClass } from '../types';
+import { BookOpen, Check, Lightbulb, LoaderCircle, Sparkles, Star, Target, TrendingDown, TriangleAlert } from 'lucide-react';
+import type { GameReview, ReviewClass, ReviewItem } from '../lib/review';
 import { Avatar, Badge, ProgressBar } from './ui';
 
-const CLASS_TONE: Record<MoveClass, 'green' | 'blue' | 'neutral' | 'amber' | 'red' | 'purple'> = {
+const CLASS_TONE: Record<ReviewClass, 'green' | 'blue' | 'neutral' | 'amber' | 'red' | 'purple'> = {
+  book: 'blue',
   brilliant: 'purple',
+  great: 'green',
   best: 'green',
+  tricky: 'amber',
   excellent: 'green',
-  good: 'blue',
   inaccuracy: 'amber',
+  miss: 'amber',
   mistake: 'red',
   blunder: 'red',
 };
+
+const ITEM_LABEL: Record<ReviewClass, string> = {
+  book: 'Book',
+  brilliant: 'Brilliant',
+  great: 'Great',
+  best: 'Best',
+  tricky: 'Tricky',
+  excellent: 'Excellent',
+  inaccuracy: 'Inaccuracy',
+  miss: 'Miss',
+  mistake: 'Mistake',
+  blunder: 'Blunder',
+};
+
+function GroupIcon({ cls }: { cls: ReviewClass }) {
+  switch (cls) {
+    case 'book':
+      return <BookOpen size={15} />;
+    case 'brilliant':
+      return <Sparkles size={15} />;
+    case 'great':
+      return <Star size={15} />;
+    case 'best':
+      return <Target size={15} />;
+    case 'tricky':
+      return <Lightbulb size={15} />;
+    case 'excellent':
+      return <Check size={15} />;
+    case 'inaccuracy':
+    case 'miss':
+      return <Target size={15} />;
+    case 'mistake':
+      return <TrendingDown size={15} />;
+    default:
+      return <TriangleAlert size={15} />;
+  }
+}
 
 function ReviewMoveList({
   items,
@@ -38,7 +76,7 @@ function ReviewMoveList({
         >
           <span className="review-move-head">
             <strong>{item.moveLabel}</strong>
-            <Badge tone={CLASS_TONE[item.cls]}>{MOVE_CLASS_LABEL[item.cls]}</Badge>
+            <Badge tone={CLASS_TONE[item.cls]}>{ITEM_LABEL[item.cls]}</Badge>
             <span className="review-move-side">{item.side === 'player' ? 'You' : botName}</span>
           </span>
           <span className="review-move-note">{item.note}</span>
@@ -173,28 +211,34 @@ export function GameReviewPanel({
             />
           </section>
 
-          <section className="review-section">
+          <section className="review-section review-move-section">
             <h4>
-              <TriangleAlert size={15} /> Blunders
+              <Star size={15} /> Move review
             </h4>
-            <ReviewMoveList
-              items={review.blunders}
-              empty="No blunders. You kept the game within reach."
-              botName={review.botName}
-              onSelectPly={onSelectPly}
-            />
-          </section>
-
-          <section className="review-section">
-            <h4>
-              <Sparkles size={15} /> Brilliants
-            </h4>
-            <ReviewMoveList
-              items={review.brilliancies}
-              empty="No brilliancies this game."
-              botName={review.botName}
-              onSelectPly={onSelectPly}
-            />
+            <p className="review-group-intro">
+              Moves are grouped in priority order, from Book moves at the top down to Blunders at the bottom. Click a blunder or
+              brilliant to show its icon on the board.
+            </p>
+            <div className="review-groups">
+              {review.groups.map((group) => (
+                <div className={`review-group review-group-${group.cls}`} key={group.cls}>
+                  <div className="review-group-head">
+                    <span className="review-group-title">
+                      <GroupIcon cls={group.cls} />
+                      {group.label}
+                      <em>{group.items.length}</em>
+                    </span>
+                    <p>{group.description}</p>
+                  </div>
+                  <ReviewMoveList
+                    items={group.items}
+                    empty={`No ${group.label.toLowerCase()} in this game.`}
+                    botName={review.botName}
+                    onSelectPly={onSelectPly}
+                  />
+                </div>
+              ))}
+            </div>
           </section>
         </>
       )}

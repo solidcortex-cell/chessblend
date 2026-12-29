@@ -47,6 +47,7 @@ import {
   summarizeWeightedElo,
   summarizeWeightedGames,
 } from '../lib/blend';
+import { GAME_PHASES, PHASE_LABEL } from '../lib/analysis';
 import { BLEND_CONFIG_KEY, SELECTED_BOT_KEY, SELECTED_LEGEND_KEY, loadBuilderConfig } from '../lib/blendStorage';
 import { LEGENDS, getLegend } from '../data/legends';
 import { legendPortrait } from '../lib/legendPortraits';
@@ -439,6 +440,7 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
     } else {
       // Play the current builder blend, not a legend or saved bot selected earlier.
       try {
+        localStorage.setItem(BLEND_CONFIG_KEY, JSON.stringify(normalizeBlendConfig(accounts, config)));
         localStorage.removeItem(SELECTED_BOT_KEY);
         localStorage.removeItem(SELECTED_LEGEND_KEY);
       } catch {
@@ -638,7 +640,7 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
             title="Blend builder"
             subtitle={`${selectedCount} of 6 player slots used · ${
               blendElo
-                ? `≈ ${Math.round(blendElo.elo)} estimated Elo${blendElo.games ? ` from ${blendElo.games} analyzed games${blendElo.ratingGames ? ` and ${blendElo.ratingGames} player ratings` : ''}` : blendElo.ratingGames ? ` from ${blendElo.ratingGames} listed player ratings` : ' from legend strength targets'}`
+                ? `≈ ${Math.round(blendElo.elo)} estimated Elo${blendElo.games ? ` from ${blendElo.games} analyzed game${blendElo.games === 1 ? '' : 's'}` : ''}${blendElo.source === 'legends' || blendElo.source === 'mixed' ? ' with legend strength targets' : ''}`
                 : selectedCount ? 'no analyzed games yet' : 'select accounts or historical players to begin'
             }`}
             action={
@@ -732,7 +734,7 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
                         <Avatar name={leg.name} size={34} tone={leg.accent} image={legendPortrait(leg.id)} />
                         <div>
                           <strong>{leg.name}</strong>
-                          <span>Historical player · ≈ {leg.strength} Elo · {leg.lines.length} signature lines</span>
+                          <span>Historical player · ≈ {leg.strength} Elo · {leg.openings.join(', ')}</span>
                         </div>
                         <Badge tone="green" title="Effective share after normalizing all player sliders">{(share * 100).toFixed(1)}% effective</Badge>
                       </div>
@@ -837,10 +839,8 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
                     <p>
                       {blendElo
                         ? blendElo.games > 0
-                          ? `Weighted mean of per-game performance from ${blendElo.games} analyzed game${blendElo.games === 1 ? '' : 's'} (of ${rawSelected} selected)${blendElo.ratingGames > 0 ? `, ${blendElo.ratingGames} unanalyzed game${blendElo.ratingGames === 1 ? '' : 's'} using listed player ratings` : ''} and historical player strength targets, by slider share. Analyzed games use Stockfish 19 move quality; dates are excluded.`
-                          : blendElo.ratingGames > 0
-                            ? `No analyzed games yet, so the estimate uses listed player ratings from ${blendElo.ratingGames} game${blendElo.ratingGames === 1 ? '' : 's'} and historical player strength targets, by slider share. Run game analysis to replace ratings with move-quality performance.`
-                            : 'Weighted mean of historical player strength targets by slider share. Add analyzed account games to include measured Elo.'
+                          ? `Weighted mean of per-game performance from ${blendElo.games} analyzed game${blendElo.games === 1 ? '' : 's'} (of ${rawSelected} selected)${blendElo.source === 'legends' || blendElo.source === 'mixed' ? ' and historical player strength targets' : ''}, by slider share. Only Stockfish 19 move quality from the selected games is used; Chess.com and Lichess ratings are excluded, and dates are excluded.`
+                          : 'Weighted mean of historical player strength targets by slider share. Add analyzed account games to include measured Elo; site ratings are never used.'
                         : selectedCount
                           ? 'No analyzed games in this blend yet. Stockfish analysis runs in the background and fills this estimate automatically.'
                           : 'Add accounts, games or historical players first.'}
@@ -852,6 +852,22 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
                     <div><span>Avg. accuracy</span><strong>{blendElo && blendElo.games ? `${blendElo.accuracy.toFixed(1)}%` : '—'}</strong></div>
                     <div><span>Avg. ACPL</span><strong>{blendElo && blendElo.games ? `${blendElo.acpl.toFixed(0)} cp` : '—'}</strong></div>
                   </div>
+                </div>
+                <div className="phase-elo-grid blend-phase-grid">
+                  {GAME_PHASES.map((phase) => {
+                    const phaseElo = blendElo?.phases[phase] ?? null;
+                    return (
+                      <div className="phase-elo-item" key={phase}>
+                        <span>{PHASE_LABEL[phase]} Elo</span>
+                        <strong>{phaseElo && phaseElo.elo !== null ? Math.round(phaseElo.elo) : '—'}</strong>
+                        <small>
+                          {phaseElo && phaseElo.elo !== null
+                            ? `${phaseElo.games} analyzed game${phaseElo.games === 1 ? '' : 's'} · ${phaseElo.moves} moves${phaseElo.accuracy !== null ? ` · ${phaseElo.accuracy.toFixed(1)}% acc` : ''}`
+                            : 'No analyzed moves in this phase yet'}
+                        </small>
+                      </div>
+                    );
+                  })}
                 </div>
                 <div className="blend-distribution">
                   <div className="blend-dist-head">
@@ -952,6 +968,17 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
                         <span>{acc.games.length.toLocaleString()} games</span>
                         <span>{analyzed}/{acc.games.length} analyzed</span>
                         {acc.games[0]?.date ? <span>Latest {formatDate(acc.games[0].date)}</span> : null}
+                      </div>
+                      <div className="library-phase-elo" aria-label="Estimated Elo by game phase">
+                        {GAME_PHASES.map((phase) => {
+                          const value = elo?.phases[phase].elo ?? null;
+                          return (
+                            <span key={phase}>
+                              <em>{PHASE_LABEL[phase]}</em>
+                              <strong>{value !== null ? Math.round(value) : '—'}</strong>
+                            </span>
+                          );
+                        })}
                       </div>
                       <ScoreBar wins={wins} draws={draws} losses={losses} height={6} />
                       {analyzed < acc.games.length && (

@@ -4,6 +4,7 @@ import { LEGENDS, searchLegends, type LegendBot } from '../data/legends';
 import { legendPortrait } from '../lib/legendPortraits';
 import type { NavOptions, PageId } from '../nav';
 import { Avatar, Badge, Button, EmptyState, Notice } from '../components/ui';
+import { LegendOpenings } from '../components/LegendOpenings';
 
 function LegendCard({ legend, onNavigate }: { legend: LegendBot; onNavigate: (page: PageId, opts?: NavOptions) => void }) {
   return (
@@ -20,6 +21,7 @@ function LegendCard({ legend, onNavigate }: { legend: LegendBot; onNavigate: (pa
         <Badge tone="green">{legend.title}</Badge>
       </div>
       <p className="legend-blurb">{legend.blurb}</p>
+      <LegendOpenings legend={legend} />
       <div className="legend-tags" aria-label="Play style">
         {legend.style.map((trait) => (
           <span className="legend-tag" key={trait}>{trait}</span>
