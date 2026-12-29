@@ -1,0 +1,31 @@
+{
+  "name": "chessblend",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 3001",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 3001",
+    "test": "vitest run --config vitest.config.ts",
+    "validate:accuracy": "vitest run --config vitest.config.ts tests/accuracy.test.ts",
+    "openings": "node scripts/build-openings.mjs",
+    "standalone": "node scripts/make-standalone.mjs"
+  },
+  "dependencies": {
+    "chess.js": "1.4.0",
+    "lucide-react": "1.96.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "onnxruntime-web": "1.31.1",
+    "stockfish": "19.0.2",
+    "typescript": "5.7.2",
+    "vite": "8.4.6",
+    "vitest": "3.2.4"
+  }
+}

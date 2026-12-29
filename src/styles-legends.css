@@ -1,0 +1,49 @@
+/* ============================ Play Bot (legends) ============================ */
+.legends-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.legend-search { display: flex; align-items: center; gap: 9px; flex: 1 1 280px; max-width: 460px; padding: 9px 13px; border-radius: 12px; border: 1px solid var(--border); background: rgba(5, 9, 7, 0.5); color: var(--muted); }
+.legend-search:focus-within { border-color: var(--accent-border); box-shadow: 0 0 0 3px rgba(139, 227, 107, 0.07); color: var(--text-soft); }
+.legend-search input { flex: 1; min-width: 0; border: 0; background: transparent; outline: 0; font-size: 13px; color: var(--text); }
+.legend-search input::placeholder { color: var(--faint); }
+.legends-count { font-size: 12px; color: var(--muted); font-weight: 550; white-space: nowrap; }
+
+.legends-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 15px; align-items: stretch; }
+.legend-card {
+  display: flex; flex-direction: column; gap: 11px; min-width: 0;
+  padding: 17px; border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: linear-gradient(180deg, rgba(22, 31, 26, 0.92), rgba(14, 20, 17, 0.94));
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.16);
+  transition: transform 0.18s, border-color 0.18s;
+}
+.legend-card:hover { transform: translateY(-2px); border-color: var(--border-strong); }
+.legend-card-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.legend-card-head .avatar { flex: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 8px 20px rgba(0, 0, 0, 0.3); }
+.legend-card-id { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.legend-signature { font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); line-height: 1.35; }
+.legend-card-id h3 { font-size: 19px; font-weight: 760; letter-spacing: -0.03em; line-height: 1.18; overflow-wrap: anywhere; }
+.legend-meta { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+.legend-title-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.legend-title-row .badge { white-space: normal; text-align: left; line-height: 1.35; height: auto; }
+.legend-blurb { font-size: 12.5px; color: var(--text-soft); line-height: 1.62; flex: 1; }
+.legend-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.legend-tag { font-size: 10.5px; font-weight: 600; padding: 3px 9px; border-radius: 99px; background: rgba(255, 255, 255, 0.045); border: 1px solid var(--border); color: var(--text-soft); line-height: 1.45; }
+.legend-foot { display: flex; flex-direction: column; gap: 10px; margin-top: 2px; padding-top: 12px; border-top: 1px solid var(--border); }
+.legend-strength { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
+.legend-strength span { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); font-weight: 650; }
+.legend-strength strong { font-size: 17px; font-weight: 760; letter-spacing: -0.02em; color: var(--accent); line-height: 1; }
+.legend-strength small { font-size: 10.5px; color: var(--faint); line-height: 1.4; }
+.legend-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.legend-actions .btn { width: 100%; justify-content: center; }
+
+/* Legend details on the Play page. */
+.legend-bio { font-size: 12px; color: var(--text-soft); line-height: 1.62; margin-bottom: 12px; }
+.opponent-card .legend-tags { margin-bottom: 12px; }
+.legend-note { margin-top: 11px; font-size: 10.5px; color: var(--muted); line-height: 1.55; padding: 9px 11px; border-radius: 10px; border: 1px dashed var(--border-strong); background: rgba(255, 255, 255, 0.018); }
+
+@media (max-width: 720px) {
+  .legends-grid { grid-template-columns: 1fr; gap: 12px; }
+  .legend-card { padding: 15px; border-radius: 15px; }
+  .legend-card-id h3 { font-size: 18px; }
+  .legend-search { max-width: none; flex-basis: 100%; }
+  .legends-count { width: 100%; }
+}

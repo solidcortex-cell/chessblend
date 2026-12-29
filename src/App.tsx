@@ -1,0 +1,232 @@
+import { useEffect, useState } from 'react';
+import {
+  Activity,
+  CheckCircle2,
+  Cpu,
+  Crown,
+  History,
+  Info,
+  LayoutDashboard,
+  LoaderCircle,
+  Radar,
+  Search,
+  Settings as SettingsIcon,
+  Swords,
+  TriangleAlert,
+  Users,
+  X,
+} from 'lucide-react';
+import { AppProvider, useApp } from './state/AppContext';
+import type { NavOptions, PageId } from './nav';
+import { Dashboard } from './pages/Dashboard';
+import { Players } from './pages/Players';
+import { Play } from './pages/Play';
+import { ActiveGames } from './pages/ActiveGames';
+import { PlayBot } from './pages/PlayBot';
+import { AnalysisBoard } from './pages/AnalysisBoard';
+import { Scout } from './pages/Scout';
+import { Analysis } from './pages/Analysis';
+import { Settings } from './pages/Settings';
+import { ProgressBar } from './components/ui';
+
+const NAV_ITEMS: { id: PageId; label: string; icon: React.ReactNode; mobile: boolean }[] = [
+  { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={18} />, mobile: true },
+  { id: 'players', label: 'Players & Blend', icon: <Users size={18} />, mobile: true },
+  { id: 'play', label: 'Play', icon: <Swords size={18} />, mobile: true },
+  { id: 'games', label: 'Active games', icon: <History size={18} />, mobile: true },
+  { id: 'playbot', label: 'Play Bot', icon: <Crown size={18} />, mobile: true },
+  { id: 'board', label: 'Analysis', icon: <Search size={18} />, mobile: true },
+  { id: 'scout', label: 'Player Scout', icon: <Radar size={18} />, mobile: true },
+  { id: 'analysis', label: 'Accuracy', icon: <Activity size={18} />, mobile: false },
+  { id: 'settings', label: 'Settings', icon: <SettingsIcon size={18} />, mobile: false },
+];
+
+const PAGE_LABEL: Record<PageId, string> = {
+  dashboard: 'Dashboard',
+  players: 'Players & Blend',
+  play: 'Play',
+  games: 'Active games',
+  playbot: 'Play Bot',
+  board: 'Analysis',
+  scout: 'Player Scout',
+  analysis: 'Accuracy',
+  settings: 'Settings',
+};
+
+function parseHash(): PageId | null {
+  const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0];
+  return (NAV_ITEMS as { id: string }[]).some((n) => n.id === raw) ? (raw as PageId) : null;
+}
+
+function Shell() {
+  const { ready, accounts, toasts, dismissToast, analysis, persistence, activeGames } = useApp();
+  const [page, setPage] = useState<PageId>(() => parseHash() ?? 'dashboard');
+  const [navOptions, setNavOptions] = useState<NavOptions>({});
+
+  useEffect(() => {
+    const onHash = () => {
+      const parsed = parseHash();
+      if (parsed) {
+        setPage(parsed);
+        setNavOptions({});
+      }
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const navigate = (next: PageId, options: NavOptions = {}) => {
+    setPage(next);
+    setNavOptions(options);
+    if (window.location.hash !== `#${next}`) {
+      try {
+        window.history.replaceState(null, '', `#${next}`);
+      } catch {
+        window.location.hash = `#${next}`;
+      }
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const analysisPct = analysis.total > 0 ? Math.round((analysis.done / analysis.total) * 100) : 0;
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <button type="button" className="brand" onClick={() => navigate('dashboard')} aria-label="ChessBlend dashboard">
+          <span className="brand-mark" aria-hidden="true">♞</span>
+          <span className="brand-text">
+            <strong>Chess<span>Blend</span></strong>
+            <small>Human chess, blended</small>
+          </span>
+        </button>
+
+        <nav className="side-nav" aria-label="Main navigation">
+          <div className="side-nav-label">Workspace</div>
+          {NAV_ITEMS.filter((n) => n.id !== 'settings').map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`side-nav-item ${page === item.id ? 'is-active' : ''}`}
+              onClick={() => navigate(item.id)}
+              aria-current={page === item.id ? 'page' : undefined}
+            >
+              <span className="side-nav-icon">{item.icon}</span>
+              <span className="side-nav-text">{item.label}</span>
+              {item.id === 'players' && accounts.length > 0 && <span className="side-nav-badge">{accounts.length}</span>}
+              {item.id === 'games' && activeGames.length > 0 && <span className="side-nav-badge">{activeGames.length}</span>}
+              {item.id === 'analysis' && analysis.running && (
+                <span className="side-nav-live" title="Background analysis running"><i /> {analysisPct}%</span>
+              )}
+            </button>
+          ))}
+          <div className="side-nav-label side-nav-label-second">Preferences</div>
+          <button
+            type="button"
+            className={`side-nav-item ${page === 'settings' ? 'is-active' : ''}`}
+            onClick={() => navigate('settings')}
+            aria-current={page === 'settings' ? 'page' : undefined}
+          >
+            <span className="side-nav-icon"><SettingsIcon size={18} /></span>
+            <span className="side-nav-text">Settings</span>
+          </button>
+        </nav>
+
+        {analysis.running && (
+          <div className="side-analysis-card">
+            <div className="side-analysis-head">
+              <span><LoaderCircle size={13} className="spin" /> Analyzing</span>
+              <strong>{analysisPct}%</strong>
+            </div>
+            <ProgressBar value={analysis.done} max={Math.max(1, analysis.total)} height={5} />
+            <small>{analysis.done} / {analysis.total} games · depth {analysis.depth}</small>
+          </div>
+        )}
+
+        <div className="sidebar-foot">
+          <div className="engine-chip"><Cpu size={14} /><div><strong>Stockfish 19 Lite</strong><span>local WASM · GPL-3.0</span></div><i className="engine-dot" /></div>
+          <div className="engine-chip"><Cpu size={14} /><div><strong>Maia-3 5M</strong><span>local ONNX · AGPL-3.0</span></div><i className="engine-dot" /></div>
+          <div className="local-note">
+            <strong>{persistence === 'indexeddb' ? 'Local-first' : 'Memory mode'}</strong>
+            <span>{persistence === 'indexeddb' ? 'Profiles stay in this browser.' : 'IndexedDB unavailable: export a backup.'}</span>
+          </div>
+        </div>
+      </aside>
+
+      <div className="app-main">
+        <header className="mobile-topbar">
+          <button type="button" className="brand brand-mobile" onClick={() => navigate('dashboard')}>
+            <span className="brand-mark" aria-hidden="true">♞</span>
+            <span className="brand-text"><strong>Chess<span>Blend</span></strong></span>
+          </button>
+          <span className="mobile-page-label">{PAGE_LABEL[page]}</span>
+          <button type="button" className={`icon-btn ${page === 'settings' ? 'is-active' : ''}`} onClick={() => navigate('settings')} aria-label="Settings">
+            <SettingsIcon size={19} />
+          </button>
+        </header>
+
+        <main className="content">
+          {!ready ? (
+            <div className="app-loading">
+              <div className="app-loading-mark">♞</div>
+              <LoaderCircle size={22} className="spin" />
+              <div>
+                <strong>Loading ChessBlend</strong>
+                <span>Reading your local profiles and engine assets…</span>
+              </div>
+            </div>
+          ) : (
+            <div className="page-enter" key={page}>
+              {page === 'dashboard' && <Dashboard onNavigate={navigate} />}
+              {page === 'players' && <Players onNavigate={navigate} />}
+              {page === 'play' && <Play onNavigate={navigate} initialLegendId={navOptions.legendId} initialColor={navOptions.playAs} initialGameId={navOptions.gameId} />}
+              {page === 'games' && <ActiveGames onNavigate={navigate} />}
+              {page === 'playbot' && <PlayBot onNavigate={navigate} />}
+              {page === 'board' && <AnalysisBoard />}
+              {page === 'scout' && <Scout initialAccountId={navOptions.accountId} initialTab={navOptions.scoutTab} onNavigate={navigate} />}
+              {page === 'analysis' && <Analysis />}
+              {page === 'settings' && <Settings onNavigate={navigate} />}
+            </div>
+          )}
+        </main>
+      </div>
+
+      <nav className="mobile-nav" aria-label="Mobile navigation">
+        {NAV_ITEMS.filter((n) => n.mobile).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`mobile-nav-item ${page === item.id ? 'is-active' : ''}`}
+            onClick={() => navigate(item.id)}
+            aria-current={page === item.id ? 'page' : undefined}
+          >
+            {item.icon}
+            <span>{item.id === 'players' ? 'Players' : item.id === 'scout' ? 'Scout' : item.id === 'dashboard' ? 'Home' : item.id === 'board' ? 'Analysis' : item.id === 'playbot' ? 'Bots' : item.id === 'games' ? 'Games' : 'Play'}</span>
+          </button>
+        ))}
+      </nav>
+
+      <div className="toast-stack" aria-live="polite">
+        {toasts.map((toast) => (
+          <div key={toast.id} className={`toast toast-${toast.tone}`}>
+            <span className="toast-icon">
+              {toast.tone === 'success' ? <CheckCircle2 size={17} /> : toast.tone === 'error' ? <TriangleAlert size={17} /> : <Info size={17} />}
+            </span>
+            <span className="toast-message">{toast.message}</span>
+            <button type="button" className="toast-close" onClick={() => dismissToast(toast.id)} aria-label="Dismiss notification">
+              <X size={14} />
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AppProvider>
+      <Shell />
+    </AppProvider>
+  );
+}

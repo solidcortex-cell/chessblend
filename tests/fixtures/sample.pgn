@@ -1,0 +1,51 @@
+[Event "Test 1"]
+[Site "Local"]
+[Date "2025.01.05"]
+[White "TestBlend"]
+[Black "Rival A"]
+[Result "1-0"]
+[WhiteElo "1600"]
+[BlackElo "1500"]
+[TimeControl "300+3"]
+[Termination "Normal"]
+
+1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0
+
+[Event "Test 2"]
+[Site "Local"]
+[Date "2025.02.10"]
+[White "Rival B"]
+[Black "TestBlend"]
+[Result "0-1"]
+[WhiteElo "1450"]
+[BlackElo "1610"]
+[TimeControl "60+0"]
+[Termination "Normal"]
+
+1. f3 e5 2. g4 Qh4# 0-1
+
+[Event "Test 3"]
+[Site "Local"]
+[Date "2025.03.02"]
+[White "TestBlend"]
+[Black "Rival A"]
+[Result "1/2-1/2"]
+[WhiteElo "1620"]
+[BlackElo "1530"]
+[TimeControl "600+5"]
+[Termination "Normal"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3 Nb8 10. d4 Nbd7 1/2-1/2
+
+[Event "Test 4"]
+[Site "Local"]
+[Date "2025.04.20"]
+[White "TestBlend"]
+[Black "Rival C"]
+[Result "0-1"]
+[WhiteElo "1590"]
+[BlackElo "1710"]
+[TimeControl "180+2"]
+[Termination "Normal"]
+
+1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Bg5 Be7 5. e3 O-O 6. Nf3 h6 7. Bh4 b6 8. cxd5 exd5 0-1

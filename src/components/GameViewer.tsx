@@ -1,0 +1,355 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  FlipVertical2,
+  Pause,
+  Play,
+  Sparkles,
+} from 'lucide-react';
+import type { BoardAppearance, StoredGame } from '../types';
+import { formatDate, formatEval, moveToUci, replayMoves } from '../lib/chess';
+import { describeBrilliantMove } from '../lib/explain';
+import { classifyOpening } from '../lib/openings';
+import { Board } from './Board';
+import { Badge, Button, Modal, PlatformBadge, ResultPill } from './ui';
+
+const CLASS_LABEL: Record<string, string> = {
+  brilliant: 'Brilliant',
+  best: 'Best',
+  excellent: 'Excellent',
+  good: 'Good',
+  inaccuracy: 'Inaccuracy',
+  mistake: 'Mistake',
+  blunder: 'Blunder',
+};
+
+const CLASS_TONE: Record<string, 'green' | 'blue' | 'neutral' | 'amber' | 'red' | 'purple'> = {
+  brilliant: 'purple',
+  best: 'green',
+  excellent: 'green',
+  good: 'blue',
+  inaccuracy: 'amber',
+  mistake: 'red',
+  blunder: 'red',
+};
+
+export function GameViewer({
+  game,
+  appearance,
+  onClose,
+  title,
+  initialPly = null,
+  brilliantPly = null,
+}: {
+  game: StoredGame | null;
+  appearance: BoardAppearance;
+  onClose: () => void;
+  title?: string;
+  /** 1-based ply to show when the game opens. Null opens at the start. */
+  initialPly?: number | null;
+  /** 1-based ply of a brilliant move. The "!!" marker shows when this ply is on the board. */
+  brilliantPly?: number | null;
+}) {
+  const [ply, setPly] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [showArrow, setShowArrow] = useState(true);
+
+  const replay = useMemo(() => {
+    if (!game) return null;
+    try {
+      return replayMoves(game.moves, game.startFen);
+    } catch {
+      return null;
+    }
+  }, [game]);
+
+  const openingInfo = useMemo(
+    () => (replay ? classifyOpening(replay.moves.map((m) => m.san), game?.startFen) : null),
+    [replay, game?.startFen],
+  );
+
+  const total = replay?.moves.length ?? 0;
+  const recordId = game?.recordId;
+  useEffect(() => {
+    const start = Math.max(0, Math.min(initialPly ?? 0, game?.moves.length ?? 0));
+    setPly(start);
+    setPlaying(false);
+    setFlipped(game?.playerColor === 'b');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recordId]);
+
+  useEffect(() => {
+    if (!playing || !game) return;
+    const timer = window.setInterval(() => {
+      setPly((p) => {
+        if (p >= total) {
+          setPlaying(false);
+          return p;
+        }
+        return p + 1;
+      });
+    }, 700);
+    return () => window.clearInterval(timer);
+  }, [playing, total, game]);
+
+  useEffect(() => {
+    if (ply > total) setPly(total);
+  }, [total, ply]);
+
+  if (!game || !replay) return null;
+  const fen = replay.positions[Math.min(ply, total)];
+  const lastMove = ply > 0 ? replay.moves[ply - 1] : null;
+  const orientation = flipped ? 'b' : 'w';
+  const movingColor = (ply - 1) % 2 === 0 ? 'w' : 'b';
+  const sideToMove = fen.split(' ')[1] === 'b' ? 'Black' : 'White';
+  const brilliantIdx = brilliantPly && brilliantPly > 0 && brilliantPly <= total ? brilliantPly : null;
+  const brilliantMove = brilliantIdx ? replay.moves[brilliantIdx - 1] : null;
+  const brilliantLabel = brilliantIdx && brilliantMove
+    ? `${Math.floor((brilliantIdx - 1) / 2) + 1}${(brilliantIdx - 1) % 2 === 0 ? '.' : '…'} ${brilliantMove.san}!!`
+    : null;
+  const showBrilliant = brilliantIdx !== null && ply === brilliantIdx;
+  const markers =
+    showBrilliant && lastMove ? [{ square: lastMove.to, label: '!!', tone: 'brilliant' as const }] : [];
+  const lastAssessment =
+    ply > 0 && game.analysis ? game.analysis.assessments[movingColor].find((a) => a.ply === ply - 1) : null;
+  const bestUci = game.analysis?.bestMoves[ply] ?? '';
+  const arrows =
+    showArrow && bestUci && bestUci.length >= 4 && ply < total
+      ? [{ from: bestUci.slice(0, 2), to: bestUci.slice(2, 4), color: '#f7d36b' }]
+      : [];
+  const evalCpForWhite =
+    game.analysis && ply < game.analysis.evals.length
+      ? ply % 2 === 0
+        ? game.analysis.evals[ply]
+        : -game.analysis.evals[ply]
+      : null;
+
+  // Explanation and full sequence for a brilliant move that the viewer opens.
+  const brilliantColor = brilliantIdx ? (brilliantIdx % 2 === 1 ? 'w' : 'b') : null;
+  const brilliantAssess =
+    brilliantIdx && brilliantColor && game.analysis
+      ? game.analysis.assessments[brilliantColor].find((a) => a.ply === brilliantIdx - 1) ?? null
+      : null;
+  const brilliantBeforeFen = brilliantIdx ? replay.positions[brilliantIdx - 1] : null;
+  const brilliantUci = brilliantIdx && brilliantMove ? moveToUci(brilliantMove) : null;
+  const brilliantExplanation =
+    brilliantIdx && brilliantBeforeFen && brilliantUci
+      ? describeBrilliantMove({
+          fenBefore: brilliantBeforeFen,
+          uci: brilliantUci,
+          ply: brilliantIdx,
+          evalBefore:
+            brilliantAssess?.evalBefore ??
+            (game.analysis && brilliantIdx - 1 < game.analysis.evals.length ? game.analysis.evals[brilliantIdx - 1] : null),
+          evalAfter:
+            brilliantAssess?.evalAfter ??
+            (game.analysis && brilliantIdx < game.analysis.evals.length ? -game.analysis.evals[brilliantIdx] : null),
+          cpl: brilliantAssess?.cpl ?? 0,
+          depth: brilliantAssess ? game.analysis?.depth ?? null : null,
+        })
+      : null;
+  const brilliantSequence = brilliantIdx
+    ? replay.moves
+        .slice(brilliantIdx - 1)
+        .map((m, i) => {
+          const idx = brilliantIdx - 1 + i;
+          const num = Math.floor(idx / 2) + 1;
+          const san = idx === brilliantIdx - 1 ? `${m.san}!!` : m.san;
+          return idx % 2 === 0 ? `${num}. ${san}` : san;
+        })
+        .join(' ')
+    : '';
+
+  const playBrilliantSequence = () => {
+    if (!brilliantIdx) return;
+    setPly(Math.max(0, brilliantIdx - 1));
+    setPlaying(true);
+  };
+
+  const movePairs: { no: number; white?: { san: string; idx: number }; black?: { san: string; idx: number } }[] = [];
+  for (let i = 0; i < total; i += 2) {
+    movePairs.push({
+      no: Math.floor(i / 2) + 1,
+      white: replay.moves[i] ? { san: replay.moves[i].san, idx: i + 1 } : undefined,
+      black: replay.moves[i + 1] ? { san: replay.moves[i + 1].san, idx: i + 2 } : undefined,
+    });
+  }
+
+  return (
+    <Modal
+      open={!!game}
+      onClose={onClose}
+      title={title || `${game.opponent || 'Game'} · ${game.playerColor === 'w' ? 'White' : 'Black'}`}
+      subtitle={
+        <span className="viewer-subtitle">
+          <PlatformBadge platform={game.platform} small />
+          <span>{game.opening || 'Unclassified opening'}</span>
+          <span>{formatDate(game.date || 0)}</span>
+          <span>{game.timeControl || 'Time control unknown'}</span>
+        </span>
+      }
+      size="xl"
+    >
+      <div className="viewer-layout">
+        <div className="viewer-board-col">
+          <Board
+            fen={fen}
+            orientation={orientation}
+            lastMove={lastMove ? { from: lastMove.from, to: lastMove.to } : null}
+            appearance={appearance}
+            coordinates
+            animations
+            interactive={false}
+            size="viewer"
+            arrows={arrows}
+            markers={markers}
+            resetKey={game.recordId}
+          />
+          <div className="viewer-controls">
+            <Button variant="ghost" size="icon" onClick={() => setPly(0)} aria-label="First move" disabled={ply === 0}>
+              <ChevronsLeft size={18} />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => setPly((p) => Math.max(0, p - 1))} aria-label="Previous move" disabled={ply === 0}>
+              <ChevronLeft size={18} />
+            </Button>
+            <Button
+              variant="primary"
+              size="icon"
+              onClick={() => {
+                if (ply >= total) setPly(0);
+                setPlaying((p) => !p);
+              }}
+              aria-label={playing ? 'Pause replay' : 'Play replay'}
+            >
+              {playing ? <Pause size={18} /> : <Play size={18} />}
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => setPly((p) => Math.min(total, p + 1))} aria-label="Next move" disabled={ply === total}>
+              <ChevronRight size={18} />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => setPly(total)} aria-label="Last move" disabled={ply === total}>
+              <ChevronsRight size={18} />
+            </Button>
+            <span className="viewer-ply">
+              {ply} / {total}
+            </span>
+            <div className="viewer-controls-spacer" />
+            <Button variant={showArrow ? 'secondary' : 'ghost'} size="sm" onClick={() => setShowArrow((s) => !s)} title="Toggle Stockfish best-move arrow">
+              Best-move arrow
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => setFlipped((f) => !f)} aria-label="Flip board">
+              <FlipVertical2 size={18} />
+            </Button>
+          </div>
+        </div>
+
+        <div className="viewer-side">
+          <div className="viewer-meta">
+            <div className="viewer-meta-row">
+              <ResultPill result={game.result} />
+              <Badge tone="neutral">{sideToMove} to move</Badge>
+              {showBrilliant && brilliantLabel && <Badge tone="purple">!! {brilliantLabel}</Badge>}
+              {lastAssessment && <Badge tone={CLASS_TONE[lastAssessment.cls] ?? 'neutral'}>{CLASS_LABEL[lastAssessment.cls]}</Badge>}
+              {lastAssessment && lastAssessment.cpl > 0 && <Badge tone="neutral">−{Math.round(lastAssessment.cpl)} cp</Badge>}
+              {evalCpForWhite !== null && <Badge tone="neutral">Eval {formatEval(evalCpForWhite)}</Badge>}
+            </div>
+            <div className="viewer-meta-line">
+              <span>{game.timeClass}</span>
+              <span>{game.termination.replace('_', ' ')}</span>
+              {game.url && (
+                <a href={game.url} target="_blank" rel="noreferrer noopener">
+                  Original game ↗
+                </a>
+              )}
+            </div>
+            {brilliantLabel && (
+              <p className="viewer-note viewer-note-brilliant">
+                {showBrilliant
+                  ? `Brilliant move ${brilliantLabel}. The "!!" marker sits above the piece that made the move.`
+                  : `Opened at brilliant move ${brilliantLabel}. Step back to replay it and see the "!!" marker above the piece.`}
+              </p>
+            )}
+            {!game.analysis && (
+              <p className="viewer-note">This game has not been engine-analyzed yet. Evaluation and best-move arrows will appear after background analysis.</p>
+            )}
+          </div>
+
+          {brilliantLabel && brilliantExplanation && (
+            <div className="viewer-brilliant-card" aria-label="Brilliant move explanation">
+              <div className="viewer-brilliant-head">
+                <span className="viewer-brilliant-title">
+                  <Sparkles size={15} /> Brilliant move {brilliantExplanation.moveLabel}
+                </span>
+                <Button variant="secondary" size="sm" onClick={playBrilliantSequence} title="Play the game from the position before the brilliant move to the end">
+                  <Play size={13} /> Play full sequence
+                </Button>
+              </div>
+              <p className="viewer-brilliant-text">
+                <strong>Why it is brilliant:</strong> {brilliantExplanation.why}
+              </p>
+              <p className="viewer-brilliant-text">
+                <strong>What happens:</strong> {brilliantExplanation.surface}
+              </p>
+              {brilliantExplanation.engine && (
+                <p className="viewer-brilliant-engine">{brilliantExplanation.engine}</p>
+              )}
+              {brilliantSequence && (
+                <div className="viewer-brilliant-seq-wrap">
+                  <span className="viewer-brilliant-seq-label">Full sequence from the brilliant move</span>
+                  <p className="viewer-brilliant-seq">{brilliantSequence}</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="viewer-moves" aria-label="Move list">
+            <div className="moves-opening">
+              <span className="moves-opening-label">Opening</span>
+              <strong>{game.opening || openingInfo?.name || 'Unclassified opening'}</strong>
+              {(game.eco || openingInfo?.eco) && <span className="eco-code">{game.eco || openingInfo?.eco}</span>}
+            </div>
+            {movePairs.length === 0 && <div className="viewer-empty">No moves.</div>}
+            {movePairs.map((pair) => (
+              <div className="viewer-move-row" key={pair.no}>
+                <span className="viewer-move-no">{pair.no}.</span>
+                {pair.white ? (
+                  <button
+                    type="button"
+                    className={`viewer-san ${ply === pair.white.idx ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setPlaying(false);
+                      setPly(pair.white!.idx);
+                    }}
+                  >
+                    {pair.white.san}
+                    {brilliantIdx === pair.white.idx && <sup className="viewer-bang">!!</sup>}
+                  </button>
+                ) : (
+                  <span />
+                )}
+                {pair.black ? (
+                  <button
+                    type="button"
+                    className={`viewer-san ${ply === pair.black.idx ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setPlaying(false);
+                      setPly(pair.black!.idx);
+                    }}
+                  >
+                    {pair.black.san}
+                    {brilliantIdx === pair.black.idx && <sup className="viewer-bang">!!</sup>}
+                  </button>
+                ) : (
+                  <span />
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
