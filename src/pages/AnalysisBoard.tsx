@@ -62,6 +62,7 @@ import {
   type RefutationReport,
   type TacticsPlan,
 } from '../lib/analysisBoard';
+import { AnalysisInputError, parseAnalysisInput } from '../lib/analysisInput';
 import { Board, type AnnotationTool } from '../components/Board';
 import { PieceIcon } from '../components/Pieces';
 import { Badge, Button, Card, CardHeader, Modal, Notice } from '../components/ui';
@@ -75,11 +76,11 @@ interface EngineState {
 
 type Tool = 'none' | 'refute' | 'plan';
 
-interface LoadedHistoricalGame {
+interface LoadedGameInfo {
   title: string;
   white: string;
   black: string;
-  year: number;
+  year: number | null;
   event: string;
   result: string;
 }
@@ -212,8 +213,9 @@ export function AnalysisBoard() {
   const [engineError, setEngineError] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>('none');
   const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string } | null>(null);
-  const [fenInput, setFenInput] = useState('');
-  const [fenError, setFenError] = useState<string | null>(null);
+  const [loadInput, setLoadInput] = useState('');
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const pgnFileRef = useRef<HTMLInputElement>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [saveName, setSaveName] = useState('');
   const [saveBookmarked, setSaveBookmarked] = useState(false);
@@ -221,7 +223,7 @@ export function AnalysisBoard() {
   const [bookmarkedOnly, setBookmarkedOnly] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
-  const [loadedGame, setLoadedGame] = useState<LoadedHistoricalGame | null>(null);
+  const [loadedGame, setLoadedGame] = useState<LoadedGameInfo | null>(null);
   const [annotations, setAnnotations] = useState<AnnotationMap>({});
   const [annotationsHidden, setAnnotationsHidden] = useState(false);
   const [notationMenu, setNotationMenu] = useState<NotationMenuState | null>(null);
@@ -443,7 +445,7 @@ export function AnalysisBoard() {
       setHistoryUcis(next);
       setViewPly(next.length);
       setPendingPromotion(null);
-      setFenError(null);
+      setLoadError(null);
       setAnnotations((prev) => pruneAnnotations(prev, safePly));
       setNotationMenu(null);
     } catch {
@@ -478,8 +480,8 @@ export function AnalysisBoard() {
     setBaseFen(START_FEN);
     setHistoryUcis([]);
     setViewPly(0);
-    setFenInput('');
-    setFenError(null);
+    setLoadInput('');
+    setLoadError(null);
     setPendingPromotion(null);
     setClearMarksKey((k) => k + 1);
     setLoadedGame(null);
@@ -488,24 +490,59 @@ export function AnalysisBoard() {
     setNotationMenu(null);
   };
 
-  const applyFen = () => {
-    const raw = fenInput.trim();
+  const applyAnalysisInput = (rawOverride?: string) => {
+    const raw = (rawOverride ?? loadInput).trim();
     if (!raw) return;
     try {
-      const chess = new Chess(raw);
-      setBaseFen(chess.fen());
-      setHistoryUcis([]);
-      setViewPly(0);
-      setFenInput('');
-      setFenError(null);
+      const parsed = parseAnalysisInput(raw);
+      if (parsed.kind === 'fen') {
+        setBaseFen(parsed.fen);
+        setHistoryUcis([]);
+        setViewPly(0);
+        setLoadedGame(null);
+      } else {
+        setBaseFen(parsed.baseFen);
+        setHistoryUcis([...parsed.ucis]);
+        setViewPly(0);
+        setLoadedGame({
+          title: parsed.title,
+          white: parsed.white,
+          black: parsed.black,
+          year: parsed.year,
+          event: parsed.event,
+          result: parsed.result,
+        });
+        pushToast(
+          `Loaded PGN: ${parsed.ucis.length} move${parsed.ucis.length === 1 ? '' : 's'}, ${parsed.white} vs ${parsed.black}. Use the move arrows or the move list to study it.`,
+          'info',
+        );
+      }
+      setLoadInput('');
+      setLoadError(null);
       setPendingPromotion(null);
       setClearMarksKey((k) => k + 1);
-      setLoadedGame(null);
       setAnnotations({});
       setAnnotationsHidden(false);
       setNotationMenu(null);
+    } catch (err) {
+      setLoadError(err instanceof AnalysisInputError ? err.message : 'That FEN or PGN could not be loaded.');
+    }
+  };
+
+  const loadPgnFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      setLoadError('That PGN file is too large. Use a file up to 10 MB.');
+      return;
+    }
+    try {
+      const text = await file.text();
+      setLoadInput(text);
+      applyAnalysisInput(text);
     } catch {
-      setFenError('That FEN is not a valid chess position.');
+      setLoadError('That PGN file could not be read.');
     }
   };
 
@@ -545,8 +582,8 @@ export function AnalysisBoard() {
     setHistoryUcis([...entry.historyUcis]);
     setViewPly(entry.historyUcis.length);
     setPendingPromotion(null);
-    setFenError(null);
-    setFenInput('');
+    setLoadError(null);
+    setLoadInput('');
     setClearMarksKey((k) => k + 1);
     setLoadedGame(null);
     setAnnotations({});
@@ -587,8 +624,8 @@ export function AnalysisBoard() {
       setHistoryUcis(ucis);
       setViewPly(0);
       setPendingPromotion(null);
-      setFenError(null);
-      setFenInput('');
+      setLoadError(null);
+      setLoadInput('');
       setClearMarksKey((k) => k + 1);
       setLoadedGame({
         title: game.title,
@@ -674,7 +711,7 @@ export function AnalysisBoard() {
                   </span>
                 </div>
                 <div className="historical-game-meta">
-                  {loadedGame.title} · {loadedGame.event}, {loadedGame.year} · {loadedGame.result}
+                  {loadedGame.title} · {loadedGame.event}{loadedGame.year ? `, ${loadedGame.year}` : ''} · {loadedGame.result}
                 </div>
               </div>
             )}
@@ -788,23 +825,43 @@ export function AnalysisBoard() {
 
             <div className="analysis-fen-row">
               <label className="field field-grow">
-                <span>Load a position (FEN)</span>
-                <input
-                  value={fenInput}
-                  onChange={(e) => setFenInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') applyFen();
+                <span>Load a position (FEN) or a game (PGN)</span>
+                <textarea
+                  className="analysis-load-input"
+                  value={loadInput}
+                  onChange={(e) => {
+                    setLoadInput(e.target.value);
+                    if (loadError) setLoadError(null);
                   }}
-                  placeholder={START_FEN}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey && (e.ctrlKey || e.metaKey || !loadInput.includes('\n'))) {
+                      e.preventDefault();
+                      applyAnalysisInput();
+                    }
+                  }}
+                  placeholder={`Paste a FEN, or paste PGN headers and moves. Example:\n[Event "Club game"]\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 1-0`}
                   spellCheck={false}
-                  aria-label="FEN position to load"
+                  rows={3}
+                  aria-label="FEN position or PGN game to load"
                 />
               </label>
-              <Button variant="secondary" size="sm" onClick={applyFen} disabled={!fenInput.trim()}>
-                Apply FEN
-              </Button>
+              <div className="analysis-load-actions">
+                <Button variant="secondary" size="sm" onClick={() => applyAnalysisInput()} disabled={!loadInput.trim()}>
+                  Load
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => pgnFileRef.current?.click()}>
+                  Choose PGN file
+                </Button>
+                <input
+                  ref={pgnFileRef}
+                  type="file"
+                  accept=".pgn,.txt,application/x-chess-pgn,text/plain"
+                  hidden
+                  onChange={(e) => void loadPgnFile(e)}
+                />
+              </div>
             </div>
-            {fenError && <p className="analysis-inline-error">{fenError}</p>}
+            {loadError && <p className="analysis-inline-error">{loadError}</p>}
           </div>
         </div>
 
@@ -827,7 +884,7 @@ export function AnalysisBoard() {
               {opening && <span className="eco-code">{opening.eco}</span>}
             </div>
             {line.san.length === 0 ? (
-              <p className="moves-empty">No moves yet. Play a move on the board or load a FEN.</p>
+              <p className="moves-empty">No moves yet. Play a move on the board or load a FEN or PGN.</p>
             ) : (
               <div className="moves-list">
                 {pairs.map((pair) => (
