@@ -25,13 +25,14 @@ interface Palette {
 
 export const PIECE_THEMES: Record<PieceTheme, { label: string; palette: Palette }> = {
   // Default set: Staunty pieces by sadsnake1 (from Lichess, CC BY-NC-SA 4.0).
+  // White pieces are white with dark grey outlines; black pieces are charcoal grey.
   neo: {
-    label: 'Neo',
+    label: 'Staunty',
     palette: {
-      lightTop: '#f0f0f0',
-      lightStroke: '#3c3c3c',
-      darkTop: '#5f5955',
-      darkStroke: '#1e1e1e',
+      lightTop: '#ffffff',
+      lightStroke: '#3a3a3a',
+      darkTop: '#4b4b4b',
+      darkStroke: '#141414',
     },
   },
   classic: {
@@ -122,6 +123,7 @@ export function Piece({
   return (
     <svg
       viewBox={PIECES[color][type].viewBox}
+      preserveAspectRatio="xMidYMid meet"
       fillRule="evenodd"
       clipRule="evenodd"
       className={`cb-piece-svg cb-piece-${type} ${className}`}

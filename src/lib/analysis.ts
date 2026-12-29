@@ -36,6 +36,16 @@ export function winPercentFromCp(cp: number): number {
   return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * c)) - 1);
 }
 
+/** Convert an engine score from the side-to-move's view to White's view. */
+export function evalForWhite(cpForSideToMove: number, sideToMove: Color): number {
+  return sideToMove === 'w' ? cpForSideToMove : -cpForSideToMove;
+}
+
+/** White share of the evaluation bar, from a White-POV centipawn score. */
+export function evalBarWhitePercent(whiteCp: number): number {
+  return 100 / (1 + Math.exp(-clamp(whiteCp, -1000, 1000) / 300));
+}
+
 /** Lichess move-accuracy formula, applied to one move. */
 export function moveAccuracy(evalBeforeForMover: number, evalAfterForMover: number): number {
   const drop = winPercentFromCp(evalBeforeForMover) - winPercentFromCp(evalAfterForMover);
@@ -109,7 +119,7 @@ export function assessFromEvaluations(
   const n = replay.moves.length;
   for (let i = 0; i < n; i++) {
     const move = replay.moves[i];
-    const color: Color = i % 2 === 0 ? 'w' : 'b';
+    const color: Color = move.color;
     const uci = moveToUci(move);
     const evalBefore = evals[i] ?? 0;
     const evalAfter = -(evals[i + 1] ?? 0); // convert opponent POV to mover POV

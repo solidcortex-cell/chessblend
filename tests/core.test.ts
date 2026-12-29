@@ -3,6 +3,8 @@ import {
   acplToElo,
   assessFromEvaluations,
   classifyMove,
+  evalBarWhitePercent,
+  evalForWhite,
   moveAccuracy,
   summarizeGameElo,
   summarizeWeightedElo,
@@ -82,6 +84,24 @@ describe('move accuracy and classification', () => {
     expect(moveAccuracy(500, -900)).toBeGreaterThanOrEqual(0);
     expect(moveAccuracy(500, -900)).toBeLessThan(5);
     expect(moveAccuracy(100, 0)).toBeGreaterThan(moveAccuracy(100, -300));
+  });
+
+  it('converts side-to-move evaluations to White and shows both colours on the bar', () => {
+    expect(evalForWhite(45, 'w')).toBe(45);
+    expect(evalForWhite(-45, 'b')).toBe(45);
+    expect(evalForWhite(80, 'b')).toBe(-80);
+    expect(evalBarWhitePercent(0)).toBeCloseTo(50, 6);
+    expect(evalBarWhitePercent(100)).toBeGreaterThan(50);
+    expect(evalBarWhitePercent(-100)).toBeLessThan(50);
+    expect(evalBarWhitePercent(100) + evalBarWhitePercent(-100)).toBeCloseTo(100, 6);
+  });
+
+  it('credits accuracy to Black first when a game starts from a Black-to-move FEN', () => {
+    const startFen = '4k3/8/8/8/8/8/4P3/4K3 b - - 0 1';
+    const replay = replayMoves(['Kd7', 'Kf2'], startFen);
+    const { assessments } = assessFromEvaluations(replay, [0, 0, 0], ['', '', '']);
+    expect(assessments.b.map((a) => a.san)).toEqual(['Kd7']);
+    expect(assessments.w.map((a) => a.san)).toEqual(['Kf2']);
   });
 
   it('classifies moves by centipawn loss with best override', () => {

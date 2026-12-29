@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import type { BoardAppearance, StoredGame } from '../types';
 import { formatDate, formatEval, moveToUci, replayMoves } from '../lib/chess';
-import { describeBrilliantMove } from '../lib/explain';
+import { CHESS_PRINCIPLE_LABEL, describeBrilliantMove } from '../lib/explain';
+import { evalForWhite } from '../lib/analysis';
 import { classifyOpening } from '../lib/openings';
 import { Board } from './Board';
 import { Badge, Button, Modal, PlatformBadge, ResultPill } from './ui';
@@ -104,7 +105,7 @@ export function GameViewer({
   const fen = replay.positions[Math.min(ply, total)];
   const lastMove = ply > 0 ? replay.moves[ply - 1] : null;
   const orientation = flipped ? 'b' : 'w';
-  const movingColor = (ply - 1) % 2 === 0 ? 'w' : 'b';
+  const movingColor = lastMove ? lastMove.color : replay.startFen.split(' ')[1] === 'b' ? 'b' : 'w';
   const sideToMove = fen.split(' ')[1] === 'b' ? 'Black' : 'White';
   const brilliantIdx = brilliantPly && brilliantPly > 0 && brilliantPly <= total ? brilliantPly : null;
   const brilliantMove = brilliantIdx ? replay.moves[brilliantIdx - 1] : null;
@@ -123,13 +124,11 @@ export function GameViewer({
       : [];
   const evalCpForWhite =
     game.analysis && ply < game.analysis.evals.length
-      ? ply % 2 === 0
-        ? game.analysis.evals[ply]
-        : -game.analysis.evals[ply]
+      ? evalForWhite(game.analysis.evals[ply], fen.split(' ')[1] === 'b' ? 'b' : 'w')
       : null;
 
   // Explanation and full sequence for a brilliant move that the viewer opens.
-  const brilliantColor = brilliantIdx ? (brilliantIdx % 2 === 1 ? 'w' : 'b') : null;
+  const brilliantColor = brilliantMove ? brilliantMove.color : null;
   const brilliantAssess =
     brilliantIdx && brilliantColor && game.analysis
       ? game.analysis.assessments[brilliantColor].find((a) => a.ply === brilliantIdx - 1) ?? null
@@ -282,6 +281,9 @@ export function GameViewer({
               <div className="viewer-brilliant-head">
                 <span className="viewer-brilliant-title">
                   <Sparkles size={15} /> Brilliant move {brilliantExplanation.moveLabel}
+                  <Badge tone="blue" title="Chess principle this move follows">
+                    Principle: {CHESS_PRINCIPLE_LABEL[brilliantExplanation.principle]}
+                  </Badge>
                 </span>
                 <Button variant="secondary" size="sm" onClick={playBrilliantSequence} title="Play the game from the position before the brilliant move to the end">
                   <Play size={13} /> Play full sequence

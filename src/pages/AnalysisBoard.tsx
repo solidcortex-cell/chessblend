@@ -44,7 +44,6 @@ import {
 import type { Color } from '../types';
 import {
   START_FEN,
-  clamp,
   describeGameOver,
   formatEval,
   moveToUci,
@@ -52,6 +51,7 @@ import {
   replayUcisToSan,
   uciToMove,
 } from '../lib/chess';
+import { evalBarWhitePercent, evalForWhite } from '../lib/analysis';
 import { getStockfish, type StockfishResult } from '../lib/engine';
 import { classifyOpening } from '../lib/openings';
 import {
@@ -391,10 +391,10 @@ export function AnalysisBoard() {
       }
     } else if (engine.result?.lines[0]) {
       const top = engine.result.lines[0];
-      whiteCp = sideToMove === 'w' ? top.cp : -top.cp;
+      whiteCp = evalForWhite(top.cp, sideToMove);
     }
   }
-  const evalPct = whiteCp === null ? 50 : 100 / (1 + Math.exp(-clamp(whiteCp, -1000, 1000) / 300));
+  const evalPct = whiteCp === null ? 50 : evalBarWhitePercent(whiteCp);
   const evalLabel = whiteCp === null ? '…' : formatEval(whiteCp);
   const whiteOnTop = orientation === 'b';
 

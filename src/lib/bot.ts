@@ -133,9 +133,53 @@ export function blendCandidates(
   difficulty: Difficulty,
   rng: () => number = Math.random,
   styleAggression: number | null = null,
+  openingBook: Record<string, number> | null = null,
 ): BlendDecision {
   if (!inputs.length) throw new Error('No legal moves to choose from.');
   const table = QUALITY_TABLE[difficulty] ?? QUALITY_TABLE[0];
+  // In the opening, a bot follows its repertoire: the legend's signature
+  // lines or the player's learned opening book. This is what makes a bot
+  // open with the typical playstyle of the players in its blend.
+  const openingWeights = openingBook
+    ? inputs.map((c) => Math.max(0, openingBook[c.uci] ?? 0))
+    : [];
+  const openingSum = openingWeights.reduce((sum, v) => sum + v, 0);
+  if (openingSum > 0) {
+    const maiaSum = inputs.reduce((sum, c) => sum + Math.max(0, c.maiaProb), 0);
+    const uniform = 1 / inputs.length;
+    const bookTopProb = Math.max(...openingWeights) / openingSum;
+    const candidates: BlendedCandidate[] = inputs.map((c, i) => {
+      const probability = openingWeights[i] / openingSum;
+      return {
+        ...c,
+        weight: openingWeights[i],
+        probability,
+        allowed: openingWeights[i] > 0,
+        maiaShare: maiaSum > 0 ? Math.max(0, c.maiaProb) / maiaSum : uniform,
+        historyShare: probability,
+      };
+    });
+    let r = clamp(rng(), 0, 0.999999999);
+    let chosen = candidates.find((c) => c.allowed) ?? candidates[0];
+    for (const c of candidates) {
+      if (!c.allowed) continue;
+      r -= c.probability;
+      if (r <= 0) {
+        chosen = c;
+        break;
+      }
+    }
+    return {
+      chosen,
+      candidates,
+      lambda: 1,
+      gamma: table.gamma,
+      cplCap: table.cplCap,
+      temperature: table.temperature,
+      historyStrength: 1,
+      bookTopProb,
+    };
+  }
   const styleWeight = styleAggression === null ? null : clamp(styleAggression / 100, 0, 1);
   let maiaSum = 0;
   let histSum = 0;
@@ -424,7 +468,8 @@ export async function chooseBotMove(req: BotMoveRequest): Promise<BotMoveResult>
       styleSignal,
     };
   });
-  const decision = blendCandidates(inputs, req.difficulty, rng, req.book.style.aggression);
+  const openingBook = phase === 'opening' && bookLookup.total > 0 ? bookLookup.moves : null;
+  const decision = blendCandidates(inputs, req.difficulty, rng, req.book.style.aggression, openingBook);
   const targetMs = estimateThinkTimeMs({
     legalCount: legal.length,
     phase,

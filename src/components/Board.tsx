@@ -136,7 +136,7 @@ export function Board({
   const annotRef = useRef<{ square: string; pointerId: number; mode: 'arrow' | 'highlight' } | null>(null);
   const [rightPreview, setRightPreview] = useState<{ from: string; to: string } | null>(null);
   const [userArrows, setUserArrows] = useState<BoardArrow[]>([]);
-  const [highlights, setHighlights] = useState<Record<string, 'green' | 'red'>>({});
+  const [highlights, setHighlights] = useState<Record<string, true>>({});
   const previousFen = useRef(fen);
 
   const hintColor: Color | null = movableColor ?? premoveColor;
@@ -241,11 +241,11 @@ export function Board({
     [fen, movableColor, premoveColor, onMove, onPremove, selectedTargets],
   );
 
-  const toggleHighlight = (square: string, color: 'green' | 'red') => {
+  const toggleHighlight = (square: string) => {
     setHighlights((prev) => {
       const next = { ...prev };
-      if (next[square] === color) delete next[square];
-      else next[square] = color;
+      if (next[square]) delete next[square];
+      else next[square] = true;
       return next;
     });
   };
@@ -345,7 +345,7 @@ export function Board({
       setRightPreview(null);
       const to = findSquareAt(e.clientX, e.clientY);
       if (mode === 'highlight') {
-        if (to) toggleHighlight(from, e.shiftKey ? 'red' : 'green');
+        if (to) toggleHighlight(from);
       } else if (to && to !== from) {
         toggleArrow(from, to);
       }
@@ -355,7 +355,7 @@ export function Board({
       const { square: from } = rightRef.current;
       const to = findSquareAt(e.clientX, e.clientY);
       if (to && to === from) {
-        toggleHighlight(from, e.shiftKey ? 'red' : 'green');
+        toggleHighlight(from);
       } else if (to && to !== from) {
         toggleArrow(from, to);
       }
@@ -426,7 +426,7 @@ export function Board({
             const isLast = lastMove?.from === square || lastMove?.to === square;
             const isPremoveTo = premove?.to === square;
             const isCheck = board.checkSq === square;
-            const hl = highlights[square];
+            const hl = highlights[square] === true;
             const showRank = coordinates && (square[0] === files[0]);
             const showFile = coordinates && (square[1] === String(ranks[7]));
             return (
@@ -440,7 +440,7 @@ export function Board({
                   isSelected ? 'is-selected' : '',
                   isCheck ? 'is-check' : '',
                   isPremoveTo ? 'is-premove' : '',
-                  hl ? `is-hl-${hl}` : '',
+                  hl ? 'is-hl-red' : '',
                 ].join(' ')}
               >
                 {isTarget && <span className={`move-hint ${pieceAt(fen, square) ? 'is-capture' : ''}`} />}

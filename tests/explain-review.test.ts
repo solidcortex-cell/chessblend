@@ -31,6 +31,7 @@ describe('move explanations', () => {
     expect(exp.evalAfter).toBe(25);
     expect(exp.cpl).toBe(5);
     expect(exp.cls).toBe('best');
+    expect(exp.principle).toBe('centre-control');
     expect(exp.bestSan).toBe('e4');
   });
 
@@ -65,6 +66,7 @@ describe('move explanations', () => {
     });
     expect(exp.surface).toMatch(/Castles kingside/);
     expect(exp.deeper).toMatch(/king safety/i);
+    expect(exp.principle).toBe('king-safety');
     expect(exp.cls).toBe('best');
   });
 
@@ -100,6 +102,7 @@ describe('move explanations', () => {
       evaluate: async () => ({ cp: 300, bestMove: 'h5f7' }),
     });
     expect(exp.surface).toMatch(/Checkmate/);
+    expect(exp.principle).toBe('mating-attack');
     expect(exp.deeper).toMatch(/Grandmaster theory/);
     expect(exp.deeper).toMatch(/attacks recklessly/);
     expect(exp.deeper).toMatch(/Mikhail Tal/);

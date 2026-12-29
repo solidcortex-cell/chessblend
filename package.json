@@ -10,7 +10,8 @@
     "test": "vitest run --config vitest.config.ts",
     "validate:accuracy": "vitest run --config vitest.config.ts tests/accuracy.test.ts",
     "openings": "node scripts/build-openings.mjs",
-    "standalone": "node scripts/make-standalone.mjs"
+    "standalone": "node scripts/make-standalone.mjs",
+    "verify:reckless": "vite-node scripts/verify-reckless.ts"
   },
   "dependencies": {
     "chess.js": "1.4.0",

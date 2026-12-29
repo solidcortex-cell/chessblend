@@ -385,6 +385,55 @@ describe('bot candidate blending', () => {
     expect(prob('d2d4')).toBeGreaterThan(prob('e2e4'));
   });
 
+  it('follows its opening book in the opening, even when Maia prefers another move', () => {
+    const decision = blendCandidates(
+      inputs,
+      600,
+      () => 0.99,
+      80,
+      { d2d4: 3, a2a3: 1 },
+    );
+    expect(decision.chosen.uci).toBe('a2a3');
+    expect(decision.lambda).toBe(1);
+    expect(decision.bookTopProb).toBeCloseTo(0.75, 10);
+    expect(decision.candidates.find((c) => c.uci === 'e2e4')!.allowed).toBe(false);
+    expect(decision.candidates.find((c) => c.uci === 'g2g4')!.probability).toBe(0);
+  });
+
+  it('opens a legend bot with the legend signature lines', async () => {
+    const tal = getLegend('tal')!;
+    const book = buildLegendBook(tal);
+    const chess = new Chess();
+    chess.move('e4');
+    chess.move('c5');
+    const maia = {
+      predict: async () => ({ d2d4: 0.6, g1f3: 0.1, b1c3: 0.1, f1c4: 0.1, d1h5: 0.1 }),
+    } as unknown as MaiaClient;
+    const sf = {
+      analyze: async () => ({
+        bestMove: 'd2d4',
+        lines: [
+          { multipv: 1, depth: 8, cp: 20, mate: null, pv: ['d2d4'] },
+          { multipv: 2, depth: 8, cp: 80, mate: null, pv: ['g1f3'] },
+        ],
+      }),
+    } as unknown as StockfishClient;
+    const result = await chooseBotMove({
+      chess,
+      book,
+      difficulty: 600,
+      baseElo: 2580,
+      historyUcis: ['e2e4', 'c7c5'],
+      remainingSec: 0,
+      rng: () => 0.5,
+      maia,
+      sf,
+    });
+    expect(result.usedBook).toBe(true);
+    expect(result.uci).toBe('g1f3');
+    expect(result.decision.lambda).toBe(1);
+  });
+
   it('samples deterministically from the blended distribution', () => {
     const low = blendCandidates(inputs, 0, () => 0);
     expect(low.chosen.uci).toBe('e2e4');

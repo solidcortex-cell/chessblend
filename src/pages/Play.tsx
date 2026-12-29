@@ -17,6 +17,8 @@ import {
   Info,
   Lightbulb,
   LoaderCircle,
+  Maximize2,
+  Minimize2,
   Play as PlayIcon,
   RefreshCw,
   RotateCcw,
@@ -44,7 +46,6 @@ import { useApp } from '../state/AppContext';
 import type { NavOptions, PageId } from '../nav';
 import {
   START_FEN,
-  clamp,
   describeGameOver,
   formatDate,
   formatEval,
@@ -72,9 +73,9 @@ import { LEGENDS, getLegend } from '../data/legends';
 import { legendPortrait } from '../lib/legendPortraits';
 import { buildLegendBook } from '../lib/legends';
 import { playCheckmate, playSound } from '../lib/sounds';
-import { analyzeGame, summarizeWeightedElo } from '../lib/analysis';
+import { analyzeGame, evalBarWhitePercent, evalForWhite, moveAccuracy, summarizeWeightedElo } from '../lib/analysis';
 import { classifyOpening } from '../lib/openings';
-import { MOVE_CLASS_LABEL, explainMove, moveLabel, type MoveExplanation } from '../lib/explain';
+import { CHESS_PRINCIPLE_LABEL, MOVE_CLASS_LABEL, explainMove, moveLabel, type MoveExplanation } from '../lib/explain';
 import { buildGameReview, type GameReview } from '../lib/review';
 import { newActiveGameId, type ActiveGame } from '../lib/activeGames';
 import { Board, type AnnotationTool } from '../components/Board';
@@ -219,6 +220,7 @@ export function Play({
   const abortRef = useRef<AbortController | null>(null);
   const botBusyRef = useRef(false);
   const stateRef = useRef<PlayState | null>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
   const activeIdRef = useRef('');
   if (!activeIdRef.current) activeIdRef.current = newActiveGameId();
   const activeCreatedRef = useRef(0);
@@ -226,6 +228,7 @@ export function Play({
 
   const [state, setState] = useState<PlayState>(() => makeInitialState('w', 1));
   stateRef.current = state;
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const [thinking, setThinking] = useState(false);
   const [botStage, setBotStage] = useState('');
@@ -1054,6 +1057,47 @@ export function Play({
   const moveOpening = useMemo(() => classifyOpening(state.moves.map((m) => m.san)), [state.moves]);
   const canTakeback = state.moves.some((m) => m.color === state.playerColor);
 
+  const liveAccuracy = useMemo(() => {
+    const totals: Record<Color, { sum: number; count: number }> = {
+      w: { sum: 0, count: 0 },
+      b: { sum: 0, count: 0 },
+    };
+    for (const [key, exp] of Object.entries(explanations)) {
+      const ply = Number(key);
+      if (!exp || ply > state.moves.length) continue;
+      totals[exp.turn].sum += moveAccuracy(exp.evalBefore, exp.evalAfter);
+      totals[exp.turn].count += 1;
+    }
+    return {
+      w: totals.w.count ? totals.w.sum / totals.w.count : null,
+      b: totals.b.count ? totals.b.sum / totals.b.count : null,
+    };
+  }, [explanations, state.moves.length]);
+  const botAccuracy = liveAccuracy[state.botColor];
+  const playerAccuracy = liveAccuracy[state.playerColor];
+
+  const toggleFullscreen = async () => {
+    const el = pageRef.current;
+    if (!el) return;
+    try {
+      if (document.fullscreenElement === el) {
+        await document.exitFullscreen();
+      } else {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        await el.requestFullscreen();
+      }
+    } catch {
+      /* Fullscreen can be blocked by the browser or an embedded frame. */
+    }
+  };
+
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(document.fullscreenElement === pageRef.current);
+    document.addEventListener('fullscreenchange', onChange);
+    onChange();
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+
   const jumpToPly = (ply: number) => {
     setShowResult(false);
     setExplainPly(ply);
@@ -1104,6 +1148,12 @@ export function Play({
     setReviewRunning(false);
     setReviewError(null);
     setReviewProgress({ done: 0, total: 0 });
+    // Drop cached checks for moves that were taken back.
+    setExplanations((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => Number(key) <= kept.length)));
+    setExplainPending((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => Number(key) <= kept.length)));
+    setExplainErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => Number(key) <= kept.length)));
+    explainCacheRef.current = new Map([...explainCacheRef.current].filter(([key]) => key <= kept.length));
+    for (const key of [...explainPendingRef.current]) if (key > kept.length) explainPendingRef.current.delete(key);
     // A game that was already over must not stay in History when it goes on.
     if (cur.status === 'over') removeHistoryGame(activeIdRef.current);
     const last = kept[kept.length - 1];
@@ -1152,7 +1202,7 @@ export function Play({
         .then((res) => {
           if (cancelled) return;
           const turn = fen.split(' ')[1] === 'b' ? 'b' : 'w';
-          setEvalInfo({ fen, cp: turn === 'w' ? res.cp : -res.cp });
+          setEvalInfo({ fen, cp: evalForWhite(res.cp, turn) });
         })
         .catch(() => {
           /* The previous value stays when Stockfish is unavailable. */
@@ -1164,8 +1214,8 @@ export function Play({
     };
   }, [showEval, displayFen, ready, configReady]);
 
-  const evalForFen = evalInfo ? evalInfo.cp : null;
-  const evalWhitePct = evalForFen === null ? 50 : 100 / (1 + Math.exp(-clamp(evalForFen, -1000, 1000) / 300));
+  const evalForFen = evalInfo && evalInfo.fen === displayFen ? evalInfo.cp : null;
+  const evalWhitePct = evalForFen === null ? 50 : evalBarWhitePercent(evalForFen);
   const evalLabel = evalForFen === null ? '…' : formatEval(evalForFen);
   const whiteOnTop = orientation === 'b';
 
@@ -1173,7 +1223,7 @@ export function Play({
   const result = state.result;
 
   return (
-    <div className="page page-play">
+    <div className="page page-play" ref={pageRef}>
       <div className="page-header">
         <div>
           <div className="eyebrow">Play</div>
@@ -1213,6 +1263,9 @@ export function Play({
                       </button>
                     )}
                     <Badge tone="green">{effectiveElo} Elo</Badge>
+                    <span className="live-accuracy" title="Live accuracy from the moves played so far">
+                      Acc {botAccuracy === null ? '—' : `${botAccuracy.toFixed(1)}%`}
+                    </span>
                     {legend && <span className="player-bar-hint">{legend.signature}</span>}
                     {topActive && thinking && (
                       <span className="thinking-pill">
@@ -1226,9 +1279,19 @@ export function Play({
                       : `${activeShares.length + activeLegendShares.length ? `${activeShares.length + activeLegendShares.length} player blend` : 'Maia baseline, no imported history'} · ${blend.book.positionsCount.toLocaleString()} book positions`}
                   </span>
                 </div>
+                <button
+                  type="button"
+                  className="icon-btn play-fs-btn"
+                  onClick={() => void toggleFullscreen()}
+                  aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                  title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+                >
+                  {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                </button>
               </div>
 
-              {explainPly !== null && state.moves[explainPly - 1] && (() => {
+              <div className="move-balloon-slot">
+              {explainPly !== null && state.moves[explainPly - 1] ? (() => {
                 const targetMove = state.moves[explainPly - 1];
                 const exp = explanations[explainPly];
                 const pending = !!explainPending[explainPly];
@@ -1265,6 +1328,11 @@ export function Play({
                         <span className="eyebrow">{shownMove.color === state.botColor ? `${botName} · explanation` : 'Move explanation'}</span>
                         <strong>{moveLabel(shownPly, shownMove.san)}</strong>
                         {shownExp && <Badge tone={tone}>{MOVE_CLASS_LABEL[shownExp.cls]}</Badge>}
+                        {shownExp && (
+                          <Badge tone="blue" title="Chess principle this move follows">
+                            Principle: {CHESS_PRINCIPLE_LABEL[shownExp.principle]}
+                          </Badge>
+                        )}
                         {pending && !exp && (
                           <span className="move-balloon-pending">
                             <LoaderCircle size={12} className="spin" /> Checking {moveLabel(explainPly, targetMove.san)}…
@@ -1296,7 +1364,27 @@ export function Play({
                     )}
                   </div>
                 );
-              })()}
+              })() : (
+                <div className="move-balloon is-empty" role="status">
+                  <div className="move-balloon-head">
+                    <span className="move-balloon-title">
+                      <Lightbulb size={15} />
+                      <span className="eyebrow">Move explanation</span>
+                    </span>
+                  </div>
+                  <div className="move-balloon-ideas is-placeholder">
+                    <div className="move-idea">
+                      <span>Surface idea</span>
+                      <p>Make a move to see what it does on the board.</p>
+                    </div>
+                    <div className="move-idea">
+                      <span>Deeper idea</span>
+                      <p>The plan and the Stockfish check will appear here.</p>
+                    </div>
+                  </div>
+                </div>
+              )}
+              </div>
 
               <div className="play-board-holder">
                 <div className="play-board-stage">
@@ -1361,6 +1449,9 @@ export function Play({
                   <div className="player-bar-name">
                     <strong>You</strong>
                     <Badge tone="neutral">{state.playerColor === 'w' ? 'White' : 'Black'}</Badge>
+                    <span className="live-accuracy" title="Live accuracy from the moves played so far">
+                      Acc {playerAccuracy === null ? '—' : `${playerAccuracy.toFixed(1)}%`}
+                    </span>
                     {live && state.turn === state.botColor && state.premove && (
                       <Badge tone="amber">Premove queued: {state.premove.from}–{state.premove.to}</Badge>
                     )}
@@ -1640,73 +1731,6 @@ export function Play({
               )}
             </Card>
 
-            <Card className="difficulty-card">
-              <CardHeader icon={<Brain size={18} />} title="Difficulty" subtitle={`Maia-3 plays at Elo ${effectiveElo}; Stockfish filters unrealistic moves.`} />
-              <div className="difficulty-grid" role="group" aria-label="Difficulty offset">
-                {DIFFICULTIES.map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    className={`difficulty-btn ${difficulty === d ? 'is-active' : ''}`}
-                    onClick={() => setDifficulty(d)}
-                    aria-pressed={difficulty === d}
-                  >
-                    {formatDifficulty(d)}
-                    <span>Elo</span>
-                  </button>
-                ))}
-              </div>
-              <p className="difficulty-desc">
-                <strong>{DIFFICULTY_INFO[difficulty].title}.</strong> {DIFFICULTY_INFO[difficulty].description}
-              </p>
-              <div className="difficulty-scale" aria-hidden="true">
-                <span>More inaccuracies</span>
-                <div><i style={{ width: `${((difficulty + 600) / 1200) * 100}%` }} /></div>
-                <span>Sharper play</span>
-              </div>
-            </Card>
-
-            <Card className="newgame-card">
-              <CardHeader icon={<Swords size={18} />} title="New game" subtitle="Settings apply when you start. Difficulty can change at any time." />
-              <label className="field">
-                <span>Opponent</span>
-                <select
-                  value={legendId ? `legend:${legendId}` : selectedBotId ? `bot:${selectedBotId}` : ''}
-                  onChange={(e) => selectOpponent(e.target.value)}
-                >
-                  <option value="">Your blend (not a saved bot)</option>
-                  {bots.length > 0 && (
-                    <optgroup label="Saved bots">
-                      {bots.map((b) => (
-                        <option key={b.id} value={`bot:${b.id}`}>{b.name} · {formatDifficulty(b.difficulty)}</option>
-                      ))}
-                    </optgroup>
-                  )}
-                  <optgroup label="Legend bots">
-                    {LEGENDS.map((l) => (
-                      <option key={l.id} value={`legend:${l.id}`}>{l.name} · ≈{l.strength} Elo</option>
-                    ))}
-                  </optgroup>
-                </select>
-              </label>
-              <div className="field">
-                <span>Your side</span>
-                <div className="segmented">
-                  <button type="button" className={sideChoice === 'w' ? 'is-active' : ''} onClick={() => setSideChoice('w')}>White</button>
-                  <button type="button" className={sideChoice === 'b' ? 'is-active' : ''} onClick={() => setSideChoice('b')}>Black</button>
-                  <button type="button" className={sideChoice === 'random' ? 'is-active' : ''} onClick={() => setSideChoice('random')}>Random</button>
-                </div>
-              </div>
-              <Button variant="primary" className="newgame-start" onClick={() => startNewGame(sideChoice)}>
-                <PlayIcon size={16} /> Start new game
-              </Button>
-              {state.status === 'over' && (
-                <Button variant="secondary" className="newgame-start" onClick={rematch}>
-                  <RefreshCw size={16} /> Rematch · swap colors
-                </Button>
-              )}
-            </Card>
-
             <Card className="moves-card">
               <CardHeader
                 icon={<Clock size={18} />}
@@ -1777,11 +1801,11 @@ export function Play({
                   size="sm"
                   onClick={takeback}
                   disabled={!canTakeback}
-                  title="Undo your last move and the bot's reply"
+                  title="Roll back 1 move on the board: your last move and the bot's reply"
                 >
-                  <Undo2 size={14} /> Take back turn
+                  <Undo2 size={14} /> Takeback
                 </Button>
-                <span className="moves-takeback-note">Reverses the board by one turn</span>
+                <span className="moves-takeback-note">Rolls back 1 move on the board</span>
               </div>
               {state.premove && (
                 <div className="premove-note">
@@ -1790,6 +1814,73 @@ export function Play({
                     Clear
                   </button>
                 </div>
+              )}
+            </Card>
+
+            <Card className="difficulty-card">
+              <CardHeader icon={<Brain size={18} />} title="Difficulty" subtitle={`Maia-3 plays at Elo ${effectiveElo}; Stockfish filters unrealistic moves.`} />
+              <div className="difficulty-grid" role="group" aria-label="Difficulty offset">
+                {DIFFICULTIES.map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    className={`difficulty-btn ${difficulty === d ? 'is-active' : ''}`}
+                    onClick={() => setDifficulty(d)}
+                    aria-pressed={difficulty === d}
+                  >
+                    {formatDifficulty(d)}
+                    <span>Elo</span>
+                  </button>
+                ))}
+              </div>
+              <p className="difficulty-desc">
+                <strong>{DIFFICULTY_INFO[difficulty].title}.</strong> {DIFFICULTY_INFO[difficulty].description}
+              </p>
+              <div className="difficulty-scale" aria-hidden="true">
+                <span>More inaccuracies</span>
+                <div><i style={{ width: `${((difficulty + 600) / 1200) * 100}%` }} /></div>
+                <span>Sharper play</span>
+              </div>
+            </Card>
+
+            <Card className="newgame-card">
+              <CardHeader icon={<Swords size={18} />} title="New game" subtitle="Settings apply when you start. Difficulty can change at any time." />
+              <label className="field">
+                <span>Opponent</span>
+                <select
+                  value={legendId ? `legend:${legendId}` : selectedBotId ? `bot:${selectedBotId}` : ''}
+                  onChange={(e) => selectOpponent(e.target.value)}
+                >
+                  <option value="">Your blend (not a saved bot)</option>
+                  {bots.length > 0 && (
+                    <optgroup label="Saved bots">
+                      {bots.map((b) => (
+                        <option key={b.id} value={`bot:${b.id}`}>{b.name} · {formatDifficulty(b.difficulty)}</option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="Legend bots">
+                    {LEGENDS.map((l) => (
+                      <option key={l.id} value={`legend:${l.id}`}>{l.name} · ≈{l.strength} Elo</option>
+                    ))}
+                  </optgroup>
+                </select>
+              </label>
+              <div className="field">
+                <span>Your side</span>
+                <div className="segmented">
+                  <button type="button" className={sideChoice === 'w' ? 'is-active' : ''} onClick={() => setSideChoice('w')}>White</button>
+                  <button type="button" className={sideChoice === 'b' ? 'is-active' : ''} onClick={() => setSideChoice('b')}>Black</button>
+                  <button type="button" className={sideChoice === 'random' ? 'is-active' : ''} onClick={() => setSideChoice('random')}>Random</button>
+                </div>
+              </div>
+              <Button variant="primary" className="newgame-start" onClick={() => startNewGame(sideChoice)}>
+                <PlayIcon size={16} /> Start new game
+              </Button>
+              {state.status === 'over' && (
+                <Button variant="secondary" className="newgame-start" onClick={rematch}>
+                  <RefreshCw size={16} /> Rematch · swap colors
+                </Button>
               )}
             </Card>
 

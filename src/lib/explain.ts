@@ -7,6 +7,37 @@ import {
   type PositionEvaluator,
 } from './analysis';
 
+export type ChessPrinciple =
+  | 'king-safety'
+  | 'development'
+  | 'centre-control'
+  | 'material'
+  | 'initiative'
+  | 'piece-activity'
+  | 'pressure'
+  | 'endgame-technique'
+  | 'pawn-structure'
+  | 'sacrifice'
+  | 'promotion'
+  | 'mating-attack'
+  | 'piece-improvement';
+
+export const CHESS_PRINCIPLE_LABEL: Record<ChessPrinciple, string> = {
+  'king-safety': 'King safety',
+  development: 'Development',
+  'centre-control': 'Control the centre',
+  material: 'Material gain',
+  initiative: 'Initiative and forcing play',
+  'piece-activity': 'Piece activity',
+  pressure: 'Pressure and threats',
+  'endgame-technique': 'Endgame technique',
+  'pawn-structure': 'Pawn structure and space',
+  sacrifice: 'Sacrifice for the initiative',
+  promotion: 'Pawn promotion',
+  'mating-attack': 'Mating attack',
+  'piece-improvement': 'Piece improvement',
+};
+
 export interface MoveExplanation {
   /** 1-based ply number. */
   ply: number;
@@ -24,6 +55,8 @@ export interface MoveExplanation {
   evalAfter: number;
   cpl: number;
   cls: MoveClass;
+  /** Chess principle that the move follows. */
+  principle: ChessPrinciple;
   bestSan: string | null;
   sacrifice: boolean;
 }
@@ -158,6 +191,40 @@ function describeSurface(
     }
   }
   return sentences.join(' ');
+}
+
+function classifyPrinciple(args: {
+  after: Chess;
+  move: Move;
+  fenAfter: string;
+  ply: number;
+  materialGain: number;
+  sacrifice: boolean;
+  cpl: number;
+}): ChessPrinciple {
+  const { after, move, fenAfter, ply, materialGain, sacrifice, cpl } = args;
+  const mover = move.color;
+  const phase = ply >= 24 && materialFor(fenAfter, 'w') + materialFor(fenAfter, 'b') <= 30 ? 'endgame' : ply < 20 ? 'opening' : 'middlegame';
+  const isCastle = move.flags.includes('k') || move.flags.includes('q');
+  const backRank = mover === 'w' ? '1' : '8';
+  const developed = move.from[1] === backRank && (move.piece === 'n' || move.piece === 'b');
+  const isMate = move.san.includes('#');
+  const isCheck = !isMate && move.san.includes('+');
+
+  if (isMate) return 'mating-attack';
+  if (sacrifice && cpl <= 20) return 'sacrifice';
+  if (move.promotion) return 'promotion';
+  if (isCastle) return 'king-safety';
+  if (isCheck) return 'initiative';
+  if (materialGain >= 2) return 'material';
+  if (developed && phase === 'opening') return 'development';
+  if (move.piece === 'p' && CENTRE.has(move.to)) return 'centre-control';
+  if (move.piece === 'r' && openFileFor(fenAfter, move.to[0])) return 'piece-activity';
+  if (phase === 'endgame' && (move.piece === 'k' || move.piece === 'p')) return 'endgame-technique';
+  if (attackTargets(after, move.to as Square, mover).length) return 'pressure';
+  if ((move.piece === 'q' || move.piece === 'n' || move.piece === 'b') && NEAR_CENTRE.has(move.to)) return 'centre-control';
+  if (move.piece === 'p') return 'pawn-structure';
+  return 'piece-improvement';
 }
 
 function describeIntent(
@@ -340,6 +407,8 @@ export interface BrilliantExplanation {
   engine: string;
   /** Material offered on the destination square, in pawns. */
   seeSacrifice: number;
+  /** Chess principle that the move follows. */
+  principle: ChessPrinciple;
 }
 
 /**
@@ -364,6 +433,16 @@ export function describeBrilliantMove(input: {
     const after = new Chess(board.fen());
     const surface = describeSurface(before, after, move, after.fen());
     const seeSacrifice = Math.round(seeGain(after.fen(), move.to as Square) * 10) / 10;
+    const materialGain = Math.round((materialFor(after.fen(), mover) - materialFor(before.fen(), mover)) * 10) / 10;
+    const principle = classifyPrinciple({
+      after,
+      move,
+      fenAfter: after.fen(),
+      ply: input.ply,
+      materialGain,
+      sacrifice: seeSacrifice >= 1,
+      cpl: input.cpl ?? 0,
+    });
     const sacPawns = seeSacrifice >= 0.5 ? Math.max(1, seeSacrifice) : 0;
     const sacText =
       sacPawns > 0
@@ -381,7 +460,7 @@ export function describeBrilliantMove(input: {
     const engine = hasEngine
       ? engineSentence(false, 'brilliant', input.cpl ?? 0, null, input.evalBefore as number, input.evalAfter as number, mover, input.depth as number, true)
       : '';
-    return { moveLabel: `${moveLabel(input.ply, move.san)}!!`, mover, surface, why, engine, seeSacrifice };
+    return { moveLabel: `${moveLabel(input.ply, move.san)}!!`, mover, surface, why, engine, seeSacrifice, principle };
   } catch {
     return null;
   }
@@ -448,6 +527,7 @@ export async function explainMove(input: {
   }
 
   const materialGain = Math.round((materialFor(fenAfter, mover) - materialFor(beforeFen, mover)) * 10) / 10;
+  const principle = classifyPrinciple({ after: boardAfter, move, fenAfter, ply: input.ply, materialGain, sacrifice, cpl });
   const surface = describeSurface(new Chess(beforeFen), boardAfter, move, fenAfter);
   const intent =
     input.mover === 'bot'
@@ -478,6 +558,7 @@ export async function explainMove(input: {
     evalAfter,
     cpl,
     cls,
+    principle,
     bestSan,
     sacrifice,
   };
