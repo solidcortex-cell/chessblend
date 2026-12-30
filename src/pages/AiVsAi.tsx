@@ -9,18 +9,31 @@ import { loadBuilderConfig } from '../lib/blendStorage';
 import { blendEntryCount, buildBlendData, normalizeBlendConfig, summarizeBlendElo } from '../lib/blend';
 import { buildLegendBook } from '../lib/legends';
 import { formatDifficulty, chooseBotMove } from '../lib/bot';
-import { LEGENDS, getLegend, type LegendBot } from '../data/legends';
+import { LEGENDS, type LegendBot } from '../data/legends';
 import { legendPortrait } from '../lib/legendPortraits';
 import { Board } from '../components/Board';
-import { Avatar, Badge, Button, Card, CardHeader, EmptyState, Notice } from '../components/ui';
+import { Avatar, Badge, Button, Card, CardHeader, Notice } from '../components/ui';
 
 interface CustomOption {
-  id: string;
+  kind: 'custom';
+  key: string;
   name: string;
   detail: string;
   config: BlendConfig;
   difficulty: Difficulty;
+  elo: number | null;
+  players: number;
 }
+
+interface LegendOption {
+  kind: 'legend';
+  key: string;
+  name: string;
+  legend: LegendBot;
+  elo: number;
+}
+
+type ArenaBot = CustomOption | LegendOption;
 
 interface ArenaMove {
   san: string;
@@ -46,9 +59,8 @@ interface ArenaState {
 }
 
 interface MatchSetup {
-  custom: CustomOption;
-  legend: LegendBot;
-  customSide: Color;
+  white: ArenaBot;
+  black: ArenaBot;
 }
 
 const IDLE_STATE: ArenaState = {
@@ -66,11 +78,92 @@ function sideLabel(color: Color): string {
   return color === 'w' ? 'White' : 'Black';
 }
 
+function isCustomBot(bot: ArenaBot): bot is CustomOption {
+  return bot.kind === 'custom';
+}
+
+function legendKey(legend: LegendBot): string {
+  return `legend:${legend.id}`;
+}
+
+function BotMeta({ bot }: { bot: ArenaBot }) {
+  if (isCustomBot(bot)) {
+    return (
+      <div className="arena-bot-meta">
+        <Avatar name={bot.name} size={38} />
+        <div>
+          <strong>{bot.name}</strong>
+          <span>
+            {bot.detail}
+            {bot.players ? ` · ${bot.players} player${bot.players === 1 ? '' : 's'}` : ''}
+          </span>
+          <div className="arena-bot-tags">
+            <Badge tone="green">≈ {bot.elo ?? 1500} Elo</Badge>
+            {bot.difficulty !== 0 && <Badge tone="neutral">{formatDifficulty(bot.difficulty)}</Badge>}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="arena-bot-meta">
+      <Avatar name={bot.name} size={38} tone={bot.legend.accent} image={legendPortrait(bot.legend.id)} />
+      <div>
+        <strong>
+          {bot.name} <span className="arena-bot-signature">· {bot.legend.signature}</span>
+        </strong>
+        <span>
+          {bot.legend.title} · {bot.legend.years}
+        </span>
+        <div className="arena-bot-tags">
+          <Badge tone="blue">≈ {bot.elo} Elo</Badge>
+          {bot.legend.style.slice(0, 3).map((trait) => (
+            <Badge key={trait} tone="neutral">{trait}</Badge>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BotSelect(props: {
+  label: string;
+  ariaLabel: string;
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  customBots: CustomOption[];
+}) {
+  return (
+    <label className="field">
+      <span>{props.label}</span>
+      <select
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value)}
+        disabled={props.disabled}
+        aria-label={props.ariaLabel}
+      >
+        {props.customBots.length > 0 && (
+          <optgroup label="Your custom bots">
+            {props.customBots.map((option) => (
+              <option key={option.key} value={option.key}>{option.name}</option>
+            ))}
+          </optgroup>
+        )}
+        <optgroup label="Legend bots">
+          {LEGENDS.map((item) => (
+            <option key={legendKey(item)} value={legendKey(item)}>{item.name} · {item.years}</option>
+          ))}
+        </optgroup>
+      </select>
+    </label>
+  );
+}
+
 export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
   const { accounts, bots, settings, ready } = useApp();
-  const [customId, setCustomId] = useState('');
-  const [legendId, setLegendId] = useState(LEGENDS[0]?.id ?? '');
-  const [customSide, setCustomSide] = useState<Color>('w');
+  const [whiteKey, setWhiteKey] = useState('');
+  const [blackKey, setBlackKey] = useState('');
   const [flipped, setFlipped] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [state, setState] = useState<ArenaState>(IDLE_STATE);
@@ -87,58 +180,66 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
   const customBots = useMemo<CustomOption[]>(() => {
     if (!ready) return [];
     const options: CustomOption[] = [];
+    const add = (id: string, name: string, detail: string, config: BlendConfig, difficulty: Difficulty) => {
+      const data = buildBlendData(accounts, config, { withBook: false });
+      const elo = summarizeBlendElo(data)?.elo ?? null;
+      const players =
+        data.accountShares.filter((item) => item.share > 0).length + data.legendShares.filter((item) => item.share > 0).length;
+      options.push({
+        kind: 'custom',
+        key: `custom:${id}`,
+        name,
+        detail,
+        config,
+        difficulty,
+        elo: elo === null ? null : Math.round(elo),
+        players,
+      });
+    };
     const builder = normalizeBlendConfig(accounts, loadBuilderConfig(accounts));
     if (blendEntryCount(builder) > 0) {
-      options.push({
-        id: 'builder',
-        name: builder.name?.trim() || 'Your blend',
-        detail: 'Current blend from Players & Blend',
-        config: builder,
-        difficulty: 0,
-      });
+      add('builder', builder.name?.trim() || 'Your blend', 'Current blend from Players & Blend', builder, 0);
     }
     for (const bot of bots) {
       const config = normalizeBlendConfig(accounts, bot.config);
       if (blendEntryCount(config) === 0) continue;
-      options.push({
-        id: `saved:${bot.id}`,
-        name: bot.name,
-        detail: 'Saved bot',
-        config,
-        difficulty: bot.difficulty,
-      });
+      add(`saved:${bot.id}`, bot.name, 'Saved bot', config, bot.difficulty);
     }
     return options;
   }, [accounts, bots, ready]);
 
+  const legendOptions = useMemo<LegendOption[]>(
+    () =>
+      LEGENDS.map((legend) => ({
+        kind: 'legend',
+        key: legendKey(legend),
+        name: legend.name,
+        legend,
+        elo: legend.strength,
+      })),
+    [],
+  );
+
+  const allOptions = useMemo<ArenaBot[]>(() => [...customBots, ...legendOptions], [customBots, legendOptions]);
+  const optionByKey = useMemo(() => new Map(allOptions.map((option) => [option.key, option])), [allOptions]);
+
+  // Default to custom bot (White) vs first legend (Black) when a custom bot
+  // exists. Without custom bots, two different legends are picked.
   useEffect(() => {
-    if (customBots.length && !customBots.some((bot) => bot.id === customId)) setCustomId(customBots[0].id);
-  }, [customBots, customId]);
+    if (!ready) return;
+    const fallbackWhite = customBots[0]?.key ?? legendOptions[0]?.key ?? '';
+    const fallbackBlack = legendOptions[1]?.key ?? legendOptions[0]?.key ?? '';
+    setWhiteKey((current) => (optionByKey.has(current) ? current : fallbackWhite));
+    setBlackKey((current) => (optionByKey.has(current) ? current : fallbackBlack));
+  }, [ready, customBots, legendOptions, optionByKey]);
 
-  const selectedCustom = customBots.find((bot) => bot.id === customId) ?? customBots[0] ?? null;
-  const selectedLegend = getLegend(legendId) ?? LEGENDS[0] ?? null;
-
-  const blendPreview = useMemo(() => {
-    if (!selectedCustom) return null;
-    const data = buildBlendData(accounts, selectedCustom.config, { withBook: false });
-    const elo = summarizeBlendElo(data)?.elo ?? null;
-    const players =
-      data.accountShares.filter((item) => item.share > 0).length + data.legendShares.filter((item) => item.share > 0).length;
-    return { elo: elo === null ? null : Math.round(elo), players };
-  }, [accounts, selectedCustom]);
+  const selectedWhite = optionByKey.get(whiteKey) ?? allOptions[0] ?? null;
+  const selectedBlack = optionByKey.get(blackKey) ?? allOptions[1] ?? allOptions[0] ?? null;
 
   const activeMatch = state.status === 'idle' ? null : matchRef.current;
-  const shownCustom = activeMatch?.custom ?? selectedCustom;
-  const shownLegend = activeMatch?.legend ?? selectedLegend;
-  const theCustomSide: Color = activeMatch?.customSide ?? customSide;
+  const shownWhite = activeMatch?.white ?? selectedWhite;
+  const shownBlack = activeMatch?.black ?? selectedBlack;
   const isActive = state.status === 'playing' || state.status === 'paused';
-
-  const shownCustomElo = useMemo(() => {
-    if (!shownCustom) return null;
-    const data = buildBlendData(accounts, shownCustom.config, { withBook: false });
-    const elo = summarizeBlendElo(data)?.elo;
-    return elo === undefined || elo === null ? null : Math.round(elo);
-  }, [accounts, shownCustom]);
 
   const commitState = (next: ArenaState) => {
     stateRef.current = next;
@@ -161,18 +262,18 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
       const abort = new AbortController();
       abortRef.current = abort;
       try {
-        const customTurn = turn === match.customSide;
+        const bot = turn === 'w' ? match.white : match.black;
         let book;
         let baseElo: number;
         let difficulty: Difficulty;
-        if (customTurn) {
-          const blend = buildBlendData(accountsRef.current, match.custom.config, { botColor: turn });
+        if (isCustomBot(bot)) {
+          const blend = buildBlendData(accountsRef.current, bot.config, { botColor: turn });
           book = blend.book;
           baseElo = summarizeBlendElo(blend)?.elo ?? 1500;
-          difficulty = match.custom.difficulty;
+          difficulty = bot.difficulty;
         } else {
-          book = buildLegendBook(match.legend, turn);
-          baseElo = match.legend.strength;
+          book = buildLegendBook(bot.legend, turn);
+          baseElo = bot.elo;
           difficulty = 0;
         }
         const result = await chooseBotMove({
@@ -195,7 +296,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
             outcome = { winner: null, title: 'Draw', reason: info.reason };
           } else {
             const winner: Color = info.result === 'win' ? 'w' : 'b';
-            const winnerName = winner === match.customSide ? match.custom.name : match.legend.name;
+            const winnerName = winner === 'w' ? match.white.name : match.black.name;
             outcome = { winner, title: `${winnerName} wins`, reason: info.reason };
           }
         }
@@ -226,10 +327,10 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
   };
 
   const beginMatch = () => {
-    if (!selectedCustom || !selectedLegend) return;
+    if (!selectedWhite || !selectedBlack) return;
     stopEngine();
     const token = ++tokenRef.current;
-    matchRef.current = { custom: selectedCustom, legend: selectedLegend, customSide };
+    matchRef.current = { white: selectedWhite, black: selectedBlack };
     chessRef.current = new Chess();
     setError(null);
     setFlipped(false);
@@ -278,33 +379,33 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
     return pairs;
   }, [state.moves]);
 
-  const orientation: Color = flipped ? (theCustomSide === 'w' ? 'b' : 'w') : theCustomSide;
+  // White is at the bottom by default; Flip board turns the board around.
+  const orientation: Color = flipped ? 'b' : 'w';
   const topColor: Color = orientation === 'w' ? 'b' : 'w';
   const bottomColor: Color = topColor === 'w' ? 'b' : 'w';
 
-  const nameFor = (color: Color) => (color === theCustomSide ? shownCustom?.name ?? 'Your bot' : shownLegend?.name ?? 'Legend bot');
+  const nameFor = (color: Color) => {
+    const bot = color === 'w' ? shownWhite : shownBlack;
+    return bot?.name ?? `${sideLabel(color)} bot`;
+  };
 
   const renderBar = (color: Color) => {
-    const isCustom = color === theCustomSide;
+    const bot = color === 'w' ? shownWhite : shownBlack;
+    if (!bot) return null;
+    const custom = isCustomBot(bot);
     const thinking = state.status === 'playing' && state.thinkingSide === color;
-    const elo = isCustom ? shownCustomElo ?? 1500 : shownLegend?.strength ?? null;
     return (
       <div className={`player-bar ${thinking ? 'is-active' : ''}`}>
-        {isCustom ? (
-          <Avatar name={shownCustom?.name ?? 'Your bot'} size={42} />
+        {custom ? (
+          <Avatar name={bot.name} size={42} />
         ) : (
-          <Avatar
-            name={shownLegend?.name ?? 'Legend bot'}
-            size={42}
-            tone={shownLegend?.accent}
-            image={legendPortrait(shownLegend?.id)}
-          />
+          <Avatar name={bot.name} size={42} tone={bot.legend.accent} image={legendPortrait(bot.legend.id)} />
         )}
         <div className="player-bar-info">
           <div className="player-bar-name">
-            <strong>{isCustom ? shownCustom?.name ?? 'Your bot' : shownLegend?.name ?? 'Legend bot'}</strong>
-            <Badge tone={isCustom ? 'green' : 'blue'}>{isCustom ? 'Your custom bot' : 'Legend bot'}</Badge>
-            <Badge tone="green">≈ {elo} Elo</Badge>
+            <strong>{bot.name}</strong>
+            <Badge tone={custom ? 'green' : 'blue'}>{custom ? 'Your custom bot' : 'Legend bot'}</Badge>
+            <Badge tone="green">≈ {bot.elo ?? 1500} Elo</Badge>
             {thinking && (
               <span className="thinking-pill">
                 <span className="thinking-dots"><i /><i /><i /></span> thinking
@@ -313,13 +414,16 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
           </div>
           <span className="player-bar-sub">
             {sideLabel(color)} ·{' '}
-            {isCustom
-              ? shownCustom?.detail ?? 'Custom bot'
-              : `${shownLegend?.years ?? ''} · ${shownLegend?.title ?? ''}`}
+            {custom ? bot.detail : `${bot.legend.years} · ${bot.legend.title}`}
           </span>
         </div>
       </div>
     );
+  };
+
+  const swapSides = () => {
+    setWhiteKey(selectedBlack?.key ?? '');
+    setBlackKey(selectedWhite?.key ?? '');
   };
 
   return (
@@ -327,10 +431,11 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
       <div className="page-header">
         <div>
           <div className="eyebrow">AI vs AI</div>
-          <h1 className="page-title">Custom bot vs legend bot</h1>
+          <h1 className="page-title">Bot vs bot arena</h1>
           <p className="page-subtitle">
-            Put your custom blend on the board against one of {LEGENDS.length} historical legend bots. Both sides move automatically with
-            Maia-3 human move predictions, a Stockfish quality check and their own opening books.
+            Put any two bots on the board: your custom blends and {LEGENDS.length} historical legend bots. Legend bots can face each
+            other, custom bots can face each other, or mix both. Both sides move automatically with Maia-3 human move predictions, a
+            Stockfish quality check and their own opening books.
           </p>
         </div>
         <div className="page-actions">
@@ -341,26 +446,22 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
 
       {!ready ? (
         <Card><div className="play-loading">Loading local data and engines…</div></Card>
-      ) : customBots.length === 0 ? (
-        <Card>
-          <EmptyState
-            icon={<Bot size={22} />}
-            title="Build your custom bot first"
-            action={
-              <Button variant="primary" onClick={() => onNavigate('players')}>
-                Open Players &amp; Blend
-              </Button>
-            }
-          >
-            <p>Import your games or mix in historical players in Players &amp; Blend. Then return here to match your custom bot against a legend bot.</p>
-          </EmptyState>
-        </Card>
       ) : (
         <>
+          {customBots.length === 0 && (
+            <Notice tone="info" icon={<Bot size={16} />}>
+              <strong>Legend bots only for now.</strong> You can still run any legend vs legend match. To add your own bots to the
+              pickers, build a blend in Players &amp; Blend.{' '}
+              <button type="button" className="link-btn" onClick={() => onNavigate('players')}>
+                Open Players &amp; Blend
+              </button>
+            </Notice>
+          )}
+
           <Notice tone="info" icon={<Swords size={16} />}>
-            <strong>How AI vs AI works.</strong> Your custom bot uses your blend: its learned opening book, playing style, blended Elo and
-            difficulty. The legend bot follows that player&apos;s signature opening lines and plays at the legend&apos;s engine strength. Both
-            bots use the local Maia-3 and Stockfish engines, so a full game can take a few minutes.
+            <strong>How AI vs AI works.</strong> Custom bots use your blend: their learned opening book, playing style, blended Elo
+            and difficulty. Legend bots follow that player&apos;s signature opening lines and play at the legend&apos;s engine
+            strength. Both bots use the local Maia-3 and Stockfish engines, so a full game can take a few minutes.
           </Notice>
 
           <div className="arena-layout">
@@ -421,75 +522,31 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
 
             <div className="arena-side">
               <Card>
-                <CardHeader icon={<Swords size={18} />} title="Match setup" subtitle="Choose your custom bot, its opponent and the side." />
+                <CardHeader icon={<Swords size={18} />} title="Match setup" subtitle="Pick any two bots, then start the match." />
                 <div className="arena-picker">
-                  <label className="field">
-                    <span>Your custom bot</span>
-                    <select
-                      value={selectedCustom?.id ?? ''}
-                      onChange={(event) => setCustomId(event.target.value)}
-                      disabled={isActive}
-                      aria-label="Choose your custom bot"
-                    >
-                      {customBots.map((option) => (
-                        <option key={option.id} value={option.id}>{option.name}</option>
-                      ))}
-                    </select>
-                  </label>
-                  {selectedCustom && (
-                    <div className="arena-bot-meta">
-                      <Avatar name={selectedCustom.name} size={38} />
-                      <div>
-                        <strong>{selectedCustom.name}</strong>
-                        <span>
-                          {selectedCustom.detail}
-                          {blendPreview?.players ? ` · ${blendPreview.players} player${blendPreview.players === 1 ? '' : 's'}` : ''}
-                        </span>
-                        <div className="arena-bot-tags">
-                          <Badge tone="green">≈ {blendPreview?.elo ?? 1500} Elo</Badge>
-                          {selectedCustom.difficulty !== 0 && <Badge tone="neutral">{formatDifficulty(selectedCustom.difficulty)}</Badge>}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    className="arena-swap-btn"
-                    onClick={() => setCustomSide((side) => (side === 'w' ? 'b' : 'w'))}
+                  <BotSelect
+                    label="White bot"
+                    ariaLabel="Choose the White bot"
+                    value={selectedWhite?.key ?? ''}
+                    onChange={setWhiteKey}
                     disabled={isActive}
-                  >
-                    <ArrowLeftRight size={14} /> Your bot plays {customSide === 'w' ? 'White' : 'Black'} · Swap sides
+                    customBots={customBots}
+                  />
+                  {selectedWhite && <BotMeta bot={selectedWhite} />}
+                  <button type="button" className="arena-swap-btn" onClick={swapSides} disabled={isActive}>
+                    <ArrowLeftRight size={14} /> Swap sides
                   </button>
-                  <label className="field">
-                    <span>Legend bot</span>
-                    <select
-                      value={selectedLegend?.id ?? ''}
-                      onChange={(event) => setLegendId(event.target.value)}
-                      disabled={isActive}
-                      aria-label="Choose a legend bot"
-                    >
-                      {LEGENDS.map((item) => (
-                        <option key={item.id} value={item.id}>{item.name} · {item.years}</option>
-                      ))}
-                    </select>
-                  </label>
-                  {selectedLegend && (
-                    <div className="arena-bot-meta">
-                      <Avatar name={selectedLegend.name} size={38} tone={selectedLegend.accent} image={legendPortrait(selectedLegend.id)} />
-                      <div>
-                        <strong>{selectedLegend.name} <span className="arena-bot-signature">· {selectedLegend.signature}</span></strong>
-                        <span>{selectedLegend.title} · {selectedLegend.years}</span>
-                        <div className="arena-bot-tags">
-                          <Badge tone="blue">≈ {selectedLegend.strength} Elo</Badge>
-                          {selectedLegend.style.slice(0, 3).map((trait) => (
-                            <Badge key={trait} tone="neutral">{trait}</Badge>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  )}
+                  <BotSelect
+                    label="Black bot"
+                    ariaLabel="Choose the Black bot"
+                    value={selectedBlack?.key ?? ''}
+                    onChange={setBlackKey}
+                    disabled={isActive}
+                    customBots={customBots}
+                  />
+                  {selectedBlack && <BotMeta bot={selectedBlack} />}
                   {!isActive && (
-                    <Button variant="primary" onClick={beginMatch} disabled={!selectedCustom || !selectedLegend}>
+                    <Button variant="primary" onClick={beginMatch} disabled={!selectedWhite || !selectedBlack}>
                       {state.status === 'over' ? <RotateCcw size={15} /> : <Swords size={15} />}
                       {state.status === 'over' ? 'New match' : 'Start match'}
                     </Button>
@@ -508,7 +565,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
                   }
                 />
                 {movePairs.length === 0 ? (
-                  <p className="moves-empty">Pick your bots, then press Start match. Both sides play on their own.</p>
+                  <p className="moves-empty">Pick two bots, then press Start match. Both sides play on their own.</p>
                 ) : (
                   <div className="moves-list arena-moves-list" aria-label="Match moves">
                     {movePairs.map((pair) => (
