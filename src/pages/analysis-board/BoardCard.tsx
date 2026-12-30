@@ -9,6 +9,7 @@ import {
   FlipVertical2,
   Info,
   RotateCcw,
+  Target,
 } from 'lucide-react';
 import type { Color } from '../../types';
 import { Board, type BoardArrow, type BoardMarker } from '../../components/Board';
@@ -16,6 +17,7 @@ import { EvalBar, EvalToggle, PositionFactors } from '../../components/BoardEval
 import { Badge, Button } from '../../components/ui';
 import type { OpeningInfo } from '../../lib/openings';
 import { buildPositionFactors } from '../../lib/positionFactors';
+import type { ThreatReport } from '../../lib/threats';
 import type { LoadedGameInfo } from './types';
 
 export interface BoardCardProps {
@@ -30,6 +32,11 @@ export interface BoardCardProps {
   orientation: Color;
   engineOn: boolean;
   showEval: boolean;
+  showThreats: boolean;
+  canShowThreats: boolean;
+  threatReport: ThreatReport | null;
+  threatSquares: string[];
+  onToggleThreats: () => void;
   evalLabel: string;
   whiteOnTop: boolean;
   evalPct: number;
@@ -68,6 +75,11 @@ export function BoardCard({
   orientation,
   engineOn,
   showEval,
+  showThreats,
+  canShowThreats,
+  threatReport,
+  threatSquares,
+  onToggleThreats,
   evalLabel,
   whiteOnTop,
   evalPct,
@@ -94,6 +106,7 @@ export function BoardCard({
   onLoadPgnFile,
 }: BoardCardProps) {
   const positionFactors = useMemo(() => buildPositionFactors(displayFen).factors, [displayFen]);
+  const threatsActive = showThreats && canShowThreats;
   return (
     <div className="play-board-card">
       {loadedGame && (
@@ -116,7 +129,37 @@ export function BoardCard({
         <span className="analysis-board-opening">
           {opening ? `${opening.name}${opening.eco ? ` (${opening.eco})` : ''}` : safePly === 0 ? 'Starting position' : 'No named opening for this line'}
         </span>
+        <Button
+          variant={threatsActive ? 'secondary' : 'ghost'}
+          size="sm"
+          className="analysis-threats-btn"
+          aria-pressed={threatsActive}
+          onClick={onToggleThreats}
+          disabled={!canShowThreats}
+          title={canShowThreats ? 'Show or hide threats from the last move' : 'Play a move to see threats'}
+        >
+          <Target size={15} /> Threats
+        </Button>
       </div>
+
+      {threatsActive && threatReport && (
+        <div className="analysis-threats-panel" role="status">
+          <div className="analysis-threats-head">
+            <strong>Threats</strong>
+            <span>{threatReport.summary}</span>
+          </div>
+          {threatReport.threats.length > 0 && (
+            <ul className="analysis-threat-list">
+              {threatReport.threats.map((threat, index) => (
+                <li key={`${threat.from}-${threat.to}-${threat.kind}-${index}`}>
+                  <i style={{ background: threat.color }} />
+                  {threat.label}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       <div className="play-board-holder">
         <div className="play-board-stage">
@@ -138,6 +181,7 @@ export function BoardCard({
                 arrows={arrows}
                 markers={boardMarkers}
                 dimmedSquares={dimmedSquares}
+                threatSquares={threatSquares}
                 resetKey={`${baseFen}-${safePly}-${clearMarksKey}`}
                 size="play"
               />

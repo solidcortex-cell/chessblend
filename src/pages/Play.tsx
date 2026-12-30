@@ -164,6 +164,35 @@ export function Play({
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewProgress, setReviewProgress] = useState({ done: 0, total: 0 });
   const reviewAbortRef = useRef<AbortController | null>(null);
+  const resultTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resultTimerRef.current !== null) window.clearTimeout(resultTimerRef.current);
+    };
+  }, []);
+
+  const clearResultTimer = () => {
+    if (resultTimerRef.current !== null) {
+      window.clearTimeout(resultTimerRef.current);
+      resultTimerRef.current = null;
+    }
+  };
+
+  /** Open the post-game review dialog at once, or after 2 seconds for checkmate so the board badge is visible. */
+  const openResultAfterGameEnd = (termination: Termination) => {
+    clearResultTimer();
+    if (termination !== 'checkmate') {
+      setShowResult(true);
+      return;
+    }
+    setShowResult(false);
+    const token = tokenRef.current;
+    resultTimerRef.current = window.setTimeout(() => {
+      resultTimerRef.current = null;
+      if (tokenRef.current === token && stateRef.current?.status === 'over') setShowResult(true);
+    }, 2000);
+  };
 
   const commit = (next: PlayState) => {
     stateRef.current = next;
@@ -203,6 +232,7 @@ export function Play({
     setBotPreview(null);
     setPendingPromotion(null);
     setViewPly(null);
+    clearResultTimer();
     setShowResult(false);
     setMovesOpen(true);
     setFlipped(false);
@@ -427,7 +457,7 @@ export function Play({
       premove: null,
     };
     commit(next);
-    setShowResult(true);
+    openResultAfterGameEnd(termination);
     playGameEndSound(outcome, termination, settings.sound);
   };
 
@@ -448,6 +478,7 @@ export function Play({
     setBotPreview(null);
     setPendingPromotion(null);
     setViewPly(null);
+    clearResultTimer();
     setShowResult(false);
     setMovesOpen(true);
     setFlipped(false);
@@ -869,7 +900,7 @@ export function Play({
       commit(overState);
       setExplainPly(playedPly);
       requestExplanation(playedPly);
-      setShowResult(true);
+      openResultAfterGameEnd(next.result.termination);
       playGameEndSound(next.result.outcome, next.result.termination, settings.sound);
       return;
     }
@@ -975,7 +1006,7 @@ export function Play({
         commit(overState);
         setTacticsPly(null);
         showBotExplanation();
-        setShowResult(true);
+        openResultAfterGameEnd(finalState.result.termination);
         setBotStage('');
         setThinking(false);
         playGameEndSound(finalState.result.outcome, finalState.result.termination, settings.sound);
@@ -1101,6 +1132,7 @@ export function Play({
   }, []);
 
   const jumpToPly = (ply: number) => {
+    clearResultTimer();
     setShowResult(false);
     setExplainPly(ply);
     requestExplanation(ply);
@@ -1167,6 +1199,7 @@ export function Play({
     setEngineError(null);
     setPendingPromotion(null);
     setResignOpen(false);
+    clearResultTimer();
     setShowResult(false);
     setBotInfo(null);
     setCustomBotMove(false);
@@ -1588,7 +1621,14 @@ export function Play({
                       <Button variant="primary" size="sm" onClick={rematch}>
                         <RefreshCw size={14} /> Rematch
                       </Button>
-                      <Button variant="secondary" size="sm" onClick={() => setShowResult(true)}>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          clearResultTimer();
+                          setShowResult(true);
+                        }}
+                      >
                         Details
                       </Button>
                     </div>

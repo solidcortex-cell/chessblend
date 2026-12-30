@@ -51,8 +51,7 @@
 
 @media (max-width: 720px) {
   .analysis-insights-grid { grid-template-columns: 1fr; }
-  .analysis-engine-row { grid-template-columns: 24px minmax(0, 1fr); }
-  .analysis-engine-row .analysis-play-btn { grid-column: 2; justify-self: start; }
+  .analysis-engine-row { grid-template-columns: 22px minmax(0, 1fr); }
   .play-board-main { grid-template-columns: minmax(0, 1fr); }
   .play-board-main.has-eval { grid-template-columns: 20px minmax(0, 1fr); }
   .play-board-main .play-board-canvas { grid-column: 1; grid-row: 1; }

@@ -77,26 +77,27 @@ export function TopMovesCard({
                       {CHESS_PRINCIPLE_LABEL[candidate.principle]}
                     </Badge>
                   )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="analysis-play-btn"
+                    onClick={() => onPlayUci(candidate.uci)}
+                    title={`Play ${candidate.san} on the board`}
+                  >
+                    Play
+                  </Button>
                 </div>
-                {candidate.idea && <p className="analysis-engine-idea">{candidate.idea}</p>}
-                {candidate.pvSan && <p className="analysis-engine-pv">{candidate.pvSan}</p>}
-                {candidate.tags.length > 0 && (
-                  <div className="analysis-engine-tags">
-                    {candidate.tags.map((tag) => (
-                      <span key={tag}>{tag}</span>
-                    ))}
-                  </div>
+                {(candidate.pvSan || candidate.idea) && (
+                  <p
+                    className="analysis-engine-brief"
+                    title={[candidate.idea, candidate.pvSan ? `Line: ${candidate.pvSan}` : '', candidate.tags.join(', ')]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  >
+                    {candidate.pvSan || candidate.idea}
+                  </p>
                 )}
               </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="analysis-play-btn"
-                onClick={() => onPlayUci(candidate.uci)}
-                title={`Play ${candidate.san} on the board`}
-              >
-                Play
-              </Button>
             </li>
           ))}
         </ol>

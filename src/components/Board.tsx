@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js';
 import type { Color } from '../types';
 import { boardCoordinates, kingSquare, START_FEN } from '../lib/chess';
+import { resultPillPlacement } from '../lib/boardResult';
 import { buildArrowGeometry } from '../lib/boardArrow';
 import { isReviewMarkerClass, qualityMarkerFor, type ReviewMarkerClass } from '../lib/moveQuality';
 import { Piece } from './Pieces';
@@ -193,8 +194,15 @@ export function Board({
       }
     }
     let checkSq: string | null = null;
+    let checkmateSq: string | null = null;
+    let winnerSq: string | null = null;
     try {
       if (chess.inCheck()) checkSq = kingSquare(fen, chess.turn());
+      if (chess.isCheckmate()) {
+        checkmateSq = kingSquare(fen, chess.turn());
+        const winner: Color = chess.turn() === 'w' ? 'b' : 'w';
+        winnerSq = kingSquare(fen, winner);
+      }
     } catch {
       checkSq = null;
     }
@@ -212,7 +220,7 @@ export function Board({
         } as any;
       }
     }
-    return { pieces, checkSq, lastMoveInfo, turn: chess.turn() };
+    return { pieces, checkSq, checkmateSq, winnerSq, lastMoveInfo, turn: chess.turn() };
   }, [fen, lastMove]);
 
   // Clear selection whenever the position changes or turns change.
@@ -510,7 +518,9 @@ export function Board({
             const isTarget = selectedTargets.includes(square);
             const isLast = lastMove?.from === square || lastMove?.to === square;
             const isPremoveTo = premove?.to === square;
-            const isCheck = board.checkSq === square;
+            const isCheckmateSquare = board.checkmateSq === square;
+            const isWinnerSquare = board.winnerSq === square;
+            const isCheck = board.checkSq === square && !isCheckmateSquare;
             const hl = highlights[square] === true;
             const isHint = hintSquare === square;
             const isThreat = threatSet.has(square);
@@ -527,6 +537,8 @@ export function Board({
                   isLast ? 'is-last' : '',
                   isSelected ? 'is-selected' : '',
                   isCheck ? 'is-check' : '',
+                  isCheckmateSquare ? 'is-checkmate' : '',
+                  isWinnerSquare ? 'is-winner-square' : '',
                   isPremoveTo ? 'is-premove' : '',
                   hl ? 'is-hl-red' : '',
                   isHint ? 'is-hint' : '',
@@ -548,11 +560,13 @@ export function Board({
             const isHint = hintSquare === p.square;
             const isThreat = threatSet.has(p.square);
             const isDimmed = dimmedSet.has(p.square);
+            const isCheckmatedPiece = p.square === board.checkmateSq;
+            const isWinnerKing = p.square === board.winnerSq;
             return (
               <div
                 key={`${p.square}-${p.color}${p.type}`}
                 data-square={p.square}
-                className={`board-piece ${dragged ? 'is-dragging-source' : ''} ${isHint ? 'is-hint' : ''} ${isThreat ? 'is-threat' : ''} ${isDimmed ? 'is-review-dimmed' : ''}`}
+                className={`board-piece ${dragged ? 'is-dragging-source' : ''} ${isHint ? 'is-hint' : ''} ${isThreat ? 'is-threat' : ''} ${isDimmed ? 'is-review-dimmed' : ''} ${isCheckmatedPiece ? 'is-checkmated' : ''} ${isWinnerKing ? 'is-winner-king' : ''}`}
                 style={{ left: `${pos.file * 12.5}%`, top: `${pos.rank * 12.5}%` }}
               >
                 <Piece type={p.type} color={p.color} />
@@ -560,6 +574,31 @@ export function Board({
             );
           })}
         </div>
+
+        {board.checkmateSq && (() => {
+          const matePos = boardCoordinates(board.checkmateSq, orientation);
+          const winnerPos = board.winnerSq ? boardCoordinates(board.winnerSq, orientation) : null;
+          const matePill = resultPillPlacement(matePos.file, matePos.rank);
+          const winnerPill = winnerPos ? resultPillPlacement(winnerPos.file, winnerPos.rank) : null;
+          return (
+            <div className="board-result-labels">
+              <span
+                className={`board-result-pill is-checkmate is-${matePill.align}`}
+                style={{ left: `${matePill.left}%`, top: `${matePill.top}%` }}
+              >
+                Checkmate
+              </span>
+              {winnerPill && (
+                <span
+                  className={`board-result-pill is-winner is-${winnerPill.align}`}
+                  style={{ left: `${winnerPill.left}%`, top: `${winnerPill.top}%` }}
+                >
+                  Winner
+                </span>
+              )}
+            </div>
+          );
+        })()}
 
         {!externalHidden && markers && markers.length > 0 && (
           <div className="board-markers" aria-hidden="true" translate="no">

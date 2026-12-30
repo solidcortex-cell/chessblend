@@ -1,9 +1,10 @@
-import { Fragment, type MouseEvent } from 'react';
+import { Fragment, useState, type MouseEvent } from 'react';
 import { History } from 'lucide-react';
 import type { OpeningInfo } from '../../lib/openings';
 import { annotationColor, type AnnotationMap } from '../../lib/annotations';
 import { START_FEN } from '../../lib/chess';
-import { Button, Card, CardHeader } from '../../components/ui';
+import { Button, Card } from '../../components/ui';
+import { CollapsibleCardHeader } from './CollapsibleCardHeader';
 import type { MovePair } from './types';
 
 export interface BranchView {
@@ -55,6 +56,7 @@ export function MovesCard({
   onBackToGame,
   onOpenNotationMenu,
 }: MovesCardProps) {
+  const [open, setOpen] = useState(true);
   const branchRow = branch ? (
     <div className="moves-branch" aria-label="Branch">
       <span className="moves-branch-tag">Branch</span>
@@ -93,21 +95,27 @@ export function MovesCard({
 
   return (
     <Card className="moves-card analysis-moves-card">
-      <CardHeader
-        title="Moves"
+      <CollapsibleCardHeader
+        open={open}
+        onToggle={() => setOpen((value) => !value)}
         icon={<History size={18} />}
+        title="Moves"
         subtitle="Click a move to jump to that position. Right-click a move to add a symbol. A different move you play starts a branch."
+        controlsId="analysis-moves-list"
+        collapseLabel="Collapse moves"
+        expandLabel="Expand moves"
       />
-      <div className="moves-opening">
-        {opening ? (
-          <>
-            <strong>{opening.name}</strong> <span className="moves-opening-eco">{opening.eco}</span>
-          </>
-        ) : safePly === 0 && baseFen === START_FEN ? (
-          'Waiting for the first move.'
-        ) : (
-          'Opening not in the table yet.'
-        )}
+      <div className="analysis-moves-body" id="analysis-moves-list" hidden={!open}>
+        <div className="moves-opening">
+          {opening ? (
+            <>
+              <strong>{opening.name}</strong> <span className="moves-opening-eco">{opening.eco}</span>
+            </>
+          ) : safePly === 0 && baseFen === START_FEN ? (
+            'Waiting for the first move.'
+          ) : (
+            'Opening not in the table yet.'
+          )}
       </div>
       {branch && (
         <div className="moves-branch-bar" role="status">
@@ -158,6 +166,7 @@ export function MovesCard({
           ))}
         </div>
       )}
+      </div>
     </Card>
   );
 }

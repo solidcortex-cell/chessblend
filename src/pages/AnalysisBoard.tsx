@@ -30,6 +30,7 @@ import { classifyOpening } from '../lib/openings';
 import { buildCandidateLines, buildRefutationReport, buildTacticsPlan } from '../lib/analysisBoard';
 import { AnalysisInputError, parseAnalysisInput } from '../lib/analysisInput';
 import { buildTacticsFinder } from '../lib/tacticsFinder';
+import { buildThreatReport } from '../lib/threats';
 import { CHESS_PRINCIPLE_LABEL, principleForMove, type ChessPrinciple } from '../lib/explain';
 import type { BoardMarker } from '../components/Board';
 import { Badge } from '../components/ui';
@@ -59,6 +60,7 @@ export function AnalysisBoard() {
   const [viewPly, setViewPly] = useState(0);
   const [orientation, setOrientation] = useState<Color>('w');
   const [showEval, setShowEval] = useState(true);
+  const [showThreats, setShowThreats] = useState(false);
   const [clearMarksKey, setClearMarksKey] = useState(0);
   // A custom move during review keeps the real game here; the active line holds the branch.
   const [variation, setVariation] = useState<{ fromPly: number; mainUcis: string[] } | null>(null);
@@ -338,6 +340,19 @@ export function AnalysisBoard() {
     if (!top || !engineOn) return [];
     return [{ from: top.uci.slice(0, 2), to: top.uci.slice(2, 4), color: '#8be36b' }];
   }, [engineCandidates, engineOn]);
+
+  const lastMoveUci = safePly > 0 ? line.ucis[safePly - 1] ?? null : null;
+  const canShowThreats = safePly > 0 && !!lastMoveUci;
+  const threatReport = useMemo(() => {
+    if (!showThreats || !canShowThreats || !lastMoveUci) return null;
+    const fenBefore = replay.positions[safePly - 1];
+    return fenBefore ? buildThreatReport(fenBefore, lastMoveUci) : null;
+  }, [showThreats, canShowThreats, lastMoveUci, replay.positions, safePly]);
+  const threatArrows = threatReport ? threatReport.threats.map((t) => ({ from: t.from, to: t.to, color: t.color })) : [];
+  const threatMarkers: BoardMarker[] = threatReport
+    ? threatReport.threats.map((t) => ({ square: t.to, label: '!', color: t.color }))
+    : [];
+  const threatSquares = threatReport ? [...new Set(threatReport.threats.map((t) => t.to))] : [];
 
   /* --------------------------------- Moves --------------------------------- */
   const applyUciFromView = (uci: string) => {
@@ -750,8 +765,8 @@ export function AnalysisBoard() {
           <div className="eyebrow">Analysis board</div>
           <h1 className="page-title">Analysis</h1>
           <p className="page-subtitle">
-            Play moves for either side on an open board. The top 3 engine moves, tactics finder and key principles
-            stay under the board, and the Refutation finder and Tactics planner suggest deeper ideas.
+            Play moves for either side on an open board. The top 3 engine moves sit beside the board, the Threats
+            button shows the threats from the last move, and the Refutation finder and Tactics planner suggest deeper ideas.
           </p>
         </div>
         <div className="page-actions">
@@ -777,8 +792,13 @@ export function AnalysisBoard() {
             evalLabel={evalLabel}
             whiteOnTop={whiteOnTop}
             evalPct={evalPct}
-            arrows={arrows}
-            boardMarkers={boardMarkersAll}
+            showThreats={showThreats}
+            canShowThreats={canShowThreats}
+            threatReport={threatReport}
+            threatSquares={threatSquares}
+            onToggleThreats={() => setShowThreats((value) => !value)}
+            arrows={[...threatArrows, ...arrows]}
+            boardMarkers={[...threatMarkers, ...boardMarkersAll]}
             dimmedSquares={qualityDimmedSquares}
             coordinates={settings.coordinates}
             animations={settings.animations}
@@ -800,18 +820,6 @@ export function AnalysisBoard() {
             onLoadPgnFile={loadPgnFile}
           />
 
-          <TopMovesCard
-            engineOn={engineOn}
-            engineReady={engineReady}
-            engineLoading={engineLoading}
-            engineError={engineError}
-            depth={depth}
-            sideName={sideName}
-            terminal={engine?.terminal}
-            topMoveInsights={topMoveInsights}
-            onPlayUci={applyUciFromView}
-          />
-
           <InsightsCard
             engineOn={engineOn}
             engineReady={engineReady}
@@ -827,6 +835,18 @@ export function AnalysisBoard() {
         </div>
 
         <aside className="play-side">
+          <TopMovesCard
+            engineOn={engineOn}
+            engineReady={engineReady}
+            engineLoading={engineLoading}
+            engineError={engineError}
+            depth={depth}
+            sideName={sideName}
+            terminal={engine?.terminal}
+            topMoveInsights={topMoveInsights}
+            onPlayUci={applyUciFromView}
+          />
+
           <MovesCard
             opening={opening}
             baseFen={baseFen}
