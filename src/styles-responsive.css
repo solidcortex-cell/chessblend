@@ -47,7 +47,7 @@
   .mobile-nav-item.is-active { color: var(--accent); background: rgba(139, 227, 107, 0.085); }
   .mobile-nav-item.is-active::before { content: ""; position: absolute; top: -6px; left: 50%; transform: translateX(-50%); width: 24px; height: 2.5px; border-radius: 99px; background: var(--accent); box-shadow: 0 0 10px rgba(139, 227, 107, 0.7); }
   .toast-stack { bottom: calc(76px + env(safe-area-inset-bottom)); right: 14px; }
-  .language-switcher { left: max(10px, env(safe-area-inset-left)); bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .language-switcher { left: max(10px, env(safe-area-inset-left)); bottom: calc(68px + env(safe-area-inset-bottom)); max-width: calc(100vw - 20px); }
   .scout-tabs { top: 62px; }
   .modal-xl .modal-panel { width: min(100%, 1020px); }
 }

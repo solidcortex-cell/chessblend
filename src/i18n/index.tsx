@@ -22,10 +22,13 @@ export const LANGUAGES: LanguageInfo[] = [
   { code: 'es', label: 'Español', dir: 'ltr' },
   { code: 'it', label: 'Italiano', dir: 'ltr' },
   { code: 'de', label: 'Deutsch', dir: 'ltr' },
+  { code: 'fr', label: 'Français', dir: 'ltr' },
+  { code: 'hu', label: 'Magyar', dir: 'ltr' },
+  { code: 'id', label: 'Bahasa Indonesia', dir: 'ltr' },
 ];
 
 const STORAGE_KEY = 'chessblend.language';
-const PACK_INDEX: Record<PhraseLanguage, number> = { ar: 0, es: 1, it: 2, de: 3 };
+const PACK_INDEX: Record<PhraseLanguage, number> = { ar: 0, es: 1, it: 2, de: 3, fr: 4, hu: 5, id: 6 };
 const TEXT_ATTRIBUTES = ['title', 'aria-label', 'placeholder', 'alt'] as const;
 const ATTRIBUTE_SELECTOR = TEXT_ATTRIBUTES.map((name) => `[${name}]`).join(',');
 const SKIP_SELECTOR = '[translate="no"], script, style, code, pre, textarea';

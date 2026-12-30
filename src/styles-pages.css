@@ -72,7 +72,7 @@
   display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 9px;
   background: rgba(255, 255, 255, 0.06); border: 1px solid var(--border); color: var(--text-soft); font-size: 12px; font-weight: 750;
 }
-.welcome-root .language-switcher { position: static; }
+.welcome-root .language-switcher { position: static; max-width: none; flex-wrap: wrap; justify-content: flex-end; }
 
 .stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); gap: 18px; align-items: start; }

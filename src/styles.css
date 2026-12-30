@@ -91,7 +91,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .sidebar {
   position: fixed; inset: 0 auto 0 0; width: 256px; z-index: 40;
   display: flex; flex-direction: column; gap: 22px;
-  padding: 22px 14px 68px;
+  padding: 22px 14px 88px;
   background: linear-gradient(180deg, rgba(14, 21, 18, 0.98), rgba(7, 11, 9, 0.99));
   border-right: 1px solid var(--border);
   overflow-y: auto;
@@ -417,7 +417,7 @@ textarea { resize: vertical; line-height: 1.55; }
 
 /* Language switcher: fixed flags at the bottom left. */
 .language-switcher {
-  position: fixed; left: 14px; bottom: 14px; z-index: 80; display: flex; align-items: center; gap: 2px; padding: 4px;
+  position: fixed; left: 14px; bottom: 14px; z-index: 80; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px; max-width: 236px;
   border-radius: 13px; border: 1px solid var(--border-strong); background: rgba(10, 15, 12, 0.92);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45); backdrop-filter: blur(14px);
 }

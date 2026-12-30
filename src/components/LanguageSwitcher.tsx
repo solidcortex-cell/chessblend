@@ -38,6 +38,26 @@ const FLAG_ART: Record<Language, ReactNode> = {
       <rect y="10.67" width="22" height="5.33" rx="2" fill="#ffce00" />
     </>
   ),
+  fr: (
+    <>
+      <rect width="22" height="16" rx="2" fill="#fff" />
+      <rect width="7.33" height="16" rx="2" fill="#0055a4" />
+      <rect x="14.67" width="7.33" height="16" rx="2" fill="#ef4135" />
+    </>
+  ),
+  hu: (
+    <>
+      <rect width="22" height="16" rx="2" fill="#fff" />
+      <rect width="22" height="5.33" rx="2" fill="#ce2939" />
+      <rect y="10.67" width="22" height="5.33" rx="2" fill="#477050" />
+    </>
+  ),
+  id: (
+    <>
+      <rect width="22" height="16" rx="2" fill="#fff" />
+      <rect width="22" height="8" rx="2" fill="#ce1126" />
+    </>
+  ),
 };
 
 function Flag({ code }: { code: Language }) {
