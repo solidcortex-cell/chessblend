@@ -30,6 +30,7 @@ import { AnalysisBoard } from './pages/AnalysisBoard';
 import { Scout } from './pages/Scout';
 import { Analysis } from './pages/Analysis';
 import { Settings } from './pages/Settings';
+import { Piece } from './components/Pieces';
 import { Welcome } from './pages/Welcome';
 import { AiVsAi } from './pages/AiVsAi';
 import { ProgressBar } from './components/ui';
@@ -143,7 +144,7 @@ function Shell() {
     <div className="app-shell">
       <aside className="sidebar">
         <button type="button" className="brand" onClick={() => navigate('dashboard')} aria-label="ChessBlend dashboard">
-          <span className="brand-mark" aria-hidden="true">♞</span>
+          <span className="brand-mark" aria-hidden="true"><Piece type="n" color="w" /></span>
           <span className="brand-text">
             <strong translate="no">Chess<span>Blend</span></strong>
             <small>Human chess, blended</small>
@@ -206,7 +207,7 @@ function Shell() {
       <div className="app-main">
         <header className="mobile-topbar">
           <button type="button" className="brand brand-mobile" onClick={() => navigate('dashboard')}>
-            <span className="brand-mark" aria-hidden="true">♞</span>
+            <span className="brand-mark" aria-hidden="true"><Piece type="n" color="w" /></span>
             <span className="brand-text"><strong translate="no">Chess<span>Blend</span></strong></span>
           </button>
           <span className="mobile-page-label">{PAGE_LABEL[page]}</span>
@@ -218,7 +219,7 @@ function Shell() {
         <main className="content">
           {!ready ? (
             <div className="app-loading">
-              <div className="app-loading-mark">♞</div>
+              <div className="app-loading-mark"><Piece type="n" color="w" /></div>
               <LoaderCircle size={22} className="spin" />
               <div>
                 <strong>Loading ChessBlend</strong>

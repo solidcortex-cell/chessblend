@@ -1,13 +1,13 @@
 /* ================================== BOARD ================================== */
 .cb-board-wrap { width: 100%; max-width: 720px; margin: 0 auto; position: relative; container-type: inline-size; }
-.cb-board { --light-square: #d0a05c; --dark-square: #96462a; --board-frame: #462713; position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: 8px; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; background: var(--dark-square); box-shadow: 0 0 0 6px var(--board-frame), 0 0 0 7px rgba(0, 0, 0, 0.4), 0 28px 70px rgba(0, 0, 0, 0.5); }
+.cb-board { --light-square: #ca9c61; --dark-square: #8e4228; --board-frame: #462713; position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: 8px; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; background: var(--dark-square); box-shadow: 0 0 0 6px var(--board-frame), 0 0 0 7px rgba(0, 0, 0, 0.4), 0 28px 70px rgba(0, 0, 0, 0.5); }
 .cb-board.is-interactive { cursor: pointer; }
 .cb-board.is-annotating { cursor: crosshair; }
 .board-grid { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); }
-.board-square { position: relative; overflow: hidden; background-image: var(--wood-grain); background-size: 800% 800%; background-repeat: no-repeat; }
-/* The wood grain tile is set once on the board; each square sets its slice offset. */
-.board-square.is-light { background-color: var(--light-square); }
-.board-square.is-dark { background-color: var(--dark-square); }
+.board-square { position: relative; overflow: hidden; background-size: 800% 800%; background-repeat: no-repeat; }
+/* The wood sheets are set once on the board; each square sets its slice offset. */
+.board-square.is-light { background-color: var(--light-square); background-image: var(--wood-light); }
+.board-square.is-dark { background-color: var(--dark-square); background-image: var(--wood-dark); }
 .board-square.is-last::after { content: ""; position: absolute; inset: 0; background: rgba(255, 238, 110, 0.24); mix-blend-mode: normal; pointer-events: none; }
 .board-square.is-selected::before { content: ""; position: absolute; inset: 0; background: rgba(139, 227, 107, 0.55); z-index: 1; }
 .board-square.is-check::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, rgba(255, 55, 55, 0.98) 0%, rgba(255, 55, 55, 0.62) 38%, rgba(255, 55, 55, 0) 74%); z-index: 1; }

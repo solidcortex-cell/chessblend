@@ -58,6 +58,14 @@ const FLAG_ART: Record<Language, ReactNode> = {
       <rect width="22" height="8" rx="2" fill="#ce1126" />
     </>
   ),
+  my: (
+    <>
+      <rect width="22" height="16" rx="2" fill="#fecb00" />
+      <rect y="5.33" width="22" height="5.34" fill="#34b233" />
+      <rect y="10.67" width="22" height="5.33" rx="2" fill="#ea2839" />
+      <polygon points="11,3.8 12.03,6.58 14.99,6.7 12.66,8.54 13.47,11.4 11,9.75 8.53,11.4 9.34,8.54 7.01,6.7 9.97,6.58" fill="#fff" />
+    </>
+  ),
 };
 
 function Flag({ code }: { code: Language }) {

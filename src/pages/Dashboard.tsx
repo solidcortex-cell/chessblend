@@ -80,7 +80,7 @@ export function Dashboard({ onNavigate }: { onNavigate: (page: PageId, opts?: Na
             <Board
               fen={heroFen}
               orientation="w"
-              coordinates={false}
+              coordinates
               animations={false}
               interactive={false}
               size="hero"

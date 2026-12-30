@@ -11,6 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import { Board, fenFromLine } from '../components/Board';
+import { Piece } from '../components/Pieces';
 import { Button } from '../components/ui';
 
 const WELCOME_LINE = ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'd3', 'Nf6', 'O-O', 'd6', 'c3', 'O-O'];
@@ -64,7 +65,7 @@ export function Welcome({ onStart, headerAction }: { onStart: () => void; header
       <main className="welcome-page">
         <header className="welcome-header">
           <div className="brand welcome-brand">
-            <span className="brand-mark" aria-hidden="true">♞</span>
+            <span className="brand-mark" aria-hidden="true"><Piece type="n" color="w" /></span>
             <span className="brand-text">
               <strong translate="no">Chess<span>Blend</span></strong>
             </span>
@@ -100,7 +101,7 @@ export function Welcome({ onStart, headerAction }: { onStart: () => void; header
               <Board
                 fen={boardFen}
                 orientation="w"
-                coordinates={false}
+                coordinates
                 animations={false}
                 interactive={false}
                 size="hero"

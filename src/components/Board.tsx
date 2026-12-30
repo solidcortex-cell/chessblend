@@ -6,7 +6,7 @@ import { boardCoordinates, kingSquare, START_FEN } from '../lib/chess';
 import { buildArrowGeometry } from '../lib/boardArrow';
 import { isReviewMarkerClass, qualityMarkerFor, type ReviewMarkerClass } from '../lib/moveQuality';
 import { Piece } from './Pieces';
-import { WOOD_GRAIN_URL, woodGrainPosition } from '../assets/board/woodGrain';
+import { WOOD_DARK_URL, WOOD_LIGHT_URL, woodGrainPosition } from '../assets/board/woodGrain';
 
 export interface BoardArrow {
   from: string;
@@ -473,7 +473,7 @@ export function Board({
         ref={rootRef}
         className={`cb-board ${interactive ? 'is-interactive' : 'is-static'} ${annotationTool !== 'move' ? 'is-annotating' : ''}`}
         data-board-root
-        style={{ '--wood-grain': WOOD_GRAIN_URL } as CSSProperties}
+        style={{ '--wood-light': WOOD_LIGHT_URL, '--wood-dark': WOOD_DARK_URL } as CSSProperties}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={finishPointer}
