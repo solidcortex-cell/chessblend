@@ -24,7 +24,7 @@ import {
 } from '../types';
 import { useApp } from '../state/AppContext';
 import type { NavOptions, PageId } from '../nav';
-import { START_FEN, formatEval, replayUcis, uciToMove } from '../lib/chess';
+import { START_FEN, replayUcis, uciToMove } from '../lib/chess';
 import { getStockfish } from '../lib/engine';
 import { SELECTED_BOT_KEY, SELECTED_LEGEND_KEY, loadBuilderConfig } from '../lib/blendStorage';
 import {
@@ -44,7 +44,7 @@ import { getLegend } from '../data/legends';
 import { legendPortrait } from '../lib/legendPortraits';
 import { buildLegendBook } from '../lib/legends';
 import { playSound } from '../lib/sounds';
-import { analyzeGame, evalBarWhitePercent, evalForWhite, moveAccuracy, summarizeWeightedElo } from '../lib/analysis';
+import { analyzeGame, moveAccuracy, summarizeWeightedElo } from '../lib/analysis';
 import { classifyOpening, isKnownOpeningPosition } from '../lib/openings';
 import { explainMove, type MoveExplanation } from '../lib/explain';
 import { buildGameReview, type GameReview } from '../lib/review';
@@ -66,7 +66,7 @@ import {
   makeInitialState,
   playGameEndSound,
 } from './play/playCore';
-import { PositionFactors } from './play/PositionFactors';
+import { EvalBar, PositionFactors, useBoardEval } from '../components/BoardEval';
 import { MoveExplanationBalloon } from './play/MoveExplanationBalloon';
 import { PlayUnderboard } from './play/PlayUnderboard';
 import { PlayExtrasCards } from './play/PlayExtrasCards';
@@ -134,7 +134,6 @@ export function Play({
   const [showResult, setShowResult] = useState(false);
   const [movesOpen, setMovesOpen] = useState(true);
   const [showEval, setShowEval] = useState(true);
-  const [evalInfo, setEvalInfo] = useState<{ fen: string; cp: number } | null>(null);
   const [showTopMoves, setShowTopMoves] = useState(false);
   const [topMoves, setTopMoves] = useState<{ fen: string; depth: number; side: Color; moves: TopMove[] } | null>(null);
   const [topMovesLoading, setTopMovesLoading] = useState(false);
@@ -208,7 +207,6 @@ export function Play({
     setMovesOpen(true);
     setFlipped(false);
     setResignOpen(false);
-    setEvalInfo(null);
     hintRequestRef.current++;
     setHint(null);
     setHintError(null);
@@ -454,7 +452,6 @@ export function Play({
     setMovesOpen(true);
     setFlipped(false);
     setResignOpen(false);
-    setEvalInfo(null);
     hintRequestRef.current++;
     setHint(null);
     setHintError(null);
@@ -1036,6 +1033,7 @@ export function Play({
   const totalPlies = state.moves.length;
   const activeViewPly = viewPly !== null ? Math.min(viewPly, totalPlies) : null;
   const displayFen = activeViewPly !== null ? replay.positions[activeViewPly] ?? state.fen : state.fen;
+  const evalView = useBoardEval(displayFen, showEval && ready && configReady);
   const displayLastMove =
     activeViewPly !== null
       ? activeViewPly > 0
@@ -1216,41 +1214,6 @@ export function Play({
   const topActive = state.status === 'playing' && state.turn === state.botColor;
   const bottomActive = state.status === 'playing' && state.turn === state.playerColor;
 
-  /* ----------------------------- evaluation bar ----------------------------- */
-  useEffect(() => {
-    if (!showEval || !ready || !configReady) return;
-    const fen = displayFen;
-    let terminalCp: number | null = null;
-    try {
-      const position = new Chess(fen);
-      if (position.isCheckmate()) terminalCp = position.turn() === 'b' ? 10000 : -10000;
-      else if (position.isGameOver()) terminalCp = 0;
-    } catch {
-      terminalCp = null;
-    }
-    if (terminalCp !== null) {
-      setEvalInfo({ fen, cp: terminalCp });
-      return;
-    }
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      getStockfish()
-        .evaluate(fen, 8)
-        .then((res) => {
-          if (cancelled) return;
-          const turn = fen.split(' ')[1] === 'b' ? 'b' : 'w';
-          setEvalInfo({ fen, cp: evalForWhite(res.cp, turn) });
-        })
-        .catch(() => {
-          /* The previous value stays when Stockfish is unavailable. */
-        });
-    }, 120);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [showEval, displayFen, ready, configReady]);
-
   /* --------------------------- top move suggestions --------------------------- */
   useEffect(() => {
     if (!legend || !showTopMoves || !ready || !configReady) return;
@@ -1302,10 +1265,7 @@ export function Play({
     setHintLoading(false);
   }, [displayFen]);
 
-  const evalForFen = evalInfo && evalInfo.fen === displayFen ? evalInfo.cp : null;
-  const evalWhitePct = evalForFen === null ? 50 : evalBarWhitePercent(evalForFen);
   const positionFactors = useMemo(() => buildPositionFactors(displayFen), [displayFen]);
-  const evalLabel = evalForFen === null ? '…' : formatEval(evalForFen);
   const whiteOnTop = orientation === 'b';
   const topMovesForFen = topMoves && topMoves.fen === displayFen ? topMoves : null;
   const lastBotDecisionPly = (() => {
@@ -1583,15 +1543,9 @@ export function Play({
                 <div className="play-board-stage">
                   <div className={`play-board-main${showEval ? ' has-eval' : ''}`}>
                     {showEval && (
-                      <div className="eval-bar" role="img" aria-label={`Stockfish evaluation ${evalLabel} for White`}>
-                        <div className="eval-bar-track" style={{ flexDirection: whiteOnTop ? 'column' : 'column-reverse' }}>
-                          <div className="eval-bar-white" style={{ height: `${evalWhitePct}%` }} />
-                          <div className="eval-bar-black" style={{ height: `${100 - evalWhitePct}%` }} />
-                        </div>
-                        <span className="eval-bar-value" title="Stockfish 19 evaluation from White's view, depth 8">{evalLabel}</span>
-                      </div>
+                      <EvalBar label={evalView.label} pct={evalView.pct} whiteOnTop={whiteOnTop} title="Stockfish 19 evaluation from White's view, depth 8" />
                     )}
-                    <PositionFactors factors={positionFactors.factors} />
+                    {showEval && <PositionFactors factors={positionFactors.factors} />}
                     <div className="play-board-canvas">
                     <Board
                       fen={displayFen}
@@ -1691,7 +1645,7 @@ export function Play({
               setCustomBotMove={setCustomBotMove}
             />
 
-            <PositionFactors factors={positionFactors.factors} className="play-fs-factors" />
+            {showEval && <PositionFactors factors={positionFactors.factors} className="play-fs-factors" />}
 
             <PlayExtrasCards
               tacticsPly={tacticsPly}

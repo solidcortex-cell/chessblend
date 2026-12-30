@@ -36,6 +36,29 @@ function markerTextColor(hex: string): string {
   return luminance > 0.62 ? '#101410' : '#ffffff';
 }
 
+/** Open-book badge for book moves, matching the brown circle book quality icon. */
+function BookMarkerIcon() {
+  return (
+    <svg className="book-marker-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path
+        d="M11.2 6.7C9.1 5.3 6.4 4.8 3.5 5.4v11.8c2.9-.6 5.6-.1 7.7 1.3 2.1-1.4 4.8-1.9 7.7-1.3V5.4c-2.9-.6-5.6-.1-7.7 1.3Z"
+        fill="#fbf8f2"
+        stroke="#5b4636"
+        strokeWidth="1.15"
+        strokeLinejoin="round"
+      />
+      <path d="M12 6.7v11.8" stroke="#5b4636" strokeWidth="1.15" strokeLinecap="round" />
+      <path
+        d="M5.7 8.4c1.4-.2 2.7 0 3.9.6M5.7 10.8c1.4-.2 2.7 0 3.9.6M14.4 9c1.2-.6 2.5-.8 3.9-.6M14.4 11.4c1.2-.6 2.5-.8 3.9-.6"
+        stroke="#b7a28c"
+        strokeWidth="0.62"
+        strokeLinecap="round"
+        fill="none"
+      />
+    </svg>
+  );
+}
+
 export type AnnotationTool = 'move' | 'arrow' | 'highlight';
 
 interface BoardProps {
@@ -544,6 +567,7 @@ export function Board({
               const pos = boardCoordinates(marker.square, orientation);
               const isReview = isReviewMarkerClass(marker.tone);
               const reviewInfo = isReview ? qualityMarkerFor(marker.tone) : null;
+              const isBook = isReview && (reviewInfo?.bookIcon === true || marker.tone === 'book');
               const background = marker.color ?? reviewInfo?.color ?? '#22bfae';
               const long = marker.label.length > 2;
               return (
@@ -556,11 +580,15 @@ export function Board({
                     background,
                     color: markerTextColor(background),
                     ...(isReview && reviewInfo
-                      ? { boxShadow: `0 0 12px ${reviewInfo.color}cc, 0 3px 8px rgba(0, 0, 0, 0.55)` }
+                      ? {
+                          boxShadow: isBook
+                            ? '0 0 0 1px rgba(255, 255, 255, 0.6), 0 3px 8px rgba(0, 0, 0, 0.5)'
+                            : `0 0 12px ${reviewInfo.color}cc, 0 3px 8px rgba(0, 0, 0, 0.55)`,
+                        }
                       : null),
                   }}
                 >
-                  {marker.label}
+                  {isBook ? <BookMarkerIcon /> : marker.label}
                 </span>
               );
             })}

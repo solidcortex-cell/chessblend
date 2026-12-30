@@ -1,6 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
 import {
-  BarChart3,
   Bot,
   Eraser,
   Flag,
@@ -9,6 +8,7 @@ import {
   Lightbulb,
   LoaderCircle,
 } from 'lucide-react';
+import { EvalToggle } from '../../components/BoardEval';
 import { Button } from '../../components/ui';
 import type { LegendBot } from '../../data/legends';
 import type { TopHint } from '../../lib/topMoves';
@@ -69,15 +69,7 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
                 <Button variant="ghost" size="sm" onClick={() => setFlipped((f) => !f)}>
                   <FlipVertical2 size={15} /> Flip board
                 </Button>
-                <Button
-                  variant={showEval ? 'secondary' : 'ghost'}
-                  size="sm"
-                  aria-pressed={showEval}
-                  onClick={() => setShowEval((v) => !v)}
-                  title="Show or hide the Stockfish evaluation bar"
-                >
-                  <BarChart3 size={15} /> Eval bar
-                </Button>
+                <EvalToggle showEval={showEval} onToggle={() => setShowEval((v) => !v)} />
                 {legend && (
                   <Button
                     variant={showTopMoves ? 'secondary' : 'ghost'}

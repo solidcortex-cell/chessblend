@@ -6,7 +6,7 @@
 .play-board-holder { position: relative; width: 100%; max-width: 780px; margin: 0 auto; }
 .play-board-holder .cb-board-wrap { max-width: 100%; }
 .play-board-stage { display: flex; align-items: stretch; gap: 10px; }
-.play-board-main { flex: 1; min-width: 0; display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 10px; align-items: stretch; }
+.play-board-main { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: stretch; }
 .play-board-main.has-eval { grid-template-columns: 20px 148px minmax(0, 1fr); }
 .play-board-canvas { flex: 1; min-width: 0; }
 .eval-bar { position: relative; flex: none; width: 20px; border-radius: 8px; }
@@ -15,9 +15,9 @@
 .eval-bar-black { background: #1d2620; transition: height 0.35s ease; }
 .eval-bar-value { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 2px 4px; border-radius: 5px; background: rgba(5, 9, 7, 0.92); color: #f2f7ef; font-family: var(--mono); font-size: 9px; font-weight: 700; line-height: 1.2; white-space: nowrap; pointer-events: none; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
 .position-factors { display: flex; flex-direction: column; gap: 5px; align-self: flex-start; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 12px; background: rgba(8, 13, 10, 0.72); }
-.position-factors-title { font-size: 8.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); }
-.position-factor { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 5px 6px; border: 1px solid var(--border); border-radius: 8px; background: rgba(255, 255, 255, 0.022); }
-.position-factor-label { display: flex; align-items: flex-start; gap: 4px; min-width: 0; font-size: 10px; line-height: 1.3; font-weight: 600; color: var(--text-soft); }
+.position-factors-title { font-size: 8.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); overflow-wrap: anywhere; }
+.position-factor { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; padding: 5px 6px; border: 1px solid var(--border); border-radius: 8px; background: rgba(255, 255, 255, 0.022); }
+.position-factor-label { display: flex; align-items: flex-start; gap: 4px; width: 100%; min-width: 0; font-size: 10px; line-height: 1.3; font-weight: 600; color: var(--text-soft); overflow-wrap: anywhere; word-break: break-word; }
 .position-factor-label i { flex: none; font-style: normal; font-family: var(--mono); font-size: 8.5px; line-height: 1.4; color: var(--faint); }
 .position-factor-verdict { padding: 1px 5px; border-radius: 999px; border: 1px solid transparent; font-size: 8.5px; font-weight: 800; line-height: 1.5; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
 .position-factor-verdict.is-white { background: #eef5e8; color: #16211a; border-color: #eef5e8; }

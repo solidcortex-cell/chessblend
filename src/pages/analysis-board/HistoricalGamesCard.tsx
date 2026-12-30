@@ -1,16 +1,29 @@
-import { Landmark } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronDown, Landmark } from 'lucide-react';
 import { HISTORICAL_GAMES, type HistoricalGame } from '../../data/historicalGames';
-import { Card, CardHeader } from '../../components/ui';
+import { Card } from '../../components/ui';
 
 export function HistoricalGamesCard({ onLoadGame }: { onLoadGame: (game: HistoricalGame) => void }) {
+  const [open, setOpen] = useState(true);
+
   return (
     <Card className="historical-card">
-      <CardHeader
-        icon={<Landmark size={18} />}
-        title="Historical games"
-        subtitle="Seven famous games. Select one to load its moves on the board and study it."
-      />
-      <div className="historical-list">
+      <button
+        type="button"
+        className="historical-toggle"
+        aria-expanded={open}
+        aria-controls="historical-games-list"
+        onClick={() => setOpen((value) => !value)}
+        title={open ? 'Collapse historical games' : 'Expand historical games'}
+      >
+        <span className="card-header-icon"><Landmark size={18} /></span>
+        <span className="historical-toggle-text">
+          <strong className="card-title">Historical games</strong>
+          <span className="card-subtitle">Seven famous games. Select one to load its moves on the board and study it.</span>
+        </span>
+        <ChevronDown size={18} className={`historical-toggle-chevron${open ? ' is-open' : ''}`} />
+      </button>
+      <div className="historical-list" id="historical-games-list" hidden={!open}>
         {HISTORICAL_GAMES.map((game) => (
           <button
             type="button"

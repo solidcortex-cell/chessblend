@@ -12,11 +12,13 @@ import {
 import type { StoredGame } from '../types';
 import { formatDate, formatEval, moveToUci, replayMoves } from '../lib/chess';
 import { CHESS_PRINCIPLE_LABEL, describeBrilliantMove } from '../lib/explain';
-import { evalForWhite } from '../lib/analysis';
+import { evalBarWhitePercent, evalForWhite } from '../lib/analysis';
 import { classifyOpening } from '../lib/openings';
 import { qualityMarkerFor } from '../lib/moveQuality';
+import { buildPositionFactors } from '../lib/positionFactors';
 import { reviewClassesForReplay, type ReviewClass } from '../lib/review';
 import { Board, type BoardMarker } from './Board';
+import { EvalBar, EvalToggle, PositionFactors, useBoardEval } from './BoardEval';
 import { Badge, Button, Modal, PlatformBadge, ResultPill } from './ui';
 
 const CLASS_LABEL: Record<ReviewClass, string> = {
@@ -64,6 +66,7 @@ export function GameViewer({
   const [flipped, setFlipped] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [showArrow, setShowArrow] = useState(true);
+  const [showEval, setShowEval] = useState(true);
 
   const replay = useMemo(() => {
     if (!game) return null;
@@ -92,6 +95,7 @@ export function GameViewer({
     setPly(start);
     setPlaying(false);
     setFlipped(game?.playerColor === 'b');
+    setShowEval(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recordId]);
 
@@ -113,8 +117,16 @@ export function GameViewer({
     if (ply > total) setPly(total);
   }, [total, ply]);
 
+  const viewerFen = replay ? replay.positions[Math.min(ply, total)] : '';
+  const storedEvalCp =
+    game?.analysis && replay && ply < game.analysis.evals.length
+      ? evalForWhite(game.analysis.evals[ply], viewerFen.split(' ')[1] === 'b' ? 'b' : 'w')
+      : null;
+  const liveEval = useBoardEval(viewerFen, !!game && !!replay && storedEvalCp === null);
+  const positionFactors = useMemo(() => buildPositionFactors(viewerFen).factors, [viewerFen]);
+
   if (!game || !replay) return null;
-  const fen = replay.positions[Math.min(ply, total)];
+  const fen = viewerFen;
   const lastMove = ply > 0 ? replay.moves[ply - 1] : null;
   const orientation = flipped ? 'b' : 'w';
   const movingColor = lastMove ? lastMove.color : replay.startFen.split(' ')[1] === 'b' ? 'b' : 'w';
@@ -148,10 +160,10 @@ export function GameViewer({
     showArrow && bestUci && bestUci.length >= 4 && ply < total
       ? [{ from: bestUci.slice(0, 2), to: bestUci.slice(2, 4), color: '#f7d36b' }]
       : [];
-  const evalCpForWhite =
-    game.analysis && ply < game.analysis.evals.length
-      ? evalForWhite(game.analysis.evals[ply], fen.split(' ')[1] === 'b' ? 'b' : 'w')
-      : null;
+  const shownEvalCp = storedEvalCp ?? liveEval.cpForWhite;
+  const evalLabel = shownEvalCp === null ? '…' : formatEval(shownEvalCp);
+  const evalPct = shownEvalCp === null ? 50 : evalBarWhitePercent(shownEvalCp);
+  const whiteOnTop = orientation === 'b';
 
   // Explanation and full sequence for a brilliant move that the viewer opens.
   const brilliantColor = brilliantMove ? brilliantMove.color : null;
@@ -221,19 +233,32 @@ export function GameViewer({
     >
       <div className="viewer-layout">
         <div className="viewer-board-col">
-          <Board
-            fen={fen}
-            orientation={orientation}
-            lastMove={lastMove ? { from: lastMove.from, to: lastMove.to } : null}
-            coordinates
-            animations
-            interactive={false}
-            size="viewer"
-            arrows={arrows}
-            markers={markers}
-            dimmedSquares={reviewDimmedSquares}
-            resetKey={game.recordId}
-          />
+          <div className={`play-board-main${showEval ? ' has-eval' : ''}`}>
+            {showEval && (
+              <EvalBar
+                label={evalLabel}
+                pct={evalPct}
+                whiteOnTop={whiteOnTop}
+                title={storedEvalCp !== null ? "Stockfish 19 evaluation from White's view" : "Live Stockfish evaluation from White's view"}
+              />
+            )}
+            {showEval && <PositionFactors factors={positionFactors} />}
+            <div className="play-board-canvas">
+              <Board
+                fen={fen}
+                orientation={orientation}
+                lastMove={lastMove ? { from: lastMove.from, to: lastMove.to } : null}
+                coordinates
+                animations
+                interactive={false}
+                size="viewer"
+                arrows={arrows}
+                markers={markers}
+                dimmedSquares={reviewDimmedSquares}
+                resetKey={game.recordId}
+              />
+            </div>
+          </div>
           <div className="viewer-controls">
             <Button variant="ghost" size="icon" onClick={() => setPly(0)} aria-label="First move" disabled={ply === 0}>
               <ChevronsLeft size={18} />
@@ -262,6 +287,7 @@ export function GameViewer({
               {ply} / {total}
             </span>
             <div className="viewer-controls-spacer" />
+            <EvalToggle showEval={showEval} onToggle={() => setShowEval((value) => !value)} />
             <Button variant={showArrow ? 'secondary' : 'ghost'} size="sm" onClick={() => setShowArrow((s) => !s)} title="Toggle Stockfish best-move arrow">
               Best-move arrow
             </Button>
@@ -279,7 +305,7 @@ export function GameViewer({
               {showBrilliant && brilliantLabel && <Badge tone="purple">!! {brilliantLabel}</Badge>}
               {!showBrilliant && plyClass && <Badge tone={CLASS_TONE[plyClass]}>{CLASS_LABEL[plyClass]}</Badge>}
               {lastAssessment && lastAssessment.cpl > 0 && <Badge tone="neutral">−{Math.round(lastAssessment.cpl)} cp</Badge>}
-              {evalCpForWhite !== null && <Badge tone="neutral">Eval {formatEval(evalCpForWhite)}</Badge>}
+              {shownEvalCp !== null && <Badge tone="neutral">Eval {formatEval(shownEvalCp)}</Badge>}
             </div>
             <div className="viewer-meta-line">
               <span>{game.timeClass}</span>
@@ -298,7 +324,7 @@ export function GameViewer({
               </p>
             )}
             {!game.analysis && (
-              <p className="viewer-note">This game has not been engine-analyzed yet. Evaluation and best-move arrows will appear after background analysis.</p>
+              <p className="viewer-note">This game has not been engine-analyzed yet. The evaluation bar uses live Stockfish; best-move arrows appear after background analysis.</p>
             )}
           </div>
 

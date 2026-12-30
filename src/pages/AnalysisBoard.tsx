@@ -58,6 +58,7 @@ export function AnalysisBoard() {
   const [historyUcis, setHistoryUcis] = useState<string[]>([]);
   const [viewPly, setViewPly] = useState(0);
   const [orientation, setOrientation] = useState<Color>('w');
+  const [showEval, setShowEval] = useState(true);
   const [clearMarksKey, setClearMarksKey] = useState(0);
   // A custom move during review keeps the real game here; the active line holds the branch.
   const [variation, setVariation] = useState<{ fromPly: number; mainUcis: string[] } | null>(null);
@@ -772,6 +773,7 @@ export function AnalysisBoard() {
             displayLastMove={displayLastMove}
             orientation={orientation}
             engineOn={engineOn}
+            showEval={showEval}
             evalLabel={evalLabel}
             whiteOnTop={whiteOnTop}
             evalPct={evalPct}
@@ -786,6 +788,7 @@ export function AnalysisBoard() {
             onViewPly={setViewPly}
             onFlip={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
             onReset={resetBoard}
+            onToggleEval={() => setShowEval((value) => !value)}
             onClearMarks={() => setClearMarksKey((k) => k + 1)}
             onOpenSaveModal={openSaveModal}
             loadInput={loadInput}

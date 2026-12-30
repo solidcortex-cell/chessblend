@@ -10,10 +10,12 @@ export interface QualityMarker {
   color: string;
   /** Plain English class name. */
   name: string;
+  /** Draw the open-book badge on the board instead of a text label. */
+  bookIcon?: boolean;
 }
 
 export const QUALITY_MARKERS: Record<ReviewMarkerClass, QualityMarker> = {
-  book: { name: 'Book', label: 'B', color: '#a88865' },
+  book: { name: 'Book', label: '', color: '#a88865', bookIcon: true },
   brilliant: { name: 'Brilliant', label: '!!', color: '#1fb8a8' },
   great: { name: 'Great', label: '!', color: '#5b8fb9' },
   best: { name: 'Best', label: '★', color: '#81b64c' },

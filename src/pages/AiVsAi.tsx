@@ -12,6 +12,8 @@ import { formatDifficulty, chooseBotMove } from '../lib/bot';
 import { LEGENDS, type LegendBot } from '../data/legends';
 import { legendPortrait } from '../lib/legendPortraits';
 import { Board } from '../components/Board';
+import { EvalBar, EvalToggle, PositionFactors, useBoardEval } from '../components/BoardEval';
+import { buildPositionFactors } from '../lib/positionFactors';
 import { Avatar, Badge, Button, Card, CardHeader, Notice } from '../components/ui';
 
 interface CustomOption {
@@ -165,6 +167,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
   const [whiteKey, setWhiteKey] = useState('');
   const [blackKey, setBlackKey] = useState('');
   const [flipped, setFlipped] = useState(false);
+  const [showEval, setShowEval] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [state, setState] = useState<ArenaState>(IDLE_STATE);
 
@@ -240,6 +243,8 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
   const shownWhite = activeMatch?.white ?? selectedWhite;
   const shownBlack = activeMatch?.black ?? selectedBlack;
   const isActive = state.status === 'playing' || state.status === 'paused';
+  const evalView = useBoardEval(state.fen, showEval);
+  const positionFactors = useMemo(() => buildPositionFactors(state.fen).factors, [state.fen]);
 
   const commitState = (next: ArenaState) => {
     stateRef.current = next;
@@ -469,16 +474,22 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
               <div className="arena-board-card">
                 {renderBar(topColor)}
                 <div className="arena-board-holder">
-                  <Board
-                    fen={state.fen}
-                    orientation={orientation}
-                    lastMove={state.lastMove}
-                    coordinates={settings.coordinates}
-                    animations={settings.animations}
-                    interactive={false}
-                    size="viewer"
-                    resetKey={state.token}
-                  />
+                  <div className={`play-board-main${showEval ? ' has-eval' : ''}`}>
+                    {showEval && <EvalBar label={evalView.label} pct={evalView.pct} whiteOnTop={orientation === 'b'} />}
+                    {showEval && <PositionFactors factors={positionFactors} />}
+                    <div className="play-board-canvas">
+                      <Board
+                        fen={state.fen}
+                        orientation={orientation}
+                        lastMove={state.lastMove}
+                        coordinates={settings.coordinates}
+                        animations={settings.animations}
+                        interactive={false}
+                        size="viewer"
+                        resetKey={state.token}
+                      />
+                    </div>
+                  </div>
                 </div>
                 {renderBar(bottomColor)}
 
@@ -511,6 +522,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
                   <Button variant="ghost" size="sm" onClick={() => setFlipped((value) => !value)} aria-pressed={flipped} title="Flip the board">
                     <FlipVertical2 size={15} /> Flip board
                   </Button>
+                  <EvalToggle showEval={showEval} onToggle={() => setShowEval((value) => !value)} />
                   {state.status === 'playing' && state.thinkingSide && (
                     <span className="arena-status">
                       <span className="thinking-dots"><i /><i /><i /></span> {nameFor(state.thinkingSide)} is thinking…

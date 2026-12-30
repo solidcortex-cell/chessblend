@@ -1,4 +1,4 @@
-import type { ChangeEvent, RefObject } from 'react';
+import { useMemo, type ChangeEvent, type RefObject } from 'react';
 import {
   Bookmark,
   ChevronLeft,
@@ -12,8 +12,10 @@ import {
 } from 'lucide-react';
 import type { Color } from '../../types';
 import { Board, type BoardArrow, type BoardMarker } from '../../components/Board';
+import { EvalBar, EvalToggle, PositionFactors } from '../../components/BoardEval';
 import { Badge, Button } from '../../components/ui';
 import type { OpeningInfo } from '../../lib/openings';
+import { buildPositionFactors } from '../../lib/positionFactors';
 import type { LoadedGameInfo } from './types';
 
 export interface BoardCardProps {
@@ -27,6 +29,7 @@ export interface BoardCardProps {
   displayLastMove: { from: string; to: string } | null;
   orientation: Color;
   engineOn: boolean;
+  showEval: boolean;
   evalLabel: string;
   whiteOnTop: boolean;
   evalPct: number;
@@ -41,6 +44,7 @@ export interface BoardCardProps {
   onViewPly: (ply: number) => void;
   onFlip: () => void;
   onReset: () => void;
+  onToggleEval: () => void;
   onClearMarks: () => void;
   onOpenSaveModal: () => void;
   loadInput: string;
@@ -63,6 +67,7 @@ export function BoardCard({
   displayLastMove,
   orientation,
   engineOn,
+  showEval,
   evalLabel,
   whiteOnTop,
   evalPct,
@@ -77,6 +82,7 @@ export function BoardCard({
   onViewPly,
   onFlip,
   onReset,
+  onToggleEval,
   onClearMarks,
   onOpenSaveModal,
   loadInput,
@@ -87,6 +93,7 @@ export function BoardCard({
   pgnFileRef,
   onLoadPgnFile,
 }: BoardCardProps) {
+  const positionFactors = useMemo(() => buildPositionFactors(displayFen).factors, [displayFen]);
   return (
     <div className="play-board-card">
       {loadedGame && (
@@ -113,33 +120,28 @@ export function BoardCard({
 
       <div className="play-board-holder">
         <div className="play-board-stage">
-          {engineOn && (
-            <div className="eval-bar" role="img" aria-label={`Stockfish evaluation ${evalLabel} for White`}>
-              <div className="eval-bar-track" style={{ flexDirection: whiteOnTop ? 'column' : 'column-reverse' }}>
-                <div className="eval-bar-white" style={{ height: `${evalPct}%` }} />
-                <div className="eval-bar-black" style={{ height: `${100 - evalPct}%` }} />
-              </div>
-              <span className="eval-bar-value" title="Stockfish 19 evaluation from White's view">
-                {evalLabel}
-              </span>
+          <div className={`play-board-main${showEval && engineOn ? ' has-eval' : ''}`}>
+            {showEval && engineOn && (
+              <EvalBar label={evalLabel} pct={evalPct} whiteOnTop={whiteOnTop} title="Stockfish 19 evaluation from White's view" />
+            )}
+            {showEval && engineOn && <PositionFactors factors={positionFactors} />}
+            <div className="play-board-canvas">
+              <Board
+                fen={displayFen}
+                orientation={orientation}
+                lastMove={displayLastMove}
+                movableColor={sideToMove}
+                onMove={onBoardMove}
+                coordinates={coordinates}
+                animations={animations}
+                interactive
+                arrows={arrows}
+                markers={boardMarkers}
+                dimmedSquares={dimmedSquares}
+                resetKey={`${baseFen}-${safePly}-${clearMarksKey}`}
+                size="play"
+              />
             </div>
-          )}
-          <div className="play-board-canvas">
-            <Board
-              fen={displayFen}
-              orientation={orientation}
-              lastMove={displayLastMove}
-              movableColor={sideToMove}
-              onMove={onBoardMove}
-              coordinates={coordinates}
-              animations={animations}
-              interactive
-              arrows={arrows}
-              markers={boardMarkers}
-              dimmedSquares={dimmedSquares}
-              resetKey={`${baseFen}-${safePly}-${clearMarksKey}`}
-              size="play"
-            />
           </div>
         </div>
       </div>
@@ -165,6 +167,7 @@ export function BoardCard({
           <Button variant="ghost" size="sm" onClick={onReset}>
             <RotateCcw size={15} /> Reset
           </Button>
+          <EvalToggle showEval={showEval} onToggle={onToggleEval} />
           <Button
             variant="ghost"
             size="sm"

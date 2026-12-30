@@ -104,7 +104,14 @@
 .repertoire-save-summary { margin-top: 12px; padding: 10px 12px; border-radius: 11px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.025); display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
 .repertoire-save-summary strong { color: var(--text-soft); font-weight: 650; }
 .repertoire-save-summary code { font-family: var(--mono); font-size: 10px; color: var(--faint); overflow-wrap: anywhere; }
+.historical-toggle { display: flex; align-items: center; gap: 11px; width: 100%; margin: 0 0 14px; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.historical-toggle:hover .card-title { color: var(--accent); }
+.historical-toggle-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.historical-toggle-text .card-title, .historical-toggle-text .card-subtitle { margin: 0; }
+.historical-toggle-chevron { flex: none; color: var(--muted); transition: transform 0.18s ease; }
+.historical-toggle-chevron.is-open { transform: rotate(180deg); }
 .historical-list { display: flex; flex-direction: column; gap: 7px; }
+.historical-list[hidden] { display: none; }
 .historical-item { display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left; padding: 9px 10px; border-radius: 11px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.022); color: inherit; cursor: pointer; transition: border-color 0.12s, background 0.12s; }
 .historical-item:hover { border-color: var(--border-strong); background: rgba(255, 255, 255, 0.045); }
 .historical-item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
