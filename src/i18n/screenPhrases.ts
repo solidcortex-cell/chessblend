@@ -6,6 +6,16 @@
 type Values = [ar: string, es: string, it: string, de: string];
 
 export const SCREEN_PHRASES: Record<string, Values> = {
+  'Play chess against legends, friends, or a mix of them': ['العب الشطرنج ضد الأساطير أو أصدقائك أو مزيج منهم', 'Juega al ajedrez contra leyendas, amigos o una mezcla de ambos', 'Gioca a scacchi contro leggende, amici o un mix di loro', 'Spiel Schach gegen Legenden, Freunde oder eine Mischung aus ihnen'],
+  'ChessBlend learns from real games how someone opens, attacks and slips up. Then it plays like them.': ['يتعلم ChessBlend من مباريات حقيقية كيف يفتتح اللاعب ويهاجم ويخطئ، ثم يلعب مثله.', 'ChessBlend aprende de partidas reales cómo alguien abre, ataca y se equivoca. Luego juega como esa persona.', 'ChessBlend impara da partite reali come una persona apre, attacca e sbaglia. Poi gioca come lei.', 'ChessBlend lernt aus echten Partien, wie jemand eröffnet, angreift und danebengreift. Dann spielt es genauso.'],
+  'Choose who to play': ['اختر خصمك', 'Elige contra quién jugar', 'Scegli contro chi giocare', 'Gegner auswählen'],
+  'Pick someone': ['اختر لاعبًا', 'Elige a alguien', 'Scegli qualcuno', 'Wähle jemanden'],
+  'Choose a legend, or add a friend by their Chess.com or Lichess name.': ['اختر أسطورة، أو أضف صديقًا باسمه في Chess.com أو Lichess.', 'Elige una leyenda o añade a un amigo con su nombre de Chess.com o Lichess.', 'Scegli una leggenda o aggiungi un amico con il suo nome Chess.com o Lichess.', 'Wähle eine Legende oder füge Freunde über ihren Chess.com- oder Lichess-Namen hinzu.'],
+  'Mix them, if you like': ['امزج بينهم إن أردت', 'Mézclalos, si quieres', 'Mescolali, se vuoi', 'Mische sie, wenn du magst'],
+  'Blend up to six players into one opponent.': ['امزج حتى ستة لاعبين في خصم واحد.', 'Combina hasta seis jugadores en un solo rival.', 'Unisci fino a sei giocatori in un solo avversario.', 'Vereine bis zu sechs Spieler zu einem Gegner.'],
+  'Play and learn': ['العب وتعلّم', 'Juega y aprende', 'Gioca e impara', 'Spiele und lerne'],
+  'Ask for a hint during the game, then see where it turned.': ['اطلب تلميحًا أثناء المباراة، ثم شاهد أين تغيّر مسارها.', 'Pide una pista durante la partida y luego mira dónde cambió todo.', 'Chiedi un suggerimento durante la partita, poi scopri dove è cambiata.', 'Hol dir während der Partie einen Tipp und sieh danach, wo sie gekippt ist.'],
+  'It’s free, there’s no account, and your games stay on this device.': ['إنه مجاني وبلا حساب، ومبارياتك تبقى على هذا الجهاز.', 'Es gratis, no hace falta cuenta y tus partidas se quedan en este dispositivo.', 'È gratis, senza account, e le tue partite restano su questo dispositivo.', 'Es ist kostenlos, ohne Konto, und deine Partien bleiben auf diesem Gerät.'],
   'strength': ['القوة', 'fuerza', 'forza', 'Stärke'],
   'Middlegame': ['وسط المباراة', 'Medio juego', 'Mediogioco', 'Mittelspiel'],
   'Harmony': ['الانسجام', 'Armonía', 'Armonia', 'Harmonie'],

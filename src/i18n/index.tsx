@@ -1,46 +1,34 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react';
-import type { PhraseLanguage } from './phrases';
+import { WeglotProvider, useWeglotContext } from '@weglot/translate-react/react';
+import { apiLocales, sourceLocale } from '@weglot/translate-react/virtual/config';
+import { LANGUAGES as OWN_LANGUAGES, extraLanguages, isOwnLanguage, pickLanguage, type Language } from './languages';
 
-export type Language = 'en' | PhraseLanguage;
+/**
+ * Every language in the menu. The five in languages.ts are translated in this
+ * folder. A build with a WEGLOT_API_KEY adds the others from that Weglot project.
+ */
+export const LANGUAGES = [...OWN_LANGUAGES, ...extraLanguages(Object.keys(apiLocales))];
 
-export interface LanguageInfo {
-  code: Language;
-  label: string;
-  dir: 'ltr' | 'rtl';
-}
-
-export const LANGUAGES: LanguageInfo[] = [
-  { code: 'en', label: 'English', dir: 'ltr' },
-  { code: 'ar', label: 'العربية', dir: 'rtl' },
-  { code: 'es', label: 'Español', dir: 'ltr' },
-  { code: 'it', label: 'Italiano', dir: 'ltr' },
-  { code: 'de', label: 'Deutsch', dir: 'ltr' },
-];
+/** What Weglot should show: its own language, or plain English for ours to translate. */
+const weglotLocale = (code: string) => (isOwnLanguage(code) ? sourceLocale : code) as typeof sourceLocale;
 
 const STORAGE_KEY = 'chessblend.language';
 const TEXT_ATTRIBUTES = ['title', 'aria-label', 'placeholder', 'alt'] as const;
 const ATTRIBUTE_SELECTOR = TEXT_ATTRIBUTES.map((name) => `[${name}]`).join(',');
 const SKIP_SELECTOR = '[translate="no"], script, style, code, pre, textarea';
 
-function isLanguage(value: string | null): value is Language {
-  return LANGUAGES.some((item) => item.code === value);
-}
-
-function readLanguage(): Language {
+function readLanguage(): string {
   try {
-    const saved = window.localStorage.getItem(STORAGE_KEY);
-    if (isLanguage(saved)) return saved;
-    // First visit: use the browser's language when we have it.
-    const preferred = window.navigator.language.slice(0, 2).toLowerCase();
-    return isLanguage(preferred) ? preferred : 'en';
+    return pickLanguage(window.localStorage.getItem(STORAGE_KEY), window.navigator.language, LANGUAGES);
   } catch {
     return 'en';
   }
@@ -140,19 +128,18 @@ function startTranslator(language: Language, translate: Translate): () => void {
 }
 
 interface LanguageContextValue {
-  language: Language;
-  setLanguage: (language: Language) => void;
+  language: string;
+  setLanguage: (language: string) => void;
 }
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguage] = useState<Language>(readLanguage);
+  const [language, setLanguage] = useState(readLanguage);
   const translated = useRef(false);
 
   useLayoutEffect(() => {
     const info = LANGUAGES.find((item) => item.code === language);
-    document.documentElement.lang = language;
     document.documentElement.dir = info?.dir ?? 'ltr';
     try {
       window.localStorage.setItem(STORAGE_KEY, language);
@@ -160,13 +147,14 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       // The app still works when localStorage is blocked.
     }
     // Back to English also needs the pack once, to restore text already changed on this page.
-    if (language === 'en' && !translated.current) return;
+    const own = isOwnLanguage(language) ? language : 'en';
+    if (own === 'en' && !translated.current) return;
     let stop = () => {};
     let cancelled = false;
     void import('./translate').then(({ translateValue }) => {
       if (cancelled) return;
       translated.current = true;
-      stop = startTranslator(language, translateValue);
+      stop = startTranslator(own, translateValue);
     });
     return () => {
       cancelled = true;
@@ -174,13 +162,29 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     };
   }, [language]);
 
+  // WeglotProvider sets the page language to English in its own effect. This one
+  // belongs to its parent, so it runs after that and has the last word.
+  useEffect(() => { document.documentElement.lang = language; }, [language]);
+
   const value = useMemo(() => ({ language, setLanguage }), [language]);
 
-  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
+  return (
+    <LanguageContext.Provider value={value}>
+      <WeglotProvider initialLocale={weglotLocale(language)}>{children}</WeglotProvider>
+    </LanguageContext.Provider>
+  );
 }
 
 export function useLanguage(): LanguageContextValue {
   const value = useContext(LanguageContext);
+  const { setLocale } = useWeglotContext();
   if (!value) throw new Error('useLanguage must be used inside LanguageProvider');
-  return value;
+  return {
+    language: value.language,
+    setLanguage: (language) => {
+      if (language === value.language) return;
+      void setLocale(weglotLocale(language));
+      value.setLanguage(language);
+    },
+  };
 }

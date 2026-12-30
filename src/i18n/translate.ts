@@ -1,4 +1,4 @@
-import type { Language } from './index';
+import type { Language } from './languages';
 import { PHRASES, PHRASE_TEMPLATES, type PhraseLanguage } from './phrases';
 import { SCREEN_PHRASES, SCREEN_TEMPLATES } from './screenPhrases';
 

@@ -8,7 +8,7 @@ import { playSound } from '../../lib/sounds';
 import { Board, PIECE_THEMES, PieceIcon } from '../../components/board';
 import { BoxIcon, ChipIcon, PaintIcon, PlayIcon } from '../../components/icons';
 import { Ask, Button, Dialog, Field, Problem, Segmented, Switch } from '../../components/ui';
-import { LANGUAGES, useLanguage, type Language } from '../../i18n';
+import { LANGUAGES, useLanguage } from '../../i18n';
 import { useApp } from '../../state/AppContext';
 import { STRENGTH_LABEL } from '../game/strength';
 import { About } from './About';
@@ -32,7 +32,7 @@ export default function SettingsPage() {
     <div className="page page-narrow">
       <h1>Settings</h1>
       <Group title="Look" icon={<PaintIcon size={36} />}>
-        <div className="set-row"><span>Language</span><select className="input" aria-label="Language" translate="no" value={language} onChange={(e) => setLanguage(e.target.value as Language)}>{LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}</select></div>
+        <div className="set-row"><span>Language</span><select className="input" aria-label="Language" translate="no" value={language} onChange={(e) => setLanguage(e.target.value)}>{LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}</select></div>
         <div className="set-row"><span>Theme</span><Segmented label="Theme" value={settings.theme} onChange={set('theme')} options={[{ value: 'system', label: 'Automatic' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} /></div>
         <div className="set-board">
           <Board fen={PREVIEW_FEN} orientation="w" appearance={settings} coordinates={settings.coordinates} interactive={false} />

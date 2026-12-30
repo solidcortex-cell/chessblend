@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv, type PluginOption } from 'vite';
 import react from '@vitejs/plugin-react';
 
 /**
@@ -7,12 +7,23 @@ import react from '@vitejs/plugin-react';
  *   separate so the browser can cache them.
  * - "--mode standalone": everything in one script and one stylesheet, which
  *   scripts/make-standalone.mjs turns into a single HTML file.
+ *
+ * With a WEGLOT_API_KEY in the environment, the website also gets the languages
+ * of that Weglot project. The one-file version does not: its translations are
+ * separate files, which a page opened from disk cannot load.
  */
-export default defineConfig(({ mode }) => {
+async function weglot(mode: string): Promise<PluginOption[]> {
+  const { WEGLOT_API_KEY } = loadEnv(mode, '.', '');
+  if (!WEGLOT_API_KEY || mode === 'standalone' || mode === 'test') return [];
+  const { weglotPlugin } = await import('@weglot/translate-react/vite');
+  return [weglotPlugin({ apiKey: WEGLOT_API_KEY, sourceRoot: 'src' })];
+}
+
+export default defineConfig(async ({ mode }) => {
   const standalone = mode === 'standalone';
   return {
     base: './',
-    plugins: [react()],
+    plugins: [react(), ...(await weglot(mode))],
     publicDir: standalone ? false : 'public',
     build: {
       target: 'es2022',

@@ -1,0 +1,18 @@
+.welcome { display: grid; gap: clamp(2rem, 5vw, 4rem); }
+.welcome-top { display: flex; align-items: center; justify-content: space-between; }
+.welcome .brand { display: flex; padding: 0; }
+.welcome-hello { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 34rem); gap: clamp(2rem, 4vw, 4rem); align-items: center; }
+.welcome-hello > div { display: grid; justify-items: start; gap: 1.5rem; }
+.welcome-hello p { max-width: 32rem; font-size: 1.25rem; }
+.welcome-hello .mixface { width: 100% !important; height: auto !important; aspect-ratio: 4 / 3; border-radius: 1.5rem; }
+.welcome-hello .mixface img { width: 100%; object-position: 50% 20%; }
+.welcome-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; padding-top: clamp(2rem, 4vw, 3rem); border-top: 1px solid var(--line); }
+.welcome-steps li, .welcome-steps div { display: grid; align-content: start; gap: 0.5rem; }
+.welcome-steps h2 { font-size: var(--t-lg); }
+@media (max-width: 52rem) {
+  .welcome-hello { grid-template-columns: minmax(0, 1fr); }
+  .welcome-hello .mixface { order: -1; }
+  .welcome-hello .btn { width: 100%; }
+  .welcome-steps { grid-template-columns: minmax(0, 1fr); }
+  .welcome-steps li { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 1rem; }
+}
