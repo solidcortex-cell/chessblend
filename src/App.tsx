@@ -29,8 +29,10 @@ import { AnalysisBoard } from './pages/AnalysisBoard';
 import { Scout } from './pages/Scout';
 import { Analysis } from './pages/Analysis';
 import { Settings } from './pages/Settings';
+import { Welcome } from './pages/Welcome';
 import { ProgressBar } from './components/ui';
-import { LanguageSwitcher } from './components/LanguageSwitcher';
+import { LanguageSwitcher as FlagLanguageSwitcher } from './components/LanguageSwitcher';
+import { LanguageSwitcher } from './components/WeglotLanguageSwitcher';
 
 const NAV_ITEMS: { id: PageId; label: string; icon: React.ReactNode; mobile: boolean }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={18} />, mobile: true },
@@ -63,8 +65,21 @@ function parseHash(): PageId | null {
   return (NAV_ITEMS as { id: string }[]).some((n) => n.id === raw) ? (raw as PageId) : null;
 }
 
+const WELCOME_SEEN_KEY = 'chessblend.welcomeSeen';
+
+function shouldShowWelcome(): boolean {
+  try {
+    if (window.localStorage.getItem(WELCOME_SEEN_KEY) === '1') return false;
+  } catch {
+    // When storage is blocked, still show the welcome page on the default entry.
+  }
+  const hash = parseHash();
+  return hash === null || hash === 'dashboard';
+}
+
 function Shell() {
   const { ready, accounts, toasts, dismissToast, analysis, persistence, activeGames, historyGames } = useApp();
+  const [showWelcome, setShowWelcome] = useState(shouldShowWelcome);
   const [page, setPage] = useState<PageId>(() => parseHash() ?? 'dashboard');
   const [navOptions, setNavOptions] = useState<NavOptions>({});
 
@@ -72,6 +87,7 @@ function Shell() {
     const onHash = () => {
       const parsed = parseHash();
       if (parsed) {
+        setShowWelcome(false);
         setPage(parsed);
         setNavOptions({});
       }
@@ -93,7 +109,31 @@ function Shell() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const startFromWelcome = () => {
+    try {
+      window.localStorage.setItem(WELCOME_SEEN_KEY, '1');
+    } catch {
+      // The dashboard still opens when storage is blocked.
+    }
+    setShowWelcome(false);
+    navigate('dashboard');
+  };
+
   const analysisPct = analysis.total > 0 ? Math.round((analysis.done / analysis.total) * 100) : 0;
+
+  if (showWelcome) {
+    return (
+      <Welcome
+        onStart={startFromWelcome}
+        headerAction={(
+          <>
+            <FlagLanguageSwitcher />
+            <LanguageSwitcher />
+          </>
+        )}
+      />
+    );
+  }
 
   return (
     <div className="app-shell">
@@ -101,7 +141,7 @@ function Shell() {
         <button type="button" className="brand" onClick={() => navigate('dashboard')} aria-label="ChessBlend dashboard">
           <span className="brand-mark" aria-hidden="true">♞</span>
           <span className="brand-text">
-            <strong>Chess<span>Blend</span></strong>
+            <strong translate="no">Chess<span>Blend</span></strong>
             <small>Human chess, blended</small>
           </span>
         </button>
@@ -163,7 +203,7 @@ function Shell() {
         <header className="mobile-topbar">
           <button type="button" className="brand brand-mobile" onClick={() => navigate('dashboard')}>
             <span className="brand-mark" aria-hidden="true">♞</span>
-            <span className="brand-text"><strong>Chess<span>Blend</span></strong></span>
+            <span className="brand-text"><strong translate="no">Chess<span>Blend</span></strong></span>
           </button>
           <span className="mobile-page-label">{PAGE_LABEL[page]}</span>
           <button type="button" className={`icon-btn ${page === 'settings' ? 'is-active' : ''}`} onClick={() => navigate('settings')} aria-label="Settings">
@@ -198,6 +238,7 @@ function Shell() {
         </main>
       </div>
 
+      <FlagLanguageSwitcher />
       <LanguageSwitcher />
 
       <nav className="mobile-nav" aria-label="Mobile navigation">

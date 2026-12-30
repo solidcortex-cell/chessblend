@@ -36,6 +36,44 @@
 .floating-chip strong { font-size: 11.5px; font-weight: 650; }
 .floating-chip small { font-size: 10px; color: var(--muted); }
 
+/* ============================== Welcome ============================== */
+.welcome-root { min-height: 100vh; background: radial-gradient(900px 480px at 50% -10%, rgba(139, 227, 107, 0.09), transparent 68%); }
+.welcome-page { width: 100%; max-width: 1280px; margin: 0 auto; padding: 26px 34px max(34px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 38px; }
+.welcome-header { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
+.welcome-header-action { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; max-width: 100%; }
+.welcome-brand { padding: 0; }
+.welcome-title { max-width: 15ch; }
+.welcome-lead { max-width: 590px; font-size: 15px; }
+.welcome-cta { min-width: 190px; }
+.welcome-cta svg { transition: transform 0.18s ease; }
+.welcome-cta:hover svg { transform: translateX(3px); }
+[dir="rtl"] .welcome-cta svg { transform: scaleX(-1); }
+[dir="rtl"] .welcome-cta:hover svg { transform: scaleX(-1) translateX(3px); }
+.welcome-section { display: flex; flex-direction: column; gap: 18px; }
+.welcome-section-head { display: flex; flex-direction: column; align-items: flex-start; }
+.welcome-section-head .eyebrow { margin-bottom: 4px; }
+.welcome-section-head h2 { font-size: clamp(24px, 2.6vw, 34px); font-weight: 780; letter-spacing: -0.035em; line-height: 1.12; max-width: 680px; }
+.welcome-feature-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.welcome-step-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.welcome-feature-card, .welcome-step-card {
+  display: flex; flex-direction: column; gap: 9px; min-width: 0; padding: 20px; border-radius: 16px; border: 1px solid var(--border);
+  background: linear-gradient(180deg, rgba(22, 31, 26, 0.86), rgba(13, 19, 16, 0.9));
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.14);
+}
+.welcome-feature-card h3, .welcome-step-card h3 { font-size: 15px; font-weight: 720; letter-spacing: -0.015em; }
+.welcome-feature-card p, .welcome-step-card p { color: var(--muted); font-size: 12.5px; line-height: 1.65; }
+.welcome-card-icon {
+  width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; flex: none; margin-bottom: 3px;
+  color: var(--accent); background: var(--accent-bg); border: 1px solid rgba(139, 227, 107, 0.16);
+}
+.welcome-step-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 3px; }
+.welcome-step-top .welcome-card-icon { margin-bottom: 0; }
+.welcome-step-no {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid var(--border); color: var(--text-soft); font-size: 12px; font-weight: 750;
+}
+.welcome-root .language-switcher { position: static; }
+
 .stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); gap: 18px; align-items: start; }
 .dash-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
