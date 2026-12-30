@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Chess } from 'chess.js';
+import { Chess, type Move, type Square } from 'chess.js';
 import { Cpu } from 'lucide-react';
 import { useApp } from '../state/AppContext';
 import type { HistoricalGame } from '../data/historicalGames';
@@ -10,28 +10,32 @@ import {
   type AnnotationMap,
 } from '../lib/annotations';
 import { buildRepertoireEntry, sortRepertoire, type RepertoireEntry, type RepertoireSort } from '../lib/repertoire';
-import type { Color } from '../types';
+import type { Color, MoveAssessment } from '../types';
 import {
   START_FEN,
+  clamp,
   describeGameOver,
   formatEval,
   moveToUci,
   replayUcis,
   replayUcisToSan,
+  seeGain,
   uciToMove,
 } from '../lib/chess';
-import { evalBarWhitePercent, evalForWhite } from '../lib/analysis';
-import { getStockfish } from '../lib/engine';
+import { MATE_CP, classifyMove, evalBarWhitePercent, evalForWhite } from '../lib/analysis';
+import { getStockfish, type StockfishResult } from '../lib/engine';
+import { classifyReviewMove } from '../lib/review';
+import { qualityMarkerFor } from '../lib/moveQuality';
 import { classifyOpening } from '../lib/openings';
 import { buildCandidateLines, buildRefutationReport, buildTacticsPlan } from '../lib/analysisBoard';
 import { AnalysisInputError, parseAnalysisInput } from '../lib/analysisInput';
 import { buildTacticsFinder } from '../lib/tacticsFinder';
 import { CHESS_PRINCIPLE_LABEL, principleForMove, type ChessPrinciple } from '../lib/explain';
-import type { AnnotationTool } from '../components/Board';
+import type { BoardMarker } from '../components/Board';
 import { Badge } from '../components/ui';
 import { BoardCard } from './analysis-board/BoardCard';
 import { MovesCard } from './analysis-board/MovesCard';
-import { StockfishCard, ToolsCard } from './analysis-board/EngineCards';
+import { ToolsCard } from './analysis-board/EngineCards';
 import { InsightsCard, TopMovesCard, type TopMoveInsight } from './analysis-board/AnalysisMainCards';
 import { RepertoireCard } from './analysis-board/RepertoireCard';
 import { HistoricalGamesCard } from './analysis-board/HistoricalGamesCard';
@@ -54,10 +58,12 @@ export function AnalysisBoard() {
   const [historyUcis, setHistoryUcis] = useState<string[]>([]);
   const [viewPly, setViewPly] = useState(0);
   const [orientation, setOrientation] = useState<Color>('w');
-  const [annotationTool, setAnnotationTool] = useState<AnnotationTool>('move');
   const [clearMarksKey, setClearMarksKey] = useState(0);
-  const [engineOn, setEngineOn] = useState(true);
-  const [depth, setDepth] = useState(12);
+  // A custom move during review keeps the real game here; the active line holds the branch.
+  const [variation, setVariation] = useState<{ fromPly: number; mainUcis: string[] } | null>(null);
+  // Stockfish always runs on the analysis board at depth 12.
+  const engineOn = true;
+  const depth = 12;
   const [engine, setEngine] = useState<EngineState | null>(null);
   const [engineLoading, setEngineLoading] = useState(false);
   const [engineError, setEngineError] = useState<string | null>(null);
@@ -104,6 +110,8 @@ export function AnalysisBoard() {
     depth: 12,
     engineOn: true,
   });
+  // Engine results cached by FEN at the fixed analysis depth, used to grade moves.
+  const engineCacheRef = useRef<Map<string, StockfishResult>>(new Map());
 
   const line = useMemo(() => {
     try {
@@ -178,6 +186,7 @@ export function AnalysisBoard() {
     getStockfish()
       .analyze(fen, { depth: reqDepth, multipv: 3 })
       .then((result) => {
+        engineCacheRef.current.set(fen, result);
         engineBusyRef.current = false;
         const desired = engineDesiredRef.current;
         if (desired.engineOn && desired.fen === fen && desired.depth === reqDepth) {
@@ -336,13 +345,54 @@ export function AnalysisBoard() {
     try {
       for (const prev of prefix) chess.move(uciToMove(prev));
       const move = chess.move(uciToMove(uci));
-      const next = [...prefix, moveToUci(move)];
-      setHistoryUcis(next);
-      setViewPly(next.length);
+      const playedUci = moveToUci(move);
+      const next = [...prefix, playedUci];
       setPendingPromotion(null);
       setLoadError(null);
+      if (safePly < line.ucis.length && line.ucis[safePly] === playedUci) {
+        // The same move as the line: keep the rest of the line and step forward.
+        setViewPly(safePly + 1);
+        return;
+      }
       setAnnotations((prev) => pruneAnnotations(prev, safePly));
       setNotationMenu(null);
+      if (variation) {
+        const main = variation.mainUcis;
+        if (safePly < variation.fromPly) {
+          // A new deviation before the current branch replaces it.
+          setVariation({ fromPly: safePly, mainUcis: main });
+          setHistoryUcis(next);
+          setViewPly(next.length);
+          return;
+        }
+        if (safePly === variation.fromPly && safePly < main.length && main[safePly] === playedUci) {
+          // The real game move: rejoin the main line.
+          setVariation(null);
+          setHistoryUcis(main);
+          setViewPly(safePly + 1);
+          return;
+        }
+        // Continue or shorten the branch; the real game stays in variation.mainUcis.
+        setHistoryUcis(next);
+        setViewPly(next.length);
+        return;
+      }
+      if (safePly < line.ucis.length) {
+        // Custom move during review: keep the real game and show this as a branch.
+        setVariation({ fromPly: safePly, mainUcis: line.ucis });
+        setHistoryUcis(next);
+        setViewPly(next.length);
+        const lastSan = line.san[safePly - 1];
+        const label =
+          safePly === 0
+            ? 'the start'
+            : `${Math.ceil(safePly / 2)}${safePly % 2 === 1 ? '.' : '…'} ${lastSan ?? ''}`.trim();
+        pushToast(`Branch created after ${label}. The real game is unchanged.`, 'info');
+        return;
+      }
+      // Extend the line at its end.
+      setHistoryUcis(next);
+      setViewPly(next.length);
     } catch {
       setPendingPromotion(null);
     }
@@ -380,6 +430,7 @@ export function AnalysisBoard() {
     setPendingPromotion(null);
     setClearMarksKey((k) => k + 1);
     setLoadedGame(null);
+    setVariation(null);
     setAnnotations({});
     setAnnotationsHidden(false);
     setNotationMenu(null);
@@ -416,6 +467,7 @@ export function AnalysisBoard() {
       setLoadError(null);
       setPendingPromotion(null);
       setClearMarksKey((k) => k + 1);
+      setVariation(null);
       setAnnotations({});
       setAnnotationsHidden(false);
       setNotationMenu(null);
@@ -481,6 +533,7 @@ export function AnalysisBoard() {
     setLoadInput('');
     setClearMarksKey((k) => k + 1);
     setLoadedGame(null);
+    setVariation(null);
     setAnnotations({});
     setAnnotationsHidden(false);
     setNotationMenu(null);
@@ -530,6 +583,7 @@ export function AnalysisBoard() {
         event: game.event,
         result: game.result,
       });
+      setVariation(null);
       setAnnotations({});
       setAnnotationsHidden(false);
       setNotationMenu(null);
@@ -553,6 +607,80 @@ export function AnalysisBoard() {
     [annotations, line.ucis, safePly, annotationsHidden],
   );
 
+  // Grade for the move that led to the shown position. The engine cache keeps
+  // results for visited positions, so both sides of the move can be compared.
+  const qualityBadge = useMemo(() => {
+    if (safePly < 1) return null;
+    const uci = line.ucis[safePly - 1];
+    const san = line.san[safePly - 1] ?? '';
+    const fenBefore = replay.positions[safePly - 1];
+    const fenAfter = replay.positions[safePly];
+    if (!uci || !fenBefore || !fenAfter) return null;
+    const before = engineCacheRef.current.get(fenBefore);
+    const lineBefore = before?.lines[0];
+    if (!before || !lineBefore) return null;
+    const checkmate = san.endsWith('#');
+    const after = engineCacheRef.current.get(fenAfter);
+    const lineAfter = after?.lines[0];
+    if (!checkmate && (!after || !lineAfter)) return null;
+    const evalBefore = clamp(Math.round(lineBefore.cp), -MATE_CP, MATE_CP);
+    const evalAfter = checkmate ? MATE_CP : -clamp(Math.round(lineAfter!.cp), -MATE_CP, MATE_CP);
+    const cpl = clamp(evalBefore - evalAfter, 0, 1000);
+    const bestUci = before.bestMove && before.bestMove !== '(none)' ? before.bestMove : '';
+    const isBest = bestUci !== '' && bestUci === uci;
+    let baseCls = classifyMove(cpl, isBest);
+    let move: Move | undefined;
+    try {
+      move = new Chess(fenBefore).move(uciToMove(uci));
+    } catch {
+      move = undefined;
+    }
+    const sacrifice =
+      !(checkmate && safePly === totalPlies) && move ? seeGain(fenAfter, move.to as Square) >= 1.5 : false;
+    if (sacrifice && cpl <= 20 && evalAfter >= 100) baseCls = 'brilliant';
+    const assessment: MoveAssessment = {
+      ply: safePly - 1,
+      uci,
+      san,
+      cpl,
+      cls: baseCls,
+      evalBefore,
+      evalAfter,
+      sacrifice,
+    };
+    const topUci = [
+      ...new Set(
+        [bestUci, ...before.lines.map((l) => l.pv[0])].filter((m): m is string => !!m && m !== '(none)'),
+      ),
+    ].slice(0, 5);
+    const cls = classifyReviewMove({
+      a: assessment,
+      move,
+      fenBefore,
+      fenAfter,
+      bestUci,
+      topUci,
+    });
+    const marker = qualityMarkerFor(cls);
+    if (!marker) return null;
+    return { cls, marker, square: uci.slice(2, 4) };
+    // The engine state changes when a new cached result arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [safePly, line.ucis, line.san, replay.positions, totalPlies, engine, engineLoading, depth]);
+
+  const qualityMarkers: BoardMarker[] = qualityBadge
+    ? [
+        {
+          square: qualityBadge.square,
+          label: qualityBadge.marker.label,
+          color: qualityBadge.marker.color,
+          tone: qualityBadge.cls,
+        },
+      ]
+    : [];
+  const boardMarkersAll = [...boardMarkers, ...qualityMarkers];
+  const qualityDimmedSquares = qualityMarkers.map((m) => m.square);
+
   /* -------------------------- Notation annotations ------------------------- */
   const openNotationMenu = (e: React.MouseEvent, ply: number, label: string) => {
     e.preventDefault();
@@ -563,14 +691,54 @@ export function AnalysisBoard() {
     setNotationMenu({ x, y, ply, label });
   };
 
+  const selectMainPly = (ply: number) => {
+    if (variation && ply > variation.fromPly) {
+      setHistoryUcis(variation.mainUcis);
+      setVariation(null);
+    }
+    setViewPly(ply);
+  };
+
+  const selectBranchPly = (branchPly: number) => {
+    if (!variation) return;
+    setViewPly(variation.fromPly + branchPly);
+  };
+
+  const backToGame = () => {
+    if (!variation) return;
+    setHistoryUcis(variation.mainUcis);
+    setViewPly(variation.fromPly);
+    setVariation(null);
+  };
+
+  // The move list always shows the real game; the branch shows the custom line.
+  const mainLine = useMemo(() => {
+    if (!variation) return { san: line.san, ucis: line.ucis };
+    try {
+      const mainReplay = replayUcisToSan(variation.mainUcis, baseFen);
+      return { san: mainReplay.san, ucis: mainReplay.ucis };
+    } catch {
+      return { san: [] as string[], ucis: variation.mainUcis };
+    }
+  }, [variation, line.san, line.ucis, baseFen]);
+
   const pairs: MovePair[] = [];
-  for (let i = 0; i < line.san.length; i += 2) {
+  for (let i = 0; i < mainLine.san.length; i += 2) {
     pairs.push({
       no: i / 2 + 1,
-      white: line.san[i] ? { san: line.san[i], idx: i + 1 } : undefined,
-      black: line.san[i + 1] ? { san: line.san[i + 1], idx: i + 2 } : undefined,
+      white: mainLine.san[i] ? { san: mainLine.san[i], idx: i + 1 } : undefined,
+      black: mainLine.san[i + 1] ? { san: mainLine.san[i + 1], idx: i + 2 } : undefined,
     });
   }
+
+  const branch = variation
+    ? {
+        fromPly: variation.fromPly,
+        moves: line.san.slice(variation.fromPly),
+        activePly: safePly > variation.fromPly ? safePly - variation.fromPly : null,
+      }
+    : null;
+  const activeMainPly = variation && safePly > variation.fromPly ? null : safePly;
 
   const sideName = sideToMove === 'w' ? 'White' : 'Black';
 
@@ -608,8 +776,8 @@ export function AnalysisBoard() {
             whiteOnTop={whiteOnTop}
             evalPct={evalPct}
             arrows={arrows}
-            boardMarkers={boardMarkers}
-            annotationTool={annotationTool}
+            boardMarkers={boardMarkersAll}
+            dimmedSquares={qualityDimmedSquares}
             coordinates={settings.coordinates}
             animations={settings.animations}
             baseFen={baseFen}
@@ -618,7 +786,6 @@ export function AnalysisBoard() {
             onViewPly={setViewPly}
             onFlip={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
             onReset={resetBoard}
-            onAnnotationToolChange={setAnnotationTool}
             onClearMarks={() => setClearMarksKey((k) => k + 1)}
             onOpenSaveModal={openSaveModal}
             loadInput={loadInput}
@@ -661,26 +828,16 @@ export function AnalysisBoard() {
             opening={opening}
             baseFen={baseFen}
             safePly={safePly}
-            hasMoves={line.san.length > 0}
+            activePly={activeMainPly}
+            hasMoves={mainLine.san.length > 0 || line.san.length > 0}
             pairs={pairs}
+            branch={branch}
             annotations={annotations}
             annotationsHidden={annotationsHidden}
-            onSelectPly={setViewPly}
+            onSelectPly={selectMainPly}
+            onSelectBranchPly={selectBranchPly}
+            onBackToGame={backToGame}
             onOpenNotationMenu={openNotationMenu}
-          />
-
-          <StockfishCard
-            engineOn={engineOn}
-            onToggleEngine={() => setEngineOn((v) => !v)}
-            depth={depth}
-            onDepthChange={setDepth}
-            engineError={engineError}
-            engineReady={engineReady}
-            engineLoading={engineLoading}
-            terminal={engine?.terminal}
-            engineCandidates={engineCandidates}
-            evalLabel={evalLabel}
-            whiteCp={whiteCp}
           />
 
           <ToolsCard

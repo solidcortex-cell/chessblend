@@ -1,18 +1,15 @@
 import type { Dispatch, SetStateAction } from 'react';
 import {
-  ArrowUpRight,
   BarChart3,
   Bot,
   Eraser,
   Flag,
   FlipVertical2,
-  Highlighter,
   Info,
   Lightbulb,
   LoaderCircle,
 } from 'lucide-react';
 import { Button } from '../../components/ui';
-import type { AnnotationTool } from '../../components/Board';
 import type { LegendBot } from '../../data/legends';
 import type { TopHint } from '../../lib/topMoves';
 import type { PlayState } from './playCore';
@@ -33,8 +30,6 @@ export interface PlayUnderboardProps {
   toggleCustomBotMove: () => void;
   state: PlayState;
   activeViewPly: number | null;
-  annotationTool: AnnotationTool;
-  setAnnotationTool: Dispatch<SetStateAction<AnnotationTool>>;
   setClearMarksKey: Dispatch<SetStateAction<number>>;
   resign: () => void;
   botName: string;
@@ -60,8 +55,6 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
     toggleCustomBotMove,
     state,
     activeViewPly,
-    annotationTool,
-    setAnnotationTool,
     setClearMarksKey,
     resign,
     botName,
@@ -120,24 +113,6 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
                 >
                   <Bot size={15} /> Custom bot move
                 </Button>
-                <Button
-                  variant={annotationTool === 'arrow' ? 'secondary' : 'ghost'}
-                  size="sm"
-                  aria-pressed={annotationTool === 'arrow'}
-                  onClick={() => setAnnotationTool((t) => (t === 'arrow' ? 'move' : 'arrow'))}
-                  title="Drag from one square to another to draw an arrow"
-                >
-                  <ArrowUpRight size={15} /> Arrow
-                </Button>
-                <Button
-                  variant={annotationTool === 'highlight' ? 'secondary' : 'ghost'}
-                  size="sm"
-                  aria-pressed={annotationTool === 'highlight'}
-                  onClick={() => setAnnotationTool((t) => (t === 'highlight' ? 'move' : 'highlight'))}
-                  title="Click a square to highlight it"
-                >
-                  <Highlighter size={15} /> Highlight
-                </Button>
                 <Button variant="ghost" size="sm" onClick={() => setClearMarksKey((k) => k + 1)} title="Remove your arrows and highlights">
                   <Eraser size={15} /> Clear marks
                 </Button>
@@ -148,11 +123,9 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
               </Button>
               <span className="play-underboard-hint">
                 <Info size={14} />{' '}
-                {annotationTool === 'arrow'
-                  ? 'Arrow tool is on. Drag from one square to another to draw an arrow. Click Arrow again to move pieces.'
-                  : annotationTool === 'highlight'
-                    ? 'Highlight tool is on. Click a square to highlight it. Click Highlight again to move pieces.'
-                    : 'Drag or tap to move. On the bot\u2019s turn, drag your piece to queue a premove. Right-click a square to highlight; right-drag to draw an arrow. You can also use the Arrow and Highlight tools.'}
+                Drag or tap to move. On the bot’s turn, drag your piece to queue a premove. Drag from an empty square
+                (or right-drag) to draw an arrow. Click an empty square to highlight it. Right-click the board to clear
+                arrows and highlights.
               </span>
               {hintForFen && canHint && (
                 <span className="hint-note" role="status">

@@ -15,25 +15,32 @@ import { CHESS_PRINCIPLE_LABEL, describeBrilliantMove } from '../lib/explain';
 import { evalForWhite } from '../lib/analysis';
 import { classifyOpening } from '../lib/openings';
 import { qualityMarkerFor } from '../lib/moveQuality';
+import { reviewClassesForReplay, type ReviewClass } from '../lib/review';
 import { Board, type BoardMarker } from './Board';
 import { Badge, Button, Modal, PlatformBadge, ResultPill } from './ui';
 
-const CLASS_LABEL: Record<string, string> = {
+const CLASS_LABEL: Record<ReviewClass, string> = {
+  book: 'Book',
   brilliant: 'Brilliant',
+  great: 'Great',
   best: 'Best',
+  tricky: 'Tricky',
   excellent: 'Excellent',
-  good: 'Good',
   inaccuracy: 'Inaccuracy',
+  miss: 'Miss',
   mistake: 'Mistake',
   blunder: 'Blunder',
 };
 
-const CLASS_TONE: Record<string, 'green' | 'blue' | 'neutral' | 'amber' | 'red' | 'purple'> = {
+const CLASS_TONE: Record<ReviewClass, 'green' | 'blue' | 'neutral' | 'amber' | 'red' | 'purple'> = {
+  book: 'blue',
   brilliant: 'purple',
+  great: 'green',
   best: 'green',
+  tricky: 'amber',
   excellent: 'green',
-  good: 'blue',
   inaccuracy: 'amber',
+  miss: 'amber',
   mistake: 'red',
   blunder: 'red',
 };
@@ -70,6 +77,12 @@ export function GameViewer({
   const openingInfo = useMemo(
     () => (replay ? classifyOpening(replay.moves.map((m) => m.san), game?.startFen) : null),
     [replay, game?.startFen],
+  );
+
+  // Review grade for every move (book, great, blunder, ...) for the piece overlay.
+  const reviewClasses = useMemo(
+    () => (game?.analysis && replay ? reviewClassesForReplay(game.analysis, replay) : {}),
+    [game, replay],
   );
 
   const total = replay?.moves.length ?? 0;
@@ -115,7 +128,8 @@ export function GameViewer({
   const lastAssessment =
     ply > 0 && game.analysis ? game.analysis.assessments[movingColor].find((a) => a.ply === ply - 1) : null;
   // Show a quality badge over the played piece while stepping through the game.
-  const activeMarkerTone = showBrilliant ? 'brilliant' : lastAssessment?.cls;
+  const plyClass: ReviewClass | undefined = showBrilliant ? 'brilliant' : reviewClasses[ply];
+  const activeMarkerTone = plyClass;
   const activeMarker = qualityMarkerFor(activeMarkerTone);
   const markers: BoardMarker[] =
     lastMove && activeMarker && activeMarkerTone
@@ -263,7 +277,7 @@ export function GameViewer({
               <ResultPill result={game.result} />
               <Badge tone="neutral">{sideToMove} to move</Badge>
               {showBrilliant && brilliantLabel && <Badge tone="purple">!! {brilliantLabel}</Badge>}
-              {lastAssessment && <Badge tone={CLASS_TONE[lastAssessment.cls] ?? 'neutral'}>{CLASS_LABEL[lastAssessment.cls]}</Badge>}
+              {!showBrilliant && plyClass && <Badge tone={CLASS_TONE[plyClass]}>{CLASS_LABEL[plyClass]}</Badge>}
               {lastAssessment && lastAssessment.cpl > 0 && <Badge tone="neutral">−{Math.round(lastAssessment.cpl)} cp</Badge>}
               {evalCpForWhite !== null && <Badge tone="neutral">Eval {formatEval(evalCpForWhite)}</Badge>}
             </div>

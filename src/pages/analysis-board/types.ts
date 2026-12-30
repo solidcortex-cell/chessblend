@@ -45,4 +45,3 @@ export interface UniquePrincipleItem {
   count: number;
 }
 
-export const ENGINE_DEPTHS = [8, 10, 12, 14];

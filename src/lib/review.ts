@@ -167,14 +167,14 @@ function actualCaptureGain(fenBefore: string, move: Move | undefined): number {
   }
 }
 
-function classifyReviewMove(input: {
+export function classifyReviewMove(input: {
   a: MoveAssessment;
   move: Move | undefined;
   fenBefore: string;
   fenAfter: string;
   bestUci: string;
   topUci: string[];
-  book: BlendBook | undefined;
+  book?: BlendBook;
 }): ReviewClass {
   const { a, move, fenBefore, fenAfter, bestUci, topUci, book } = input;
 
@@ -217,6 +217,31 @@ function classifyReviewMove(input: {
   if (isMistake) return 'mistake';
   if (isBlunder) return 'blunder';
   return 'excellent';
+}
+
+/** Classify every move of a replay with the shared review rules, keyed by 1-based ply. */
+export function reviewClassesForReplay(
+  analysis: GameAnalysis,
+  replay: { moves: Move[]; positions: string[] },
+  book?: BlendBook,
+): Record<number, ReviewClass> {
+  const out: Record<number, ReviewClass> = {};
+  for (const color of ['w', 'b'] as const) {
+    for (const a of analysis.assessments[color] ?? []) {
+      const fenBefore = replay.positions[a.ply] ?? replay.positions[0] ?? '';
+      const fenAfter = replay.positions[a.ply + 1] ?? fenBefore;
+      out[a.ply + 1] = classifyReviewMove({
+        a,
+        move: replay.moves[a.ply],
+        fenBefore,
+        fenAfter,
+        bestUci: analysis.bestMoves[a.ply] ?? '',
+        topUci: analysis.topMoves?.[a.ply] ?? [],
+        book,
+      });
+    }
+  }
+  return out;
 }
 
 /** Classify every move of both sides with the shared review rules. */

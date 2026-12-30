@@ -226,7 +226,7 @@ input, select, textarea { max-width: 100%; }
   .toast-stack { left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); width: auto; }
   /* 16px inputs stop iOS Safari from zooming the page when a field is focused. */
   input[type="text"], input[type="search"], input[type="date"], input[type="number"], select, textarea,
-  .legend-search input, .blend-legend-select, .date-range input, .repertoire-edit-row input, .analysis-depth-select,
+  .legend-search input, .blend-legend-select, .date-range input, .repertoire-edit-row input,
   .pgn-textarea, .repertoire-sort select, .input-with-icon.input-sm input {
     font-size: 16px;
   }

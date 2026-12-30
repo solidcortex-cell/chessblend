@@ -145,9 +145,11 @@ export function Board({
   const dragRef = useRef<{ square: string; x: number; y: number; dragging: boolean; pointerId: number } | null>(null);
   const rightRef = useRef<{ square: string; pointerId: number } | null>(null);
   const annotRef = useRef<{ square: string; pointerId: number; mode: 'arrow' | 'highlight' } | null>(null);
+  const freeAnnotRef = useRef<{ square: string; pointerId: number } | null>(null);
   const [rightPreview, setRightPreview] = useState<{ from: string; to: string } | null>(null);
   const [userArrows, setUserArrows] = useState<BoardArrow[]>([]);
   const [highlights, setHighlights] = useState<Record<string, true>>({});
+  const [externalHidden, setExternalHidden] = useState(false);
   const previousFen = useRef(fen);
 
   const hintColor: Color | null = movableColor ?? premoveColor;
@@ -202,7 +204,13 @@ export function Board({
     setUserArrows([]);
     setHighlights({});
     setSelected(null);
+    setExternalHidden(false);
   }, [resetKey]);
+
+  // A right-click hides the engine arrows and markers until the position changes.
+  useEffect(() => {
+    setExternalHidden(false);
+  }, [fen]);
 
   // Smooth slide for the last move. Square diffs are visual, so it works flipped.
   useEffect(() => {
@@ -235,6 +243,13 @@ export function Board({
     setHighlights({});
   }, []);
 
+  const clearAllAnnotations = useCallback(() => {
+    setUserArrows([]);
+    setHighlights({});
+    setRightPreview(null);
+    setExternalHidden(true);
+  }, []);
+
   const attemptMove = useCallback(
     (from: string, to: string) => {
       if (from === to) return;
@@ -247,9 +262,10 @@ export function Board({
       } else if (premoveColor) {
         onPremove?.(from, to);
       }
+      clearAnnotations();
       setSelected(null);
     },
-    [fen, movableColor, premoveColor, onMove, onPremove, selectedTargets],
+    [fen, movableColor, premoveColor, onMove, onPremove, selectedTargets, clearAnnotations],
   );
 
   const toggleHighlight = (square: string) => {
@@ -270,13 +286,15 @@ export function Board({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!interactive) return;
     const target = e.target as HTMLElement;
     if (target.closest('[data-promotion-modal]')) return;
     if (e.button === 2) {
       e.preventDefault();
       const square = findSquareAt(e.clientX, e.clientY);
-      if (!square) return;
+      if (!square) {
+        clearAllAnnotations();
+        return;
+      }
       try {
         rootRef.current?.setPointerCapture(e.pointerId);
       } catch {
@@ -287,7 +305,7 @@ export function Board({
       return;
     }
     if (e.button !== 0) return;
-    if (annotationTool !== 'move') {
+    if (interactive && annotationTool !== 'move') {
       const square = findSquareAt(e.clientX, e.clientY);
       if (!square) return;
       e.preventDefault();
@@ -300,29 +318,54 @@ export function Board({
       if (annotationTool === 'arrow') setRightPreview({ from: square, to: square });
       return;
     }
-    clearAnnotations();
     const square = findSquareAt(e.clientX, e.clientY);
-    if (!square) return;
-    // Complete a click-to-move if a piece is selected.
-    if (selected && selectedTargets.includes(square)) {
-      attemptMove(selected, square);
+    if (!square) {
+      if (interactive) setSelected(null);
       return;
     }
-    const piece = pieceAt(fen, square);
-    if (piece && hintColor && piece.color === hintColor) {
-      setSelected(square);
-      try {
-        rootRef.current?.setPointerCapture(e.pointerId);
-      } catch {
-        /* synthetic or already-released pointer */
+    if (interactive) {
+      // Complete a click-to-move if a piece is selected.
+      if (selected && selectedTargets.includes(square)) {
+        attemptMove(selected, square);
+        return;
       }
-      dragRef.current = { square, x: e.clientX, y: e.clientY, dragging: false, pointerId: e.pointerId };
-      return;
+      const piece = pieceAt(fen, square);
+      if (piece && hintColor && piece.color === hintColor) {
+        setSelected(square);
+        try {
+          rootRef.current?.setPointerCapture(e.pointerId);
+        } catch {
+          /* synthetic or already-released pointer */
+        }
+        dragRef.current = { square, x: e.clientX, y: e.clientY, dragging: false, pointerId: e.pointerId };
+        return;
+      }
+      if (selected) {
+        setSelected(null);
+        return;
+      }
     }
-    setSelected(null);
+    // Arrows and highlights work by default on every board: click a square to
+    // highlight it, or drag from one square to another to draw an arrow.
+    e.preventDefault();
+    try {
+      rootRef.current?.setPointerCapture(e.pointerId);
+    } catch {
+      /* synthetic or already-released pointer */
+    }
+    freeAnnotRef.current = { square, pointerId: e.pointerId };
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (freeAnnotRef.current) {
+      const target = findSquareAt(e.clientX, e.clientY);
+      setRightPreview(
+        target && target !== freeAnnotRef.current.square
+          ? { from: freeAnnotRef.current.square, to: target }
+          : null,
+      );
+      return;
+    }
     if (annotRef.current) {
       if (annotRef.current.mode === 'arrow') {
         const target = findSquareAt(e.clientX, e.clientY);
@@ -350,6 +393,15 @@ export function Board({
   };
 
   const finishPointer = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (freeAnnotRef.current) {
+      const { square: from } = freeAnnotRef.current;
+      freeAnnotRef.current = null;
+      setRightPreview(null);
+      const to = findSquareAt(e.clientX, e.clientY);
+      if (to && to !== from) toggleArrow(from, to);
+      else if (to === from) toggleHighlight(from);
+      return;
+    }
     if (annotRef.current) {
       const { square: from, mode } = annotRef.current;
       annotRef.current = null;
@@ -365,13 +417,14 @@ export function Board({
     if (rightRef.current) {
       const { square: from } = rightRef.current;
       const to = findSquareAt(e.clientX, e.clientY);
-      if (to && to === from) {
-        toggleHighlight(from);
-      } else if (to && to !== from) {
-        toggleArrow(from, to);
-      }
       setRightPreview(null);
       rightRef.current = null;
+      if (to && to !== from) {
+        toggleArrow(from, to);
+      } else {
+        // A plain right-click clears every arrow and marker.
+        clearAllAnnotations();
+      }
       return;
     }
     const drag = dragRef.current;
@@ -390,6 +443,7 @@ export function Board({
   const cancelPointer = () => {
     rightRef.current = null;
     annotRef.current = null;
+    freeAnnotRef.current = null;
     setRightPreview(null);
     dragRef.current = null;
     setGhost(null);
@@ -410,7 +464,7 @@ export function Board({
 
   const threatSet = useMemo(() => new Set(threatSquares ?? []), [threatSquares]);
   const dimmedSet = useMemo(() => new Set(dimmedSquares ?? []), [dimmedSquares]);
-  const allArrows: BoardArrow[] = [...(externalArrows ?? []), ...userArrows];
+  const allArrows: BoardArrow[] = [...(externalHidden ? [] : (externalArrows ?? [])), ...userArrows];
   if (rightPreview && rightPreview.from !== rightPreview.to) allArrows.push({ from: rightPreview.from, to: rightPreview.to, color: '#f7d36b' });
 
   return (
@@ -484,7 +538,7 @@ export function Board({
           })}
         </div>
 
-        {markers && markers.length > 0 && (
+        {!externalHidden && markers && markers.length > 0 && (
           <div className="board-markers" aria-hidden="true" translate="no">
             {markers.map((marker, idx) => {
               const pos = boardCoordinates(marker.square, orientation);

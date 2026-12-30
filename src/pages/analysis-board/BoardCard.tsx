@@ -1,6 +1,5 @@
-import type { ChangeEvent, Dispatch, RefObject, SetStateAction } from 'react';
+import type { ChangeEvent, RefObject } from 'react';
 import {
-  ArrowUpRight,
   Bookmark,
   ChevronLeft,
   ChevronRight,
@@ -8,12 +7,11 @@ import {
   ChevronsRight,
   Eraser,
   FlipVertical2,
-  Highlighter,
   Info,
   RotateCcw,
 } from 'lucide-react';
 import type { Color } from '../../types';
-import { Board, type AnnotationTool, type BoardArrow, type BoardMarker } from '../../components/Board';
+import { Board, type BoardArrow, type BoardMarker } from '../../components/Board';
 import { Badge, Button } from '../../components/ui';
 import type { OpeningInfo } from '../../lib/openings';
 import type { LoadedGameInfo } from './types';
@@ -34,7 +32,7 @@ export interface BoardCardProps {
   evalPct: number;
   arrows: BoardArrow[];
   boardMarkers: BoardMarker[];
-  annotationTool: AnnotationTool;
+  dimmedSquares: string[];
   coordinates: boolean;
   animations: boolean;
   baseFen: string;
@@ -43,7 +41,6 @@ export interface BoardCardProps {
   onViewPly: (ply: number) => void;
   onFlip: () => void;
   onReset: () => void;
-  onAnnotationToolChange: Dispatch<SetStateAction<AnnotationTool>>;
   onClearMarks: () => void;
   onOpenSaveModal: () => void;
   loadInput: string;
@@ -71,7 +68,7 @@ export function BoardCard({
   evalPct,
   arrows,
   boardMarkers,
-  annotationTool,
+  dimmedSquares,
   coordinates,
   animations,
   baseFen,
@@ -80,7 +77,6 @@ export function BoardCard({
   onViewPly,
   onFlip,
   onReset,
-  onAnnotationToolChange,
   onClearMarks,
   onOpenSaveModal,
   loadInput,
@@ -138,9 +134,9 @@ export function BoardCard({
               coordinates={coordinates}
               animations={animations}
               interactive
-              annotationTool={annotationTool}
               arrows={arrows}
               markers={boardMarkers}
+              dimmedSquares={dimmedSquares}
               resetKey={`${baseFen}-${safePly}-${clearMarksKey}`}
               size="play"
             />
@@ -170,24 +166,6 @@ export function BoardCard({
             <RotateCcw size={15} /> Reset
           </Button>
           <Button
-            variant={annotationTool === 'arrow' ? 'secondary' : 'ghost'}
-            size="sm"
-            aria-pressed={annotationTool === 'arrow'}
-            onClick={() => onAnnotationToolChange((t) => (t === 'arrow' ? 'move' : 'arrow'))}
-            title="Drag from one square to another to draw an arrow"
-          >
-            <ArrowUpRight size={15} /> Arrow
-          </Button>
-          <Button
-            variant={annotationTool === 'highlight' ? 'secondary' : 'ghost'}
-            size="sm"
-            aria-pressed={annotationTool === 'highlight'}
-            onClick={() => onAnnotationToolChange((t) => (t === 'highlight' ? 'move' : 'highlight'))}
-            title="Click a square to highlight it"
-          >
-            <Highlighter size={15} /> Highlight
-          </Button>
-          <Button
             variant="ghost"
             size="sm"
             onClick={onClearMarks}
@@ -198,11 +176,10 @@ export function BoardCard({
         </div>
         <span className="play-underboard-hint">
           <Info size={14} />{' '}
-          {annotationTool === 'arrow'
-            ? 'Arrow tool is on. Drag from one square to another to draw an arrow. Click Arrow again to move pieces.'
-            : annotationTool === 'highlight'
-              ? 'Highlight tool is on. Click a square to highlight it. Click Highlight again to move pieces.'
-              : 'Drag or tap to play a move for the side to move. Right-click a square to highlight; right-drag to draw an arrow. Right-click a move in the move list to add an annotation symbol; the symbol also shows on the board at that move’s square. The board shows the best engine move as an arrow.'}
+          Drag or tap to play a move for the side to move. Drag from an empty square (or right-drag) to draw an arrow.
+          Click an empty square to highlight it. Right-click the board to clear arrows and highlights. Right-click a
+          move in the move list to add an annotation symbol; the symbol also shows on the board at that move&apos;s
+          square. The board shows the best engine move as an arrow.
         </span>
       </div>
 

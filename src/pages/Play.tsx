@@ -45,16 +45,16 @@ import { legendPortrait } from '../lib/legendPortraits';
 import { buildLegendBook } from '../lib/legends';
 import { playSound } from '../lib/sounds';
 import { analyzeGame, evalBarWhitePercent, evalForWhite, moveAccuracy, summarizeWeightedElo } from '../lib/analysis';
-import { classifyOpening } from '../lib/openings';
+import { classifyOpening, isKnownOpeningPosition } from '../lib/openings';
 import { explainMove, type MoveExplanation } from '../lib/explain';
 import { buildGameReview, type GameReview } from '../lib/review';
-import { qualityMarkerFor } from '../lib/moveQuality';
+import { qualityMarkerFor, type ReviewMarkerClass } from '../lib/moveQuality';
 import { buildHint, buildTopMoves, type TopHint, type TopMove } from '../lib/topMoves';
 import { buildThreatReport, type ThreatReport } from '../lib/threats';
 import { buildPositionFactors } from '../lib/positionFactors';
 import { buildTacticsFinder, type TacticsFinderReport } from '../lib/tacticsFinder';
 import { newActiveGameId, type ActiveGame } from '../lib/activeGames';
-import { Board, type AnnotationTool, type BoardMarker } from '../components/Board';
+import { Board, type BoardMarker } from '../components/Board';
 import { GameReviewPanel } from '../components/GameReviewPanel';
 import { Avatar, Badge, Button, Card, CardHeader, Notice } from '../components/ui';
 
@@ -151,7 +151,6 @@ export function Play({
   const tacticsRequestRef = useRef(0);
   const [botHold, setBotHold] = useState(false);
   const [customBotMove, setCustomBotMove] = useState(false);
-  const [annotationTool, setAnnotationTool] = useState<AnnotationTool>('move');
   const [clearMarksKey, setClearMarksKey] = useState(0);
   const [resignOpen, setResignOpen] = useState(false);
   const [tcOverrides, setTcOverrides] = useState<Partial<Record<TimeClass, boolean>>>({});
@@ -208,7 +207,6 @@ export function Play({
     setShowResult(false);
     setMovesOpen(true);
     setFlipped(false);
-    setAnnotationTool('move');
     setResignOpen(false);
     setEvalInfo(null);
     hintRequestRef.current++;
@@ -455,7 +453,6 @@ export function Play({
     setShowResult(false);
     setMovesOpen(true);
     setFlipped(false);
-    setAnnotationTool('move');
     setResignOpen(false);
     setEvalInfo(null);
     hintRequestRef.current++;
@@ -1448,17 +1445,36 @@ export function Play({
     if (!marker || !move) return null;
     return { square: move.uci.slice(2, 4), cls: item.cls, label: marker.label, color: marker.color };
   })();
-  const reviewMarkers: BoardMarker[] = activeReviewBadge
+  // Quality icon for the move on the board while playing: book, great, blunder, and so on.
+  const liveMoveBadge = (() => {
+    if (!explanationView?.shownExp) return null;
+    const { shownPly, shownExp } = explanationView;
+    if (shownPly < 1 || shownPly > totalPlies) return null;
+    const move = state.moves[shownPly - 1];
+    if (!move) return null;
+    let cls: ReviewMarkerClass = shownExp.cls;
+    if (shownExp.cpl <= 50 && isKnownOpeningPosition(replay.positions[shownPly] ?? '')) {
+      cls = 'book';
+    } else if (shownExp.cls === 'best') {
+      const swing = shownExp.evalAfter - shownExp.evalBefore;
+      if (swing >= 120 || (shownExp.evalBefore <= 50 && shownExp.evalAfter >= 150)) cls = 'great';
+    }
+    const marker = qualityMarkerFor(cls);
+    if (!marker) return null;
+    return { square: move.uci.slice(2, 4), cls, label: marker.label, color: marker.color };
+  })();
+  const activeQualityBadge = activeReviewBadge ?? liveMoveBadge;
+  const reviewMarkers: BoardMarker[] = activeQualityBadge
     ? [
         {
-          square: activeReviewBadge.square,
-          label: activeReviewBadge.label,
-          color: activeReviewBadge.color,
-          tone: activeReviewBadge.cls,
+          square: activeQualityBadge.square,
+          label: activeQualityBadge.label,
+          color: activeQualityBadge.color,
+          tone: activeQualityBadge.cls,
         },
       ]
     : [];
-  const reviewDimmedSquares = activeReviewBadge ? [activeReviewBadge.square] : [];
+  const reviewDimmedSquares = activeQualityBadge ? [activeQualityBadge.square] : [];
 
   const clearPremove = () => {
     const cur = stateRef.current;
@@ -1589,7 +1605,6 @@ export function Play({
                       coordinates={settings.coordinates}
                       animations={settings.animations}
                       interactive={live}
-                      annotationTool={annotationTool}
                       hintSquare={canHint ? hintForFen?.from ?? null : null}
                       arrows={[...threatArrows, ...tacticsArrows]}
                       markers={[...threatMarkers, ...reviewMarkers]}
@@ -1668,8 +1683,6 @@ export function Play({
               toggleCustomBotMove={toggleCustomBotMove}
               state={state}
               activeViewPly={activeViewPly}
-              annotationTool={annotationTool}
-              setAnnotationTool={setAnnotationTool}
               setClearMarksKey={setClearMarksKey}
               resign={resign}
               botName={botName}
