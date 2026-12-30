@@ -38,6 +38,7 @@ import {
   ProgressBar,
   Stat,
 } from '../components/ui';
+import { FilterBar, FilterSelect } from '../components/Filters';
 
 const DEPTH_INFO: Record<number, string> = {
   8: 'Fast — about 1–3 seconds per game on a typical laptop. Good for imports of hundreds of games.',
@@ -53,6 +54,7 @@ export function Analysis() {
   const { accounts, settings, analysis, startAnalysis, pauseAnalysis, resumeAnalysis, cancelAnalysis, updateSettings } =
     useApp();
   const [depth, setDepth] = useState<number>(settings.analysisDepth);
+  const [tableAccount, setTableAccount] = useState('all');
   useEffect(() => {
     if (!analysis.running && !analysis.paused) setDepth(settings.analysisDepth);
   }, [settings.analysisDepth]);
@@ -72,6 +74,8 @@ export function Analysis() {
       })),
     [accounts],
   );
+
+  const tableRows = tableAccount === 'all' ? perAccount : perAccount.filter((row) => row.account.id === tableAccount);
 
   const progressPct = analysis.total > 0 ? (analysis.done / analysis.total) * 100 : 0;
   const pausing = analysis.running && analysis.paused;
@@ -276,6 +280,22 @@ export function Analysis() {
                   <strong>Partial sample:</strong> {analyzedAny} of {allGames.length} games are analyzed. This estimate will change as the remaining games finish; it is not yet the all-games average.
                 </Notice>
               )}
+              {perAccount.length > 0 && (
+                <FilterBar
+                  count={`${tableRows.length} of ${perAccount.length} accounts`}
+                  onReset={tableAccount !== 'all' ? () => setTableAccount('all') : undefined}
+                >
+                  <FilterSelect
+                    value={tableAccount}
+                    onChange={setTableAccount}
+                    options={[
+                      { value: 'all', label: 'All accounts' },
+                      ...perAccount.map(({ account }) => ({ value: account.id, label: account.displayName })),
+                    ]}
+                    ariaLabel="Filter by account"
+                  />
+                </FilterBar>
+              )}
               <div className="table-wrap">
                 <table className="data-table elo-table">
                   <thead>
@@ -292,7 +312,7 @@ export function Analysis() {
                     </tr>
                   </thead>
                   <tbody>
-                    {perAccount.map(({ account, elo, analyzed }) => (
+                    {tableRows.map(({ account, elo, analyzed }) => (
                       <tr key={account.id}>
                         <td><strong>{account.displayName}</strong></td>
                         <td className="num">{analyzed} / {account.games.length}</td>

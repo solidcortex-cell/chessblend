@@ -81,6 +81,7 @@ import { GAME_PHASES, PHASE_LABEL, analyzeGame, evalBarWhitePercent, evalForWhit
 import { classifyOpening } from '../lib/openings';
 import { CHESS_PRINCIPLE_LABEL, MOVE_CLASS_LABEL, explainMove, moveLabel, type MoveExplanation } from '../lib/explain';
 import { buildGameReview, type GameReview } from '../lib/review';
+import { qualityMarkerFor } from '../lib/moveQuality';
 import { buildHint, buildTopMoves, type TopHint, type TopMove } from '../lib/topMoves';
 import { buildThreatReport, type ThreatReport } from '../lib/threats';
 import { buildPositionFactors } from '../lib/positionFactors';
@@ -1169,12 +1170,6 @@ export function Play({
   const premoveColor: Color | null = live && state.turn === state.botColor && !customBotMove ? state.playerColor : null;
   const orientation: Color = flipped ? (state.playerColor === 'w' ? 'b' : 'w') : state.playerColor;
 
-  const appearance = {
-    pieceTheme: settings.pieceTheme,
-    lightSquare: settings.lightSquare,
-    darkSquare: settings.darkSquare,
-  };
-
   const pairs: { no: number; white?: { san: string; idx: number }; black?: { san: string; idx: number } }[] = [];
   for (let i = 0; i < state.moves.length; i += 2) {
     pairs.push({
@@ -1561,21 +1556,22 @@ export function Play({
   const tacticsArrows = tacticsForPly ? tacticsForPly.arrows : [];
   const currentMovePly = activeViewPly ?? totalPlies;
 
-  // Review icon (?? for a blunder, !! for a brilliant) over the moved piece.
+  // Quality icon for the reviewed move, over the top-right corner of the moved piece.
   const activeReviewBadge = (() => {
     if (!review || currentMovePly < 1) return null;
     const item = review.groups.flatMap((group) => group.items).find((entry) => entry.ply === currentMovePly);
-    if (!item || (item.cls !== 'blunder' && item.cls !== 'brilliant')) return null;
+    if (!item) return null;
+    const marker = qualityMarkerFor(item.cls);
     const move = state.moves[currentMovePly - 1];
-    if (!move) return null;
-    return { square: move.uci.slice(2, 4), cls: item.cls };
+    if (!marker || !move) return null;
+    return { square: move.uci.slice(2, 4), cls: item.cls, label: marker.label, color: marker.color };
   })();
   const reviewMarkers: BoardMarker[] = activeReviewBadge
     ? [
         {
           square: activeReviewBadge.square,
-          label: activeReviewBadge.cls === 'blunder' ? '??' : '!!',
-          color: activeReviewBadge.cls === 'blunder' ? '#e0524d' : '#1fb8a8',
+          label: activeReviewBadge.label,
+          color: activeReviewBadge.color,
           tone: activeReviewBadge.cls,
         },
       ]
@@ -1850,7 +1846,6 @@ export function Play({
                       premove={live ? state.premove : null}
                       onMove={handlePlayerMove}
                       onPremove={handlePremove}
-                      appearance={appearance}
                       coordinates={settings.coordinates}
                       animations={settings.animations}
                       interactive={live}
@@ -2719,7 +2714,7 @@ export function Play({
         <div className="promotion-grid">
           {(['q', 'r', 'b', 'n'] as const).map((p) => (
             <button type="button" key={p} className="promotion-choice" onClick={() => choosePromotion(p)}>
-              <PieceIcon type={p} color={state.playerColor} theme={settings.pieceTheme} size={64} />
+              <PieceIcon type={p} color={state.playerColor} size={64} />
               <span>{p === 'q' ? 'Queen' : p === 'r' ? 'Rook' : p === 'b' ? 'Bishop' : 'Knight'}</span>
             </button>
           ))}

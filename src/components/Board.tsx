@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js';
-import type { BoardAppearance, Color } from '../types';
+import type { Color } from '../types';
 import { boardCoordinates, kingSquare, START_FEN } from '../lib/chess';
+import { buildArrowGeometry } from '../lib/boardArrow';
+import { isReviewMarkerClass, qualityMarkerFor, type ReviewMarkerClass } from '../lib/moveQuality';
 import { Piece } from './Pieces';
 
 export interface BoardArrow {
@@ -11,14 +13,14 @@ export interface BoardArrow {
   color?: string;
 }
 
-/** A small badge shown near the top-right corner of a square, above the piece (for example "!!"). */
+/** A small badge shown near the top-right corner of a square. */
 export interface BoardMarker {
   square: string;
   label: string;
-  /** Badge background colour. Defaults to the brilliant teal. */
+  /** Badge background colour. Defaults to the quality marker colour. */
   color?: string;
-  /** Review markers sit in the centre of the square with a larger badge. */
-  tone?: 'brilliant' | 'blunder';
+  /** Move-quality badge. It sits over the top-right corner of the moved piece. */
+  tone?: ReviewMarkerClass;
 }
 
 /** Pick dark or white text for a marker background so the symbol stays readable. */
@@ -46,7 +48,6 @@ interface BoardProps {
   onMove?: (from: string, to: string) => void;
   onPremove?: (from: string, to: string) => void;
   premove?: { from: string; to: string } | null;
-  appearance: BoardAppearance;
   coordinates?: boolean;
   animations?: boolean;
   interactive?: boolean;
@@ -123,7 +124,6 @@ export function Board({
   onMove,
   onPremove,
   premove,
-  appearance,
   coordinates = true,
   animations = true,
   interactive = true,
@@ -418,12 +418,6 @@ export function Board({
         ref={rootRef}
         className={`cb-board ${interactive ? 'is-interactive' : 'is-static'} ${annotationTool !== 'move' ? 'is-annotating' : ''}`}
         data-board-root
-        style={
-          {
-            '--light-square': appearance.lightSquare,
-            '--dark-square': appearance.darkSquare,
-          } as React.CSSProperties
-        }
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={finishPointer}
@@ -481,28 +475,32 @@ export function Board({
                 className={`board-piece ${dragged ? 'is-dragging-source' : ''} ${isHint ? 'is-hint' : ''} ${isThreat ? 'is-threat' : ''} ${isDimmed ? 'is-review-dimmed' : ''}`}
                 style={{ left: `${pos.file * 12.5}%`, top: `${pos.rank * 12.5}%` }}
               >
-                <Piece type={p.type} color={p.color} theme={appearance.pieceTheme} />
+                <Piece type={p.type} color={p.color} />
               </div>
             );
           })}
         </div>
 
         {markers && markers.length > 0 && (
-          <div className="board-markers" aria-hidden="true">
+          <div className="board-markers" aria-hidden="true" translate="no">
             {markers.map((marker, idx) => {
               const pos = boardCoordinates(marker.square, orientation);
-              const isReview = marker.tone === 'brilliant' || marker.tone === 'blunder';
-              const background = marker.color ?? (isReview ? (marker.tone === 'blunder' ? '#e0524d' : '#1fb8a8') : '#22bfae');
+              const isReview = isReviewMarkerClass(marker.tone);
+              const reviewInfo = isReview ? qualityMarkerFor(marker.tone) : null;
+              const background = marker.color ?? reviewInfo?.color ?? '#22bfae';
               const long = marker.label.length > 2;
               return (
                 <span
                   key={`${marker.square}-${idx}`}
                   className={`board-marker ${isReview ? `is-review is-${marker.tone}` : ''}`}
                   style={{
-                    left: `${(pos.file + (isReview ? 0.5 : long ? 0.76 : 0.82)) * 12.5}%`,
-                    top: `${(pos.rank + (isReview ? 0.5 : 0.18)) * 12.5}%`,
+                    left: `${(pos.file + (isReview ? 0.79 : long ? 0.76 : 0.82)) * 12.5}%`,
+                    top: `${(pos.rank + (isReview ? 0.21 : 0.18)) * 12.5}%`,
                     background,
                     color: markerTextColor(background),
+                    ...(isReview && reviewInfo
+                      ? { boxShadow: `0 0 12px ${reviewInfo.color}cc, 0 3px 8px rgba(0, 0, 0, 0.55)` }
+                      : null),
                   }}
                 >
                   {marker.label}
@@ -516,29 +514,21 @@ export function Board({
           {allArrows.map((arrow, idx) => {
             const a = boardCoordinates(arrow.from, orientation);
             const b = boardCoordinates(arrow.to, orientation);
-            const ax = a.file + 0.5;
-            const ay = a.rank + 0.5;
-            const bx = b.file + 0.5;
-            const by = b.rank + 0.5;
-            const dx = bx - ax;
-            const dy = by - ay;
-            const len = Math.hypot(dx, dy) || 1;
-            const ux = dx / len;
-            const uy = dy / len;
-            const startX = ax + ux * 0.22;
-            const startY = ay + uy * 0.22;
-            const tipX = bx - ux * 0.2;
-            const tipY = by - uy * 0.2;
-            const baseX = tipX - ux * 0.36;
-            const baseY = tipY - uy * 0.36;
-            const px = -uy * 0.19;
-            const py = ux * 0.19;
+            const geometry = buildArrowGeometry(a, b);
             const color = arrow.color ?? '#8be36b';
+            const linePoints = geometry.linePoints.map((point) => `${point.x},${point.y}`).join(' ');
             return (
               <g key={`${arrow.from}-${arrow.to}-${idx}`} opacity="0.92">
-                <line x1={startX} y1={startY} x2={baseX} y2={baseY} stroke={color} strokeWidth="0.13" strokeLinecap="round" />
+                <polyline
+                  points={linePoints}
+                  fill="none"
+                  stroke={color}
+                  strokeWidth="0.13"
+                  strokeLinecap="round"
+                  strokeLinejoin="miter"
+                />
                 <polygon
-                  points={`${tipX},${tipY} ${baseX + px},${baseY + py} ${baseX - px},${baseY - py}`}
+                  points={`${geometry.tip.x},${geometry.tip.y} ${geometry.headLeft.x},${geometry.headLeft.y} ${geometry.headRight.x},${geometry.headRight.y}`}
                   fill={color}
                 />
               </g>
@@ -560,7 +550,7 @@ export function Board({
             className="drag-ghost"
             style={{ left: ghost.x - ghost.size / 2, top: ghost.y - ghost.size / 2, width: ghost.size, height: ghost.size }}
           >
-            <Piece type={ghost.type} color={ghost.color} theme={appearance.pieceTheme} />
+            <Piece type={ghost.type} color={ghost.color} />
           </div>,
           document.body,
         )}

@@ -1,0 +1,72 @@
+import type { ReactNode } from 'react';
+import { LANGUAGES, useLanguage, type Language } from '../i18n';
+
+const FLAG_ART: Record<Language, ReactNode> = {
+  en: (
+    <>
+      <rect width="22" height="16" rx="2" fill="#012169" />
+      <path d="M0 0l22 16M22 0L0 16" stroke="#fff" strokeWidth="3" />
+      <path d="M0 0l22 16M22 0L0 16" stroke="#c8102e" strokeWidth="1.2" />
+      <path d="M11 0v16M0 8h22" stroke="#fff" strokeWidth="4.5" />
+      <path d="M11 0v16M0 8h22" stroke="#c8102e" strokeWidth="2.5" />
+    </>
+  ),
+  ar: (
+    <>
+      <rect width="22" height="16" rx="2" fill="#006c35" />
+      <path d="M5 6.2h12M7 9h8" stroke="#fff" strokeWidth="1.25" strokeLinecap="round" />
+      <path d="M4.5 12.2h11.5M14.5 12.2l2.2-1v2" stroke="#fff" strokeWidth="1.1" strokeLinecap="round" />
+    </>
+  ),
+  es: (
+    <>
+      <rect width="22" height="16" rx="2" fill="#aa151b" />
+      <rect y="4" width="22" height="8" fill="#f1bf00" />
+    </>
+  ),
+  it: (
+    <>
+      <rect width="22" height="16" rx="2" fill="#fff" />
+      <rect width="7.33" height="16" rx="2" fill="#009246" />
+      <rect x="14.67" width="7.33" height="16" rx="2" fill="#ce2b37" />
+    </>
+  ),
+  de: (
+    <>
+      <rect width="22" height="16" rx="2" fill="#000" />
+      <rect y="5.33" width="22" height="5.33" fill="#dd0000" />
+      <rect y="10.67" width="22" height="5.33" rx="2" fill="#ffce00" />
+    </>
+  ),
+};
+
+function Flag({ code }: { code: Language }) {
+  return (
+    <svg viewBox="0 0 22 16" aria-hidden="true">
+      {FLAG_ART[code]}
+    </svg>
+  );
+}
+
+export function LanguageSwitcher() {
+  const { language, setLanguage } = useLanguage();
+
+  return (
+    <div className="language-switcher" role="group" aria-label="Language" translate="no" dir="ltr">
+      {LANGUAGES.map((item) => (
+        <button
+          key={item.code}
+          type="button"
+          className={`language-flag ${language === item.code ? 'is-active' : ''}`}
+          onClick={() => setLanguage(item.code)}
+          title={item.label}
+          aria-label={item.label}
+          aria-pressed={language === item.code}
+        >
+          <Flag code={item.code} />
+          <span>{item.code.toUpperCase()}</span>
+        </button>
+      ))}
+    </div>
+  );
+}

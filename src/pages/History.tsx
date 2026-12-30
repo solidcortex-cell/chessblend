@@ -20,6 +20,8 @@ import { formatDifficulty } from '../lib/bot';
 import { loadBuilderConfig } from '../lib/blendStorage';
 import type { HistoryGame } from '../lib/gameHistory';
 import { Avatar, Badge, Button, Card, CardHeader, EmptyState } from '../components/ui';
+import { FilterBar, FilterSearch, FilterSelect } from '../components/Filters';
+import { filterHistoryGames, filterSavedBots, type ResultFilter } from '../lib/listFilters';
 
 function timeAgo(ts: number): string {
   const seconds = Math.max(0, Math.round((Date.now() - ts) / 1000));
@@ -74,7 +76,21 @@ function resultTone(result: HistoryGame['result']): 'green' | 'red' | 'amber' {
 export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: NavOptions) => void }) {
   const { historyGames, bots, accounts, removeHistoryGame, removeBot } = useApp();
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [gameQuery, setGameQuery] = useState('');
+  const [resultFilter, setResultFilter] = useState<ResultFilter>('all');
+  const [botQuery, setBotQuery] = useState('');
   const games = useMemo(() => [...historyGames].sort((a, b) => b.playedAt - a.playedAt), [historyGames]);
+  const visibleGames = useMemo(
+    () => filterHistoryGames(games, gameQuery, resultFilter),
+    [games, gameQuery, resultFilter],
+  );
+  const visibleBots = useMemo(() => filterSavedBots(bots, botQuery), [bots, botQuery]);
+  const hasGameFilters = gameQuery.trim() !== '' || resultFilter !== 'all';
+  const hasBotFilter = botQuery.trim() !== '';
+  const clearGameFilters = () => {
+    setGameQuery('');
+    setResultFilter('all');
+  };
   const wins = games.filter((g) => g.result === 'win').length;
   const draws = games.filter((g) => g.result === 'draw').length;
   const losses = games.filter((g) => g.result === 'loss').length;
@@ -141,8 +157,34 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
               Finish a game on the Play page. Its result and move list will stay here for later.
             </EmptyState>
           ) : (
+            <>
+              <FilterBar
+                count={`${visibleGames.length} of ${games.length} games`}
+                onReset={hasGameFilters ? clearGameFilters : undefined}
+              >
+                <FilterSearch
+                  value={gameQuery}
+                  onChange={setGameQuery}
+                  placeholder="Search opponent, result or moves…"
+                  ariaLabel="Search past games"
+                />
+                <FilterSelect
+                  value={resultFilter}
+                  onChange={(value) => setResultFilter(value as ResultFilter)}
+                  options={[
+                    { value: 'all', label: 'All results' },
+                    { value: 'win', label: 'Wins' },
+                    { value: 'draw', label: 'Draws' },
+                    { value: 'loss', label: 'Losses' },
+                  ]}
+                  ariaLabel="Filter by result"
+                />
+              </FilterBar>
+              {visibleGames.length === 0 ? (
+                <div className="filter-empty">No games match these filters.</div>
+              ) : (
             <div className="history-game-list">
-              {games.map((game) => {
+              {visibleGames.map((game) => {
                 const expanded = expandedId === game.id;
                 const tile = tileForGame(game);
                 const moveCount = Math.ceil(game.moves.length / 2);
@@ -195,6 +237,8 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                 );
               })}
             </div>
+              )}
+            </>
           )}
         </Card>
 
@@ -223,8 +267,25 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
               will be listed here.
             </EmptyState>
           ) : (
+            <>
+              {bots.length > 1 && (
+                <FilterBar
+                  count={`${visibleBots.length} of ${bots.length} saved blends`}
+                  onReset={hasBotFilter ? () => setBotQuery('') : undefined}
+                >
+                  <FilterSearch
+                    value={botQuery}
+                    onChange={setBotQuery}
+                    placeholder="Search blend names…"
+                    ariaLabel="Search saved blends"
+                  />
+                </FilterBar>
+              )}
+              {hasBotFilter && visibleBots.length === 0 ? (
+                <div className="filter-empty">No blends match these filters.</div>
+              ) : (
             <div className="saved-bots-list">
-              {currentName && (
+              {currentName && !hasBotFilter && (
                 <div className="saved-bot-row is-current">
                   <div className="saved-bot-main">
                     <strong>
@@ -247,7 +308,7 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                   </div>
                 </div>
               )}
-              {bots.map((bot) => {
+              {visibleBots.map((bot) => {
                 const members = blendMembers(bot.config, accounts);
                 return (
                   <div className="saved-bot-row" key={bot.id}>
@@ -288,6 +349,8 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                 );
               })}
             </div>
+              )}
+            </>
           )}
           <p className="history-blends-note">
             <Clock size={13} /> Custom blends keep their player weights, time-control choices and default difficulty.

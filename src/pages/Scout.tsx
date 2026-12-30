@@ -40,10 +40,9 @@ import { useApp } from '../state/AppContext';
 import type { NavOptions, PageId } from '../nav';
 import { formatDate, formatEval, formatPct } from '../lib/chess';
 import { GAME_PHASES, PHASE_LABEL, analysisMatches } from '../lib/analysis';
-import { filterGames } from '../lib/blend';
 import { buildScoutData, estimateFromFilteredGames, type Insight, type OpeningRow, type RivalRow, type ScoutData } from '../lib/scout';
 import { ARCHETYPES, classifyArchetype, type ArchetypeId, type ArchetypeResult } from '../lib/archetypes';
-import { buildChessWrapped } from '../lib/wrapped';
+import { buildChessWrapped, wrappedGamesFor, type WrappedFilters } from '../lib/wrapped';
 import { ChessWrapped } from '../components/ChessWrapped';
 import { GameViewer } from '../components/GameViewer';
 import { RadarChart } from '../components/Radar';
@@ -302,6 +301,7 @@ export function Scout({
   const [selectedPresetId, setSelectedPresetId] = useState('');
   const [archetypeInfoOpen, setArchetypeInfoOpen] = useState(false);
   const [wrappedOpen, setWrappedOpen] = useState(false);
+  const [wrappedFilters, setWrappedFilters] = useState<WrappedFilters>({ timeControl: 'all', gameLimit: null });
 
   useEffect(() => {
     if (accounts.length === 0) {
@@ -329,11 +329,14 @@ export function Scout({
   );
   const filtersDirty = !sameFilter(filter, appliedFilter);
   const wrappedReport = useMemo(
-    () => (wrappedOpen && account ? buildChessWrapped(account, appliedFilter) : null),
-    [wrappedOpen, account, appliedFilter],
+    () => (wrappedOpen && account ? buildChessWrapped(account, appliedFilter, wrappedFilters) : null),
+    [wrappedOpen, account, appliedFilter, wrappedFilters],
   );
-  // Games in the applied filter, used to show how much of the Wrapped sample is analyzed.
-  const wrappedGames = useMemo(() => (account ? filterGames(account.games, appliedFilter) : []), [account, appliedFilter]);
+  // Games in the Wrapped filter, used to show how much of the sample is analyzed.
+  const wrappedGames = useMemo(
+    () => (account ? wrappedGamesFor(account, appliedFilter, wrappedFilters) : []),
+    [account, appliedFilter, wrappedFilters],
+  );
   const wrappedAnalyzed = useMemo(
     () => wrappedGames.filter((g) => analysisMatches(g.analysis, settings.analysisDepth)).length,
     [wrappedGames, settings.analysisDepth],
@@ -436,7 +439,6 @@ export function Scout({
   };
 
   const viewingGame = viewingRecordId && account ? account.games.find((g) => g.recordId === viewingRecordId) ?? null : null;
-  const appearance = { pieceTheme: settings.pieceTheme, lightSquare: settings.lightSquare, darkSquare: settings.darkSquare };
 
   // Open the viewer at the start of a game, or at a specific brilliant move.
   const openGame = (recordId: string, opts?: { ply?: number; brilliant?: number }) => {
@@ -1356,6 +1358,8 @@ export function Scout({
         open={wrappedOpen}
         report={wrappedReport}
         onClose={() => setWrappedOpen(false)}
+        filters={wrappedFilters}
+        onFiltersChange={setWrappedFilters}
         progress={{
           total: wrappedGames.length,
           analyzed: wrappedAnalyzed,
@@ -1370,7 +1374,6 @@ export function Scout({
 
       <GameViewer
         game={viewingGame}
-        appearance={appearance}
         onClose={closeViewer}
         title={viewingGame ? `${account?.displayName ?? 'Player'} vs ${viewingGame.opponent}` : undefined}
         initialPly={viewingPly}

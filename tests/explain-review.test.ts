@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
 import { START_FEN, replayUcis } from '../src/lib/chess';
-import { explainMove } from '../src/lib/explain';
+import { explainMove, principleForMove } from '../src/lib/explain';
 import { buildGameReview } from '../src/lib/review';
 import type { GameAnalysis, MoveAssessment, MoveClass } from '../src/types';
 import type { PositionEval } from '../src/lib/analysis';
@@ -11,6 +11,12 @@ function fakeEvaluator(cp: number, bestMove = ''): (fen: string, depth: number) 
 }
 
 describe('move explanations', () => {
+  it('tags principles from the board without an engine search', () => {
+    expect(principleForMove(START_FEN, 'e2e4', 1)).toBe('centre-control');
+    expect(principleForMove(START_FEN, 'g1f3', 1)).toBe('development');
+    expect(principleForMove('not a fen', 'e2e4', 1)).toBeNull();
+  });
+
   it('explains a centre pawn move on the surface and with the engine check', async () => {
     const exp = await explainMove({
       fenBefore: START_FEN,

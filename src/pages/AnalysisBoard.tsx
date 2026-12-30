@@ -9,6 +9,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Cpu,
+  Crosshair,
   Eraser,
   FlipVertical2,
   Highlighter,
@@ -63,6 +64,8 @@ import {
   type TacticsPlan,
 } from '../lib/analysisBoard';
 import { AnalysisInputError, parseAnalysisInput } from '../lib/analysisInput';
+import { buildTacticsFinder } from '../lib/tacticsFinder';
+import { CHESS_PRINCIPLE_LABEL, principleForMove, type ChessPrinciple } from '../lib/explain';
 import { Board, type AnnotationTool } from '../components/Board';
 import { PieceIcon } from '../components/Pieces';
 import { Badge, Button, Card, CardHeader, Modal, Notice } from '../components/ui';
@@ -286,11 +289,34 @@ export function AnalysisBoard() {
     [line.san, safePly, baseFen],
   );
 
-  const appearance = {
-    pieceTheme: settings.pieceTheme,
-    lightSquare: settings.lightSquare,
-    darkSquare: settings.darkSquare,
-  };
+  const gamePrinciples = useMemo(() => {
+    const out: { ply: number; san: string; principle: ChessPrinciple; label: string }[] = [];
+    for (let i = 0; i < line.ucis.length; i++) {
+      const fenBefore = replay.positions[i];
+      const uci = line.ucis[i];
+      if (!fenBefore || !uci) continue;
+      const principle = principleForMove(fenBefore, uci, i + 1);
+      if (!principle) continue;
+      out.push({
+        ply: i + 1,
+        san: line.san[i] ?? '',
+        principle,
+        label: CHESS_PRINCIPLE_LABEL[principle],
+      });
+    }
+    return out;
+  }, [replay.positions, line.ucis, line.san]);
+
+  const uniquePrinciples = useMemo(() => {
+    const byPrinciple = new Map<ChessPrinciple, { principle: ChessPrinciple; label: string; count: number }>();
+    for (const item of gamePrinciples) {
+      const existing = byPrinciple.get(item.principle);
+      if (existing) existing.count += 1;
+      else byPrinciple.set(item.principle, { principle: item.principle, label: item.label, count: 1 });
+    }
+    return [...byPrinciple.values()].sort((a, b) => b.count - a.count);
+  }, [gamePrinciples]);
+  const currentMovePrinciple = safePly > 0 ? gamePrinciples.find((item) => item.ply === safePly) ?? null : null;
 
   engineDesiredRef.current = { fen: displayFen, depth, engineOn };
 
@@ -380,6 +406,28 @@ export function AnalysisBoard() {
   const engineCandidates = useMemo(
     () => (engineResult ? buildCandidateLines(displayFen, engineResult, 3) : []),
     [engineResult, displayFen],
+  );
+  const tacticsReport = useMemo(
+    () =>
+      engineReady && engine
+        ? buildTacticsFinder({
+            fen: displayFen,
+            movesSan: line.san.slice(0, safePly),
+            lastMoveSan: safePly > 0 ? line.san[safePly - 1] ?? null : null,
+            depth,
+            analysis: engine.result,
+          })
+        : null,
+    [engineReady, engine, displayFen, line.san, safePly, depth],
+  );
+  const topMoveInsights = useMemo(
+    () =>
+      engineCandidates.map((candidate) => ({
+        ...candidate,
+        principle: principleForMove(displayFen, candidate.uci, safePly + 1),
+        tags: tacticsReport?.candidates.find((item) => item.uci === candidate.uci)?.tags ?? [],
+      })),
+    [engineCandidates, displayFen, safePly, tacticsReport],
   );
 
   let whiteCp: number | null = null;
@@ -686,9 +734,8 @@ export function AnalysisBoard() {
           <div className="eyebrow">Analysis board</div>
           <h1 className="page-title">Analysis</h1>
           <p className="page-subtitle">
-            Play moves for either side on an open board. Stockfish 19 checks the position, the Refutation finder
-            shows the best replies to the last move, and the Tactics planner suggests ideas from the opening and
-            the board.
+            Play moves for either side on an open board. The top 3 engine moves, tactics finder and key principles
+            stay under the board, and the Refutation finder and Tactics planner suggest deeper ideas.
           </p>
         </div>
         <div className="page-actions">
@@ -742,7 +789,6 @@ export function AnalysisBoard() {
                     lastMove={displayLastMove}
                     movableColor={sideToMove}
                     onMove={handleBoardMove}
-                    appearance={appearance}
                     coordinates={settings.coordinates}
                     animations={settings.animations}
                     interactive
@@ -863,6 +909,151 @@ export function AnalysisBoard() {
             </div>
             {loadError && <p className="analysis-inline-error">{loadError}</p>}
           </div>
+
+          <Card className="analysis-top-moves-card">
+            <CardHeader
+              icon={<Lightbulb size={18} />}
+              title="Top 3 engine moves"
+              subtitle={
+                !engineOn
+                  ? 'Engine is off'
+                  : engineReady
+                    ? `Stockfish 19 · depth ${depth} · ${sideName} to move`
+                    : `Stockfish 19 · depth ${depth}`
+              }
+              action={<Badge tone={engineReady ? 'green' : 'neutral'}>{engineReady ? '3 lines' : engineOn ? 'Loading' : 'Off'}</Badge>}
+            />
+            {!engineOn ? (
+              <p className="analysis-muted">Turn the engine on to see the top 3 engine moves.</p>
+            ) : engineError ? (
+              <Notice tone="error" icon={<TriangleAlert size={16} />}>
+                <strong>Engine error:</strong> {engineError}
+              </Notice>
+            ) : !engineReady || engineLoading ? (
+              <div className="analysis-loading" role="status">
+                <LoaderCircle size={15} className="spin" /> Stockfish is finding the top 3 moves at depth {depth}…
+              </div>
+            ) : engine?.terminal ? (
+              <p className="analysis-muted">Game over: {engine.terminal}. There are no engine moves.</p>
+            ) : topMoveInsights.length === 0 ? (
+              <p className="analysis-muted">Stockfish did not return a move for this position.</p>
+            ) : (
+              <ol className="analysis-engine-list">
+                {topMoveInsights.map((candidate) => (
+                  <li className="analysis-engine-row" key={`${candidate.rank}-${candidate.uci}`}>
+                    <span className="analysis-engine-rank">{candidate.rank}</span>
+                    <div className="analysis-engine-main">
+                      <div className="analysis-engine-head">
+                        <strong>{candidate.label}</strong>
+                        <Badge tone={candidate.cpWhite >= 30 ? 'green' : candidate.cpWhite <= -30 ? 'red' : 'neutral'}>
+                          {candidate.evalText}
+                        </Badge>
+                        {candidate.principle && (
+                          <Badge tone="blue" title={`Chess principle: ${CHESS_PRINCIPLE_LABEL[candidate.principle]}`}>
+                            {CHESS_PRINCIPLE_LABEL[candidate.principle]}
+                          </Badge>
+                        )}
+                      </div>
+                      {candidate.idea && <p className="analysis-engine-idea">{candidate.idea}</p>}
+                      {candidate.pvSan && <p className="analysis-engine-pv">{candidate.pvSan}</p>}
+                      {candidate.tags.length > 0 && (
+                        <div className="analysis-engine-tags">
+                          {candidate.tags.map((tag) => (
+                            <span key={tag}>{tag}</span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="analysis-play-btn"
+                      onClick={() => applyUciFromView(candidate.uci)}
+                      title={`Play ${candidate.san} on the board`}
+                    >
+                      Play
+                    </Button>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Card>
+
+          <Card className="analysis-insights-card">
+            <CardHeader
+              icon={<Crosshair size={18} />}
+              title="Tactics finder & key principles"
+              subtitle="Live for the position and moves shown on the board."
+            />
+            <div className="analysis-insights-grid">
+              <section className="analysis-insight-section">
+                <span className="eyebrow">Tactics finder</span>
+                {!engineOn ? (
+                  <p className="analysis-muted">Turn the engine on to see tactical chances in this position.</p>
+                ) : engineError ? (
+                  <Notice tone="error" icon={<TriangleAlert size={16} />}>
+                    <strong>Engine error:</strong> {engineError}
+                  </Notice>
+                ) : !engineReady || engineLoading ? (
+                  <div className="analysis-loading" role="status">
+                    <LoaderCircle size={15} className="spin" /> Stockfish is finding tactics at depth {depth}…
+                  </div>
+                ) : tacticsReport ? (
+                  <>
+                    <p className="analysis-insight-summary">{tacticsReport.summary}</p>
+                    {tacticsReport.motifs.length > 0 && (
+                      <ul className="analysis-motif-list">
+                        {tacticsReport.motifs.map((motif, index) => (
+                          <li key={`${motif.kind}-${index}`} className={`tactics-motif is-${motif.kind}`}>
+                            <strong>{motif.title}:</strong> {motif.detail}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                ) : null}
+              </section>
+
+              <section className="analysis-insight-section">
+                <span className="eyebrow">Key principles</span>
+                {gamePrinciples.length === 0 ? (
+                  <p className="analysis-muted">Play a move or load a PGN game to see the principles used during the game.</p>
+                ) : (
+                  <>
+                    {currentMovePrinciple && (
+                      <p className="analysis-principle-current">
+                        <span>Move</span>
+                        <strong>{currentMovePrinciple.san}</strong>
+                        <Badge tone="blue">{currentMovePrinciple.label}</Badge>
+                      </p>
+                    )}
+                    <ul className="analysis-principle-list">
+                      {uniquePrinciples.map((item) => (
+                        <li key={item.principle}>
+                          <span>{item.label}</span>
+                          <strong>{item.count} {item.count === 1 ? 'move' : 'moves'}</strong>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                {topMoveInsights.some((candidate) => candidate.principle) && (
+                  <div className="analysis-next-principles">
+                    <span className="eyebrow">Top move principles</span>
+                    <div className="analysis-principle-chips">
+                      {topMoveInsights.map((candidate) =>
+                        candidate.principle ? (
+                          <Badge key={candidate.uci} tone="blue">
+                            {candidate.san}: {CHESS_PRINCIPLE_LABEL[candidate.principle]}
+                          </Badge>
+                        ) : null,
+                      )}
+                    </div>
+                  </div>
+                )}
+              </section>
+            </div>
+          </Card>
         </div>
 
         <aside className="play-side">
@@ -934,7 +1125,7 @@ export function AnalysisBoard() {
             <CardHeader
               icon={<Cpu size={18} />}
               title="Stockfish 19"
-              subtitle={engineOn ? `Three lines at depth ${depth}` : 'Engine is off'}
+              subtitle={engineOn ? `Board evaluation at depth ${depth}` : 'Engine is off'}
               action={
                 <div className="analysis-engine-actions">
                   <select
@@ -974,25 +1165,13 @@ export function AnalysisBoard() {
             ) : engineCandidates.length === 0 ? (
               <p className="analysis-muted">Stockfish did not return a line for this position.</p>
             ) : (
-              <>
-                <div className="analysis-eval-row">
-                  <div className="analysis-eval-big">{evalLabel}</div>
-                  <div className="analysis-eval-meta">
-                    <strong>{formatEval(whiteCp ?? 0)} for White</strong>
-                    <span>Depth {depth} · {engineCandidates.length} line{engineCandidates.length === 1 ? '' : 's'} · evaluations from White&apos;s side</span>
-                  </div>
+              <div className="analysis-eval-row">
+                <div className="analysis-eval-big">{evalLabel}</div>
+                <div className="analysis-eval-meta">
+                  <strong>{formatEval(whiteCp ?? 0)} for White</strong>
+                  <span>Depth {depth} · {engineCandidates.length} line{engineCandidates.length === 1 ? '' : 's'} · evaluations from White&apos;s side</span>
                 </div>
-                <div className="analysis-line-list">
-                  {engineCandidates.map((candidate) => (
-                    <CandidateCard
-                      key={candidate.rank}
-                      candidate={candidate}
-                      showIdea={false}
-                      onPlay={(uci) => applyUciFromView(uci)}
-                    />
-                  ))}
-                </div>
-              </>
+              </div>
             )}
           </Card>
 
@@ -1339,7 +1518,7 @@ export function AnalysisBoard() {
         <div className="promotion-grid">
           {(['q', 'r', 'b', 'n'] as const).map((p) => (
             <button type="button" key={p} className="promotion-choice" onClick={() => choosePromotion(p)}>
-              <PieceIcon type={p} color={sideToMove} theme={settings.pieceTheme} size={64} />
+              <PieceIcon type={p} color={sideToMove} size={64} />
               <span>{p === 'q' ? 'Queen' : p === 'r' ? 'Rook' : p === 'b' ? 'Bishop' : 'Knight'}</span>
             </button>
           ))}

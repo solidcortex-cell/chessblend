@@ -6,6 +6,8 @@ import { getLegend } from '../data/legends';
 import { legendPortrait } from '../lib/legendPortraits';
 import { isPlayersTurn, turnColorLabel, turnLabel, type ActiveGame } from '../lib/activeGames';
 import { Avatar, Badge, Button, Card, EmptyState } from '../components/ui';
+import { FilterBar, FilterSearch, FilterSelect } from '../components/Filters';
+import { filterActiveGames, type TurnFilter } from '../lib/listFilters';
 
 function timeAgo(ts: number): string {
   const seconds = Math.max(0, Math.round((Date.now() - ts) / 1000));
@@ -95,7 +97,15 @@ function ActiveGameRow({
 export function ActiveGames({ onNavigate }: { onNavigate: (page: PageId, opts?: NavOptions) => void }) {
   const { activeGames, removeActiveGame } = useApp();
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [turnFilter, setTurnFilter] = useState<TurnFilter>('all');
   const games = useMemo(() => [...activeGames].sort((a, b) => b.updatedAt - a.updatedAt), [activeGames]);
+  const visibleGames = useMemo(() => filterActiveGames(games, query, turnFilter), [games, query, turnFilter]);
+  const hasFilters = query.trim() !== '' || turnFilter !== 'all';
+  const clearFilters = () => {
+    setQuery('');
+    setTurnFilter('all');
+  };
 
   return (
     <div className="page page-games">
@@ -134,22 +144,49 @@ export function ActiveGames({ onNavigate }: { onNavigate: (page: PageId, opts?: 
           </EmptyState>
         </Card>
       ) : (
-        <div className="active-games-list">
-          {games.map((game) => (
-            <ActiveGameRow
-              key={game.id}
-              game={game}
-              confirming={confirmId === game.id}
-              onOpen={() => onNavigate('play', { gameId: game.id })}
-              onAskDiscard={() => setConfirmId(game.id)}
-              onCancelDiscard={() => setConfirmId(null)}
-              onDiscard={() => {
-                setConfirmId(null);
-                removeActiveGame(game.id);
-              }}
+        <>
+          <FilterBar
+            count={`${visibleGames.length} of ${games.length} games`}
+            onReset={hasFilters ? clearFilters : undefined}
+          >
+            <FilterSearch
+              value={query}
+              onChange={setQuery}
+              placeholder="Search by bot name or last move…"
+              ariaLabel="Search active games"
             />
-          ))}
-        </div>
+            <FilterSelect
+              value={turnFilter}
+              onChange={(value) => setTurnFilter(value as TurnFilter)}
+              options={[
+                { value: 'all', label: 'All turns' },
+                { value: 'you', label: 'Your turn' },
+                { value: 'bot', label: "Bot's turn" },
+              ]}
+              ariaLabel="Filter by turn"
+            />
+          </FilterBar>
+          {visibleGames.length === 0 ? (
+            <div className="filter-empty">No active games match these filters.</div>
+          ) : (
+            <div className="active-games-list">
+              {visibleGames.map((game) => (
+                <ActiveGameRow
+                  key={game.id}
+                  game={game}
+                  confirming={confirmId === game.id}
+                  onOpen={() => onNavigate('play', { gameId: game.id })}
+                  onAskDiscard={() => setConfirmId(game.id)}
+                  onCancelDiscard={() => setConfirmId(null)}
+                  onDiscard={() => {
+                    setConfirmId(null);
+                    removeActiveGame(game.id);
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

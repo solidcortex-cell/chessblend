@@ -66,6 +66,8 @@ import {
   RangeSlider,
   ScoreBar,
 } from '../components/ui';
+import { FilterBar, FilterSearch, FilterSelect } from '../components/Filters';
+import { filterAccounts, filterSavedBots, type PlatformFilter } from '../lib/listFilters';
 
 
 type ImportTab = 'chesscom' | 'lichess' | 'pgn';
@@ -125,6 +127,9 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
   const [difficulty, setDifficulty] = useState<Difficulty>(0);
   const [legendToAdd, setLegendToAdd] = useState('');
   const [initialized, setInitialized] = useState(false);
+  const [libraryQuery, setLibraryQuery] = useState('');
+  const [libraryPlatform, setLibraryPlatform] = useState<PlatformFilter>('all');
+  const [botQuery, setBotQuery] = useState('');
 
   // Load local blend config once accounts are ready.
   useEffect(() => {
@@ -295,6 +300,18 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
     }
     setTcCounts(counts);
   }, [accounts, config.accounts]);
+
+  const visibleAccounts = useMemo(
+    () => filterAccounts(accounts, libraryQuery, libraryPlatform),
+    [accounts, libraryQuery, libraryPlatform],
+  );
+  const visibleBots = useMemo(() => filterSavedBots(bots, botQuery), [bots, botQuery]);
+  const hasLibraryFilters = libraryQuery.trim() !== '' || libraryPlatform !== 'all';
+  const hasBotFilter = botQuery.trim() !== '';
+  const clearLibraryFilters = () => {
+    setLibraryQuery('');
+    setLibraryPlatform('all');
+  };
 
   const analyzedGames = blend.weightedGames.filter((w) => w.game.analysis?.summary[w.game.playerColor]?.moves).length;
   const rawSelected = blend.weightedGames.length;
@@ -938,8 +955,34 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
                 Import a Chess.com or Lichess account, or a PGN file. Each account becomes a reusable local profile.
               </EmptyState>
             ) : (
+              <>
+                <FilterBar
+                  count={`${visibleAccounts.length} of ${accounts.length} players`}
+                  onReset={hasLibraryFilters ? clearLibraryFilters : undefined}
+                >
+                  <FilterSearch
+                    value={libraryQuery}
+                    onChange={setLibraryQuery}
+                    placeholder="Search accounts by name or platform…"
+                    ariaLabel="Search player accounts"
+                  />
+                  <FilterSelect
+                    value={libraryPlatform}
+                    onChange={(value) => setLibraryPlatform(value as PlatformFilter)}
+                    options={[
+                      { value: 'all', label: 'All platforms' },
+                      { value: 'chesscom', label: 'Chess.com' },
+                      { value: 'lichess', label: 'Lichess' },
+                      { value: 'pgn', label: 'PGN' },
+                    ]}
+                    ariaLabel="Filter by platform"
+                  />
+                </FilterBar>
+                {visibleAccounts.length === 0 ? (
+                  <div className="filter-empty">No accounts match these filters.</div>
+                ) : (
               <div className="library-list">
-                {accounts.map((acc) => {
+                {visibleAccounts.map((acc) => {
                   const wins = acc.games.filter((g) => g.result === 'win').length;
                   const draws = acc.games.filter((g) => g.result === 'draw').length;
                   const losses = acc.games.filter((g) => g.result === 'loss').length;
@@ -1000,6 +1043,8 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
                   );
                 })}
               </div>
+                )}
+              </>
             )}
           </Card>
 
@@ -1010,8 +1055,23 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
                 Configure a blend above and press “Save custom bot”. It keeps its account weights, time-control influences and default difficulty.
               </EmptyState>
             ) : (
+              <>
+                <FilterBar
+                  count={`${visibleBots.length} of ${bots.length} saved bots`}
+                  onReset={hasBotFilter ? () => setBotQuery('') : undefined}
+                >
+                  <FilterSearch
+                    value={botQuery}
+                    onChange={setBotQuery}
+                    placeholder="Search saved bots by name…"
+                    ariaLabel="Search saved bots"
+                  />
+                </FilterBar>
+                {visibleBots.length === 0 ? (
+                  <div className="filter-empty">No saved bots match these filters.</div>
+                ) : (
               <div className="saved-bots-list">
-                {bots.map((bot) => (
+                {visibleBots.map((bot) => (
                   <div className="saved-bot-row" key={bot.id}>
                     <div className="saved-bot-main">
                       <strong>{bot.name}</strong>
@@ -1031,6 +1091,8 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
                   </div>
                 ))}
               </div>
+                )}
+              </>
             )}
             <div className="saved-bots-foot">
               <Button variant="ghost" size="sm" onClick={() => onNavigate('analysis')}>

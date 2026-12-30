@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
 import {
-  Check,
   Cpu,
   Database,
   Download,
@@ -17,7 +16,6 @@ import {
 import {
   DIFFICULTIES,
   type AppSettings,
-  type BoardAppearance,
   type PlayerAccount,
   type SavedBot,
   type ScoutPreset,
@@ -25,24 +23,11 @@ import {
 import { useApp } from '../state/AppContext';
 import { fenFromLine } from '../components/Board';
 import { Board } from '../components/Board';
-import { PIECE_THEMES, PieceIcon } from '../components/Pieces';
 import { playSound } from '../lib/sounds';
 import { formatDifficulty } from '../lib/bot';
 import { Badge, Button, Card, CardHeader, Notice } from '../components/ui';
 
 const PREVIEW_LINE = ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'a6', 'Be3', 'e6', 'f3', 'Be7'];
-
-const COLOR_PRESETS: { name: string; light: string; dark: string }[] = [
-  { name: 'ChessBlend green', light: '#eeeed2', dark: '#739552' },
-  { name: 'Tournament green', light: '#eeeed2', dark: '#769656' },
-  { name: 'Slate', light: '#dee3e6', dark: '#8ca2ad' },
-  { name: 'Walnut', light: '#f0d9b5', dark: '#b58863' },
-  { name: 'Ocean', light: '#dee8f1', dark: '#6b8fae' },
-  { name: 'Violet', light: '#e8e1f2', dark: '#8471a8' },
-  { name: 'Midnight', light: '#9aa7a1', dark: '#3b4a44' },
-];
-
-const PIECE_KEYS = ['neo', 'classic', 'flat', 'ocean', 'royal'] as const;
 
 function ToggleRow({
   label,
@@ -72,7 +57,6 @@ export function Settings({ onNavigate }: { onNavigate: (page: 'dashboard') => vo
   const previewFen = useMemo(() => fenFromLine(PREVIEW_LINE), []);
   const backupInputRef = useRef<HTMLInputElement>(null);
   const [importingBackup, setImportingBackup] = useState(false);
-  const appearance: BoardAppearance = { pieceTheme: settings.pieceTheme, lightSquare: settings.lightSquare, darkSquare: settings.darkSquare };
   const totalGames = accounts.reduce((s, a) => s + a.games.length, 0);
 
   const set = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => updateSettings({ [key]: value });
@@ -161,92 +145,26 @@ export function Settings({ onNavigate }: { onNavigate: (page: 'dashboard') => vo
         <div>
           <div className="eyebrow">Settings</div>
           <h1 className="page-title">Make it yours</h1>
-          <p className="page-subtitle">Board appearance, engine behaviour and local data. Changes save immediately in this browser.</p>
+          <p className="page-subtitle">Engine behaviour and local data. Changes save immediately in this browser.</p>
         </div>
       </div>
 
       <div className="settings-grid">
         <Card className="settings-board-card">
-          <CardHeader icon={<Palette size={18} />} title="Board & pieces" subtitle="Neo is the original ChessBlend set. Switch sets or choose your own square colors." />
+          <CardHeader icon={<Palette size={18} />} title="Board & pieces" subtitle="All boards use this fixed wood board and Staunty piece set." />
           <div className="settings-board-preview">
             <Board
               fen={previewFen}
               orientation="w"
-              appearance={appearance}
               coordinates={settings.coordinates}
               animations={false}
               interactive={false}
               size="viewer"
-              resetKey={`preview-${settings.pieceTheme}-${settings.lightSquare}-${settings.darkSquare}`}
+              resetKey="preview"
             />
             <div className="preview-caption">
-              <Badge tone="green"><Sparkles size={13} /> {PIECE_THEMES[settings.pieceTheme].label} pieces</Badge>
-              <span>Live preview · {settings.coordinates ? 'coordinates on' : 'coordinates off'}</span>
-            </div>
-          </div>
-
-          <div className="settings-block">
-            <h4>Piece theme</h4>
-            <div className="theme-grid">
-              {PIECE_KEYS.map((key) => (
-                <button
-                  type="button"
-                  key={key}
-                  className={`theme-card ${settings.pieceTheme === key ? 'is-active' : ''}`}
-                  onClick={() => set('pieceTheme', key)}
-                  aria-pressed={settings.pieceTheme === key}
-                >
-                  <span className="theme-swatches">
-                    <PieceIcon type="n" color="w" theme={key} size={38} />
-                    <PieceIcon type="k" color="b" theme={key} size={38} />
-                    <PieceIcon type="q" color="w" theme={key} size={38} />
-                  </span>
-                  <strong>{PIECE_THEMES[key].label}</strong>
-                  {settings.pieceTheme === key && <Check size={14} className="theme-check" />}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="settings-block">
-            <h4>Square colors</h4>
-            <div className="color-controls">
-              <label className="color-picker-field">
-                <span>Light squares</span>
-                <div>
-                  <input type="color" value={settings.lightSquare} onChange={(e) => set('lightSquare', e.target.value)} aria-label="Light square color" />
-                  <code>{settings.lightSquare}</code>
-                </div>
-              </label>
-              <label className="color-picker-field">
-                <span>Dark squares</span>
-                <div>
-                  <input type="color" value={settings.darkSquare} onChange={(e) => set('darkSquare', e.target.value)} aria-label="Dark square color" />
-                  <code>{settings.darkSquare}</code>
-                </div>
-              </label>
-            </div>
-            <div className="color-preset-grid">
-              {COLOR_PRESETS.map((preset) => {
-                const active = preset.light.toLowerCase() === settings.lightSquare.toLowerCase() && preset.dark.toLowerCase() === settings.darkSquare.toLowerCase();
-                return (
-                  <button
-                    type="button"
-                    key={preset.name}
-                    className={`color-preset ${active ? 'is-active' : ''}`}
-                    onClick={() => updateSettings({ lightSquare: preset.light, darkSquare: preset.dark })}
-                    title={preset.name}
-                  >
-                    <span className="preset-swatch">
-                      <i style={{ background: preset.light }} />
-                      <i style={{ background: preset.dark }} />
-                      <i style={{ background: preset.dark }} />
-                      <i style={{ background: preset.light }} />
-                    </span>
-                    <span>{preset.name}</span>
-                  </button>
-                );
-              })}
+              <Badge tone="green"><Sparkles size={13} /> Staunty pieces</Badge>
+              <span>Fixed board · {settings.coordinates ? 'coordinates on' : 'coordinates off'}</span>
             </div>
           </div>
 

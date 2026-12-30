@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Activity,
   ArrowRight,
@@ -13,12 +13,14 @@ import {
   Upload,
   Users,
 } from 'lucide-react';
-import type { BoardAppearance, TimeClass } from '../types';
+import type { TimeClass } from '../types';
 import { useApp } from '../state/AppContext';
 import type { NavOptions, PageId } from '../nav';
 import { formatDate, formatPct } from '../lib/chess';
 import { GAME_PHASES, PHASE_LABEL, summarizeGameElo } from '../lib/analysis';
+import { filterAccounts } from '../lib/listFilters';
 import { Board, fenFromLine } from '../components/Board';
+import { FilterBar, FilterSearch } from '../components/Filters';
 import { Avatar, Badge, Button, Card, PlatformBadge, ProgressBar, ScoreBar, Stat } from '../components/ui';
 
 const HERO_LINE = ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'd3', 'Nf6', 'O-O', 'd6', 'c3', 'O-O'];
@@ -30,18 +32,16 @@ function tcSummary(counts: Partial<Record<TimeClass, number>>): string {
 }
 
 export function Dashboard({ onNavigate }: { onNavigate: (page: PageId, opts?: NavOptions) => void }) {
-  const { accounts, bots, settings, analysis, analysis: _a } = useApp();
+  const { accounts, bots, analysis, analysis: _a } = useApp();
+  const [playerQuery, setPlayerQuery] = useState('');
   const heroFen = useMemo(() => fenFromLine(HERO_LINE), []);
-  const appearance: BoardAppearance = {
-    pieceTheme: settings.pieceTheme,
-    lightSquare: settings.lightSquare,
-    darkSquare: settings.darkSquare,
-  };
 
   const totalGames = accounts.reduce((s, a) => s + a.games.length, 0);
   const analyzedGames = accounts.reduce((s, a) => s + a.games.filter((g) => g.analysis).length, 0);
   const allElo = useMemo(() => summarizeGameElo(accounts.flatMap((a) => a.games)), [accounts]);
   const recentAccounts = accounts.slice(0, 4);
+  const hasPlayerFilter = playerQuery.trim() !== '';
+  const displayedAccounts = hasPlayerFilter ? filterAccounts(accounts, playerQuery, 'all') : recentAccounts;
   const defaultActive = Math.min(6, accounts.length);
 
   return (
@@ -80,7 +80,6 @@ export function Dashboard({ onNavigate }: { onNavigate: (page: PageId, opts?: Na
             <Board
               fen={heroFen}
               orientation="w"
-              appearance={appearance}
               coordinates={false}
               animations={false}
               interactive={false}
@@ -140,6 +139,20 @@ export function Dashboard({ onNavigate }: { onNavigate: (page: PageId, opts?: Na
             </div>
           </div>
 
+          {accounts.length > 1 && (
+            <FilterBar
+              count={`${displayedAccounts.length} of ${accounts.length} players`}
+              onReset={hasPlayerFilter ? () => setPlayerQuery('') : undefined}
+            >
+              <FilterSearch
+                value={playerQuery}
+                onChange={setPlayerQuery}
+                placeholder="Search your players…"
+                ariaLabel="Search your players"
+              />
+            </FilterBar>
+          )}
+
           {recentAccounts.length === 0 ? (
             <div className="dash-empty">
               <div className="dash-empty-icon"><Upload size={22} /></div>
@@ -151,9 +164,11 @@ export function Dashboard({ onNavigate }: { onNavigate: (page: PageId, opts?: Na
                 </Button>
               </div>
             </div>
+          ) : displayedAccounts.length === 0 ? (
+            <div className="filter-empty">No players match these filters.</div>
           ) : (
             <div className="dash-player-list">
-              {recentAccounts.map((account) => {
+              {displayedAccounts.map((account) => {
                 const wins = account.games.filter((g) => g.result === 'win').length;
                 const draws = account.games.filter((g) => g.result === 'draw').length;
                 const losses = account.games.filter((g) => g.result === 'loss').length;

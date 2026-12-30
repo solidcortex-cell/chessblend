@@ -143,13 +143,7 @@ export interface SavedBot {
   createdAt: number;
 }
 
-export interface BoardAppearance {
-  pieceTheme: 'neo' | 'classic' | 'flat' | 'ocean' | 'royal';
-  lightSquare: string;
-  darkSquare: string;
-}
-
-export interface AppSettings extends BoardAppearance {
+export interface AppSettings {
   sound: boolean;
   animations: boolean;
   coordinates: boolean;
@@ -184,9 +178,6 @@ export const DEFAULT_TC_INFLUENCE: Record<TimeClass, number> = {
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  pieceTheme: 'neo',
-  lightSquare: '#eeeed2',
-  darkSquare: '#739552',
   sound: true,
   animations: true,
   coordinates: true,

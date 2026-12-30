@@ -16,7 +16,7 @@ import {
   Users,
 } from 'lucide-react';
 import type { ArchetypeId } from '../lib/archetypes';
-import type { WrappedReport } from '../lib/wrapped';
+import type { WrappedFilters, WrappedReport, WrappedTimeControl } from '../lib/wrapped';
 import { formatDate, formatEval } from '../lib/chess';
 import { Avatar, Badge, Button, Modal, ProgressBar } from './ui';
 import talPortrait from '../assets/legends/mikhail-tal.jpg';
@@ -27,6 +27,21 @@ import capablancaPortrait from '../assets/legends/jose-raoul-capablanca.jpg';
 import morphyPortrait from '../assets/legends/paul-morphy.jpg';
 
 const TOTAL_SLIDES = 8;
+
+const TIME_CONTROL_OPTIONS: { value: WrappedTimeControl; label: string }[] = [
+  { value: 'all', label: 'All time controls' },
+  { value: 'bullet', label: 'Bullet' },
+  { value: 'blitz', label: 'Blitz' },
+  { value: 'rapid', label: 'Rapid' },
+];
+
+const GAME_LIMIT_OPTIONS: { value: number | null; label: string }[] = [
+  { value: null, label: 'All games' },
+  { value: 10, label: 'Last 10 games' },
+  { value: 25, label: 'Last 25 games' },
+  { value: 50, label: 'Last 50 games' },
+  { value: 100, label: 'Last 100 games' },
+];
 
 const ARCHETYPE_ICON: Record<ArchetypeId, ReactNode> = {
   aggressor: <Swords size={20} />,
@@ -84,27 +99,33 @@ export function ChessWrapped({
   report,
   onClose,
   progress,
+  filters,
+  onFiltersChange,
 }: {
   open: boolean;
   report: WrappedReport | null;
   onClose: () => void;
-  progress?: WrappedProgress | null;
+  progress: WrappedProgress | null;
+  filters: WrappedFilters;
+  onFiltersChange: (filters: WrappedFilters) => void;
 }) {
   const [slide, setSlide] = useState(0);
+  const emptySample = report?.gameCount === 0;
+  const canNavigate = open && report !== null && !emptySample;
 
   useEffect(() => {
     if (open) setSlide(0);
-  }, [open, report?.playerName]);
+  }, [open, report?.playerName, filters.timeControl, filters.gameLimit]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!canNavigate) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowRight') setSlide((s) => Math.min(TOTAL_SLIDES - 1, s + 1));
       if (e.key === 'ArrowLeft') setSlide((s) => Math.max(0, s - 1));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  }, [canNavigate]);
 
   if (!report) return null;
 
@@ -117,7 +138,15 @@ export function ChessWrapped({
   switch (slide) {
     case 0: {
       theme = 'cover';
-      body = (
+      body = emptySample ? (
+        <>
+          <span className="wrapped-kicker"><Sparkles size={14} /> Chess Wrapped</span>
+          <h3>No games match these Wrapped filters</h3>
+          <p className="wrapped-body">
+            Choose more games or another time control. The Wrapped filters work inside the current Scout filter.
+          </p>
+        </>
+      ) : (
         <>
           <span className="wrapped-kicker"><Sparkles size={14} /> Chess Wrapped</span>
           <Avatar name={report.playerName} size={68} />
@@ -436,10 +465,35 @@ export function ChessWrapped({
       open={open}
       onClose={onClose}
       title="Chess Wrapped"
-      subtitle={`${report.playerName} · ${report.gameCount} game${report.gameCount === 1 ? '' : 's'} in the current Scout filter`}
+      subtitle={`${report.playerName} · ${report.gameCount} game${report.gameCount === 1 ? '' : 's'} in the current Wrapped filter`}
       size="xl"
     >
       <div className="wrapped-shell">
+        <div className="wrapped-filters">
+          <label className="wrapped-filter">
+            <span>Time control</span>
+            <select
+              value={filters.timeControl}
+              onChange={(e) => onFiltersChange({ ...filters, timeControl: e.target.value as WrappedTimeControl })}
+            >
+              {TIME_CONTROL_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </label>
+          <label className="wrapped-filter">
+            <span>Games included</span>
+            <select
+              value={filters.gameLimit ?? ''}
+              onChange={(e) => onFiltersChange({ ...filters, gameLimit: e.target.value ? Number(e.target.value) : null })}
+            >
+              {GAME_LIMIT_OPTIONS.map((option) => (
+                <option key={option.value ?? 'all'} value={option.value ?? ''}>{option.label}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
         {progress && progress.total > 0 && pending > 0 && (
           <div className="wrapped-progress" role="status">
             <div className="wrapped-progress-head">
@@ -470,40 +524,48 @@ export function ChessWrapped({
         <div className={`wrapped-slide wrapped-theme-${theme}`}>
           <div className="wrapped-slide-head">
             <span className="wrapped-brand"><Sparkles size={13} /> Chess Wrapped</span>
-            <span className="wrapped-step">{slide + 1} / {TOTAL_SLIDES}</span>
+            {!emptySample && <span className="wrapped-step">{slide + 1} / {TOTAL_SLIDES}</span>}
           </div>
           <div className="wrapped-slide-body">{body}</div>
         </div>
 
-        <div className="wrapped-nav">
-          <Button variant="ghost" size="sm" onClick={() => setSlide((s) => Math.max(0, s - 1))} disabled={slide === 0}>
-            <ChevronLeft size={15} /> Back
-          </Button>
-          <div className="wrapped-dots" aria-label="Wrapped chapters">
-            {Array.from({ length: TOTAL_SLIDES }, (_, i) => (
-              <button
-                key={i}
-                type="button"
-                className={`wrapped-dot ${i === slide ? 'is-active' : ''}`}
-                onClick={() => setSlide(i)}
-                aria-label={`Chapter ${i + 1}`}
-                aria-current={i === slide ? 'true' : undefined}
-              />
-            ))}
-          </div>
-          {isLast ? (
+        {emptySample ? (
+          <div className="wrapped-nav wrapped-nav-empty">
             <Button variant="primary" size="sm" onClick={onClose}>
-              Finish <Sparkles size={14} />
+              Close <Sparkles size={14} />
             </Button>
-          ) : (
-            <Button variant="primary" size="sm" onClick={() => setSlide((s) => Math.min(TOTAL_SLIDES - 1, s + 1))}>
-              Next <ChevronRight size={15} />
+          </div>
+        ) : (
+          <div className="wrapped-nav">
+            <Button variant="ghost" size="sm" onClick={() => setSlide((s) => Math.max(0, s - 1))} disabled={slide === 0}>
+              <ChevronLeft size={15} /> Back
             </Button>
-          )}
-        </div>
+            <div className="wrapped-dots" aria-label="Wrapped chapters">
+              {Array.from({ length: TOTAL_SLIDES }, (_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  className={`wrapped-dot ${i === slide ? 'is-active' : ''}`}
+                  onClick={() => setSlide(i)}
+                  aria-label={`Chapter ${i + 1}`}
+                  aria-current={i === slide ? 'true' : undefined}
+                />
+              ))}
+            </div>
+            {isLast ? (
+              <Button variant="primary" size="sm" onClick={onClose}>
+                Finish <Sparkles size={14} />
+              </Button>
+            ) : (
+              <Button variant="primary" size="sm" onClick={() => setSlide((s) => Math.min(TOTAL_SLIDES - 1, s + 1))}>
+                Next <ChevronRight size={15} />
+              </Button>
+            )}
+          </div>
+        )}
 
         <p className="wrapped-footer-note">
-          <Users size={13} /> All chapters use only the imported games in the current Player Scout filter. Use the arrow keys or the dots to move between chapters. Portrait photos are from Wikimedia Commons.
+          <Users size={13} /> All chapters use only the imported games in the current Wrapped filter. Use the arrow keys or the dots to move between chapters. Portrait photos are from Wikimedia Commons.
         </p>
         {progress && progress.total > 0 && (
           <p className={`wrapped-analysis-note ${pending === 0 ? 'is-ready' : ''}`}>

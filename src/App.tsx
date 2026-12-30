@@ -30,6 +30,7 @@ import { Scout } from './pages/Scout';
 import { Analysis } from './pages/Analysis';
 import { Settings } from './pages/Settings';
 import { ProgressBar } from './components/ui';
+import { LanguageSwitcher } from './components/LanguageSwitcher';
 
 const NAV_ITEMS: { id: PageId; label: string; icon: React.ReactNode; mobile: boolean }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={18} />, mobile: true },
@@ -196,6 +197,8 @@ function Shell() {
           )}
         </main>
       </div>
+
+      <LanguageSwitcher />
 
       <nav className="mobile-nav" aria-label="Mobile navigation">
         {NAV_ITEMS.filter((n) => n.mobile).map((item) => (

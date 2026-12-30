@@ -9,12 +9,13 @@ import {
   Play,
   Sparkles,
 } from 'lucide-react';
-import type { BoardAppearance, StoredGame } from '../types';
+import type { StoredGame } from '../types';
 import { formatDate, formatEval, moveToUci, replayMoves } from '../lib/chess';
 import { CHESS_PRINCIPLE_LABEL, describeBrilliantMove } from '../lib/explain';
 import { evalForWhite } from '../lib/analysis';
 import { classifyOpening } from '../lib/openings';
-import { Board } from './Board';
+import { qualityMarkerFor } from '../lib/moveQuality';
+import { Board, type BoardMarker } from './Board';
 import { Badge, Button, Modal, PlatformBadge, ResultPill } from './ui';
 
 const CLASS_LABEL: Record<string, string> = {
@@ -39,14 +40,12 @@ const CLASS_TONE: Record<string, 'green' | 'blue' | 'neutral' | 'amber' | 'red' 
 
 export function GameViewer({
   game,
-  appearance,
   onClose,
   title,
   initialPly = null,
   brilliantPly = null,
 }: {
   game: StoredGame | null;
-  appearance: BoardAppearance;
   onClose: () => void;
   title?: string;
   /** 1-based ply to show when the game opens. Null opens at the start. */
@@ -113,10 +112,23 @@ export function GameViewer({
     ? `${Math.floor((brilliantIdx - 1) / 2) + 1}${(brilliantIdx - 1) % 2 === 0 ? '.' : '…'} ${brilliantMove.san}!!`
     : null;
   const showBrilliant = brilliantIdx !== null && ply === brilliantIdx;
-  const markers =
-    showBrilliant && lastMove ? [{ square: lastMove.to, label: '!!', tone: 'brilliant' as const }] : [];
   const lastAssessment =
     ply > 0 && game.analysis ? game.analysis.assessments[movingColor].find((a) => a.ply === ply - 1) : null;
+  // Show a quality badge over the played piece while stepping through the game.
+  const activeMarkerTone = showBrilliant ? 'brilliant' : lastAssessment?.cls;
+  const activeMarker = qualityMarkerFor(activeMarkerTone);
+  const markers: BoardMarker[] =
+    lastMove && activeMarker && activeMarkerTone
+      ? [
+          {
+            square: lastMove.to,
+            label: activeMarker.label,
+            color: activeMarker.color,
+            tone: activeMarkerTone,
+          },
+        ]
+      : [];
+  const reviewDimmedSquares = markers.length && lastMove ? [lastMove.to] : [];
   const bestUci = game.analysis?.bestMoves[ply] ?? '';
   const arrows =
     showArrow && bestUci && bestUci.length >= 4 && ply < total
@@ -199,13 +211,13 @@ export function GameViewer({
             fen={fen}
             orientation={orientation}
             lastMove={lastMove ? { from: lastMove.from, to: lastMove.to } : null}
-            appearance={appearance}
             coordinates
             animations
             interactive={false}
             size="viewer"
             arrows={arrows}
             markers={markers}
+            dimmedSquares={reviewDimmedSquares}
             resetKey={game.recordId}
           />
           <div className="viewer-controls">

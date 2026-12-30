@@ -285,6 +285,10 @@
 /* ============================== Chess Wrapped ============================== */
 .wrapped-open-btn { border-color: rgba(139, 227, 107, 0.4); }
 .wrapped-shell { display: flex; flex-direction: column; gap: 12px; }
+.wrapped-filters { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: rgba(255, 255, 255, 0.025); }
+.wrapped-filter { display: flex; flex-direction: column; gap: 4px; flex: 1 1 170px; min-width: 0; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+.wrapped-filter select { width: 100%; }
+.wrapped-nav-empty { justify-content: flex-end; }
 .wrapped-slide { position: relative; overflow: hidden; border-radius: 18px; border: 1px solid var(--border); padding: 16px 20px 20px; min-height: 430px; display: flex; flex-direction: column; gap: 10px; background: linear-gradient(150deg, rgba(20, 29, 24, 0.98), rgba(9, 14, 11, 0.98)); }
 .wrapped-slide::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.95; background: radial-gradient(circle at 85% 0%, rgba(139, 227, 107, 0.18), transparent 55%); }
 .wrapped-theme-cover::before { background: radial-gradient(circle at 15% 10%, rgba(139, 227, 107, 0.3), transparent 52%), radial-gradient(circle at 90% 95%, rgba(247, 211, 107, 0.2), transparent 50%); }
@@ -422,24 +426,6 @@
 .preview-caption { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
 .settings-block { padding-top: 16px; margin-top: 16px; border-top: 1px solid var(--border); }
 .settings-block h4 { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 700; margin-bottom: 10px; }
-.theme-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.theme-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 6px 8px; border-radius: 12px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.025); color: var(--text-soft); transition: 0.15s; }
-.theme-card:hover { border-color: var(--border-strong); background: rgba(255, 255, 255, 0.045); }
-.theme-card.is-active { border-color: rgba(139, 227, 107, 0.45); background: rgba(139, 227, 107, 0.075); }
-.theme-swatches { display: flex; align-items: center; justify-content: center; gap: 1px; height: 42px; }
-.theme-card strong { font-size: 11.5px; font-weight: 600; }
-.theme-check { position: absolute; top: 6px; right: 6px; color: var(--accent); }
-.color-controls { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 11px; }
-.color-picker-field { display: flex; flex-direction: column; gap: 5px; font-size: 11px; color: var(--muted); font-weight: 600; }
-.color-picker-field > div { display: flex; align-items: center; gap: 7px; }
-.color-picker-field input[type="color"] { width: 38px; height: 30px; padding: 0; border-radius: 8px; border: 1px solid var(--border-strong); background: transparent; cursor: pointer; }
-.color-picker-field code { font-size: 11px; color: var(--text-soft); }
-.color-preset-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin-bottom: 4px; }
-.color-preset { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 7px 4px; border-radius: 10px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.022); color: var(--muted); font-size: 10px; font-weight: 600; text-align: center; line-height: 1.25; transition: 0.15s; }
-.color-preset:hover { border-color: var(--border-strong); color: var(--text-soft); }
-.color-preset.is-active { border-color: rgba(139, 227, 107, 0.45); background: rgba(139, 227, 107, 0.075); color: var(--text); }
-.preset-swatch { width: 34px; height: 34px; border-radius: 8px; overflow: hidden; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; border: 1px solid rgba(255, 255, 255, 0.15); }
-.preset-swatch i { display: block; width: 100%; height: 100%; }
 .toggle-list { margin-bottom: 8px; }
 .settings-form { display: flex; flex-direction: column; gap: 14px; }
 .data-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }

@@ -216,8 +216,8 @@ export function GameReviewPanel({
               <Star size={15} /> Move review
             </h4>
             <p className="review-group-intro">
-              Moves are grouped in priority order, from Book moves at the top down to Blunders at the bottom. Click a blunder or
-              brilliant to show its icon on the board.
+              Moves are grouped in priority order, from Book moves at the top down to Blunders at the bottom. Click a move
+              to show its quality icon on the board.
             </p>
             <div className="review-groups">
               {review.groups.map((group) => (
