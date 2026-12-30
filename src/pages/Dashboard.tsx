@@ -129,7 +129,7 @@ export function Dashboard({ onNavigate }: { onNavigate: (page: PageId, opts?: Na
               <span className="card-header-icon"><Users size={18} /></span>
               <div>
                 <h3 className="card-title">Your players</h3>
-                <p className="card-subtitle">Accounts saved on this device. Open one in Scout for a full dossier.</p>
+                <p className="card-subtitle">Accounts saved on this device. Open one in Insights for a full dossier.</p>
               </div>
             </div>
             <div className="card-header-action">
@@ -209,7 +209,7 @@ export function Dashboard({ onNavigate }: { onNavigate: (page: PageId, opts?: Na
                       </div>
                       <div className="dash-player-actions">
                         <Button variant="ghost" size="sm" onClick={() => onNavigate('scout', { accountId: account.id })}>
-                          <Radar size={14} /> Scout
+                          <Radar size={14} /> Insights
                         </Button>
                         <Button variant="secondary" size="sm" onClick={() => onNavigate('play')}>
                           <Play size={14} /> Play
@@ -277,7 +277,7 @@ export function Dashboard({ onNavigate }: { onNavigate: (page: PageId, opts?: Na
               </button>
               <button type="button" className="quick-action" onClick={() => onNavigate('scout')}>
                 <span className="quick-icon"><Radar size={18} /></span>
-                <span><strong>Scout a player</strong><small>Overview · Psychology · Openings · Tactics · Rivals</small></span>
+                <span><strong>Analyze a player</strong><small>Overview · Psychology · Openings · Tactics · Rivals</small></span>
                 <ArrowRight size={16} />
               </button>
               <button type="button" className="quick-action" onClick={() => onNavigate('analysis')}>

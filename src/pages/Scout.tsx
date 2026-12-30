@@ -10,6 +10,7 @@ import {
   Info,
   Layers,
   Lightbulb,
+  LoaderCircle,
   Play,
   Radar,
   RefreshCw,
@@ -40,10 +41,10 @@ import { useApp } from '../state/AppContext';
 import type { NavOptions, PageId } from '../nav';
 import { formatDate, formatEval, formatPct } from '../lib/chess';
 import { GAME_PHASES, PHASE_LABEL, analysisMatches } from '../lib/analysis';
-import { buildScoutData, estimateFromFilteredGames, type Insight, type OpeningRow, type RivalRow, type ScoutData } from '../lib/scout';
+import { estimateFromFilteredGames, scanScoutData, type Insight, type OpeningRow, type RivalRow, type ScoutData, type ScoutScanProgress } from '../lib/scout';
 import { ARCHETYPES, classifyArchetype, type ArchetypeId, type ArchetypeResult } from '../lib/archetypes';
 import { buildChessWrapped, wrappedGamesFor, type WrappedFilters } from '../lib/wrapped';
-import { ChessWrapped } from '../components/ChessWrapped';
+import { ChessWrapped, EMPTY_WRAPPED_DRAFT, wrappedFiltersFromDraft, type WrappedDraftFilters } from '../components/ChessWrapped';
 import { GameViewer } from '../components/GameViewer';
 import { RadarChart } from '../components/Radar';
 import {
@@ -284,7 +285,7 @@ export function Scout({
     if (initialAccountId && accounts.some((a) => a.id === initialAccountId)) return initialAccountId;
     return accounts[0]?.id ?? '';
   });
-  // Filter controls edit a draft. The Scout page and archetype update when the user presses Rescan.
+  // Filter controls edit a draft. The Insights page and archetype update when the user presses Rescan.
   const [filter, setFilter] = useState<GameFilter>({ ...EMPTY_FILTER, timeClasses: [...EMPTY_FILTER.timeClasses] });
   const [appliedFilter, setAppliedFilter] = useState<GameFilter>({ ...EMPTY_FILTER, timeClasses: [...EMPTY_FILTER.timeClasses] });
   const [tab, setTab] = useState<ScoutTab>(() => (SCOUT_TABS.some((t) => t.id === initialTab) ? (initialTab as ScoutTab) : 'overview'));
@@ -301,7 +302,11 @@ export function Scout({
   const [selectedPresetId, setSelectedPresetId] = useState('');
   const [archetypeInfoOpen, setArchetypeInfoOpen] = useState(false);
   const [wrappedOpen, setWrappedOpen] = useState(false);
-  const [wrappedFilters, setWrappedFilters] = useState<WrappedFilters>({ timeControl: 'all', gameLimit: null });
+  const [wrappedDraft, setWrappedDraft] = useState<WrappedDraftFilters>({ ...EMPTY_WRAPPED_DRAFT });
+  // Wrapped report filters exist only after the user clicks Generate Wrapped.
+  const [wrappedFilters, setWrappedFilters] = useState<WrappedFilters | null>(null);
+  const [scoutState, setScoutState] = useState<{ accountId: string; data: ScoutData } | null>(null);
+  const [scanProgress, setScanProgress] = useState<ScoutScanProgress | null>(null);
 
   useEffect(() => {
     if (accounts.length === 0) {
@@ -318,7 +323,42 @@ export function Scout({
   }, [initialAccountId, initialTab]);
 
   const account: PlayerAccount | undefined = accounts.find((a) => a.id === accountId);
-  const scout: ScoutData | null = useMemo(() => (account ? buildScoutData(account, appliedFilter) : null), [account, appliedFilter]);
+  const scout: ScoutData | null = account && scoutState?.accountId === account.id ? scoutState.data : null;
+  const scanning = scanProgress !== null || (!!account && scout === null);
+
+  // Scan the selected player's games in short slices. The progress bar paints
+  // between slices, and the same path runs for the first scan and every Rescan.
+  useEffect(() => {
+    if (!account) {
+      setScoutState(null);
+      setScanProgress(null);
+      return;
+    }
+    let cancelled = false;
+    let frame = 0;
+    const steps = scanScoutData(account, appliedFilter);
+    const run = () => {
+      if (cancelled) return;
+      const started = performance.now();
+      let step = steps.next();
+      while (!step.done && performance.now() - started < 12) step = steps.next();
+      if (cancelled) return;
+      if (step.done) {
+        setScoutState({ accountId: account.id, data: step.value });
+        setScanProgress(null);
+        return;
+      }
+      setScanProgress(step.value);
+      frame = requestAnimationFrame(run);
+    };
+    setScanProgress({ progress: 1, stage: 'Filtering games' });
+    frame = requestAnimationFrame(run);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+    };
+  }, [account, appliedFilter]);
+
   const eloEstimate = useMemo(
     () => (account ? estimateFromFilteredGames(account, appliedFilter) : null),
     [account, appliedFilter],
@@ -329,12 +369,12 @@ export function Scout({
   );
   const filtersDirty = !sameFilter(filter, appliedFilter);
   const wrappedReport = useMemo(
-    () => (wrappedOpen && account ? buildChessWrapped(account, appliedFilter, wrappedFilters) : null),
+    () => (wrappedOpen && account && wrappedFilters ? buildChessWrapped(account, appliedFilter, wrappedFilters) : null),
     [wrappedOpen, account, appliedFilter, wrappedFilters],
   );
-  // Games in the Wrapped filter, used to show how much of the sample is analyzed.
+  // Games in the generated Wrapped filter, used to show how much of the sample is analyzed.
   const wrappedGames = useMemo(
-    () => (account ? wrappedGamesFor(account, appliedFilter, wrappedFilters) : []),
+    () => (account && wrappedFilters ? wrappedGamesFor(account, appliedFilter, wrappedFilters) : []),
     [account, appliedFilter, wrappedFilters],
   );
   const wrappedAnalyzed = useMemo(
@@ -344,14 +384,43 @@ export function Scout({
   const wrappedNeedsAnalysis = wrappedAnalyzed < wrappedGames.length;
   // Use the existing background analysis queue; it skips games that are already analyzed.
   // An unpaused run already has every unanalyzed game queued, so leave it alone.
-  const runWrappedAnalysis = () => {
-    if (!wrappedNeedsAnalysis) return;
+  const startWrappedAnalysis = (filters: WrappedFilters) => {
+    if (!account) return;
+    const games = wrappedGamesFor(account, appliedFilter, filters);
+    const analyzed = games.filter((g) => analysisMatches(g.analysis, settings.analysisDepth)).length;
+    if (analyzed >= games.length) return;
     if (analysis.paused) resumeAnalysis();
     else if (!analysis.running) startAnalysis(settings.analysisDepth, true);
   };
   const openWrapped = () => {
+    setWrappedDraft({ ...EMPTY_WRAPPED_DRAFT });
+    setWrappedFilters(null);
     setWrappedOpen(true);
-    runWrappedAnalysis();
+  };
+  const changeWrappedFilters = (next: WrappedDraftFilters) => {
+    setWrappedDraft(next);
+    // A filter change hides the report and needs a new click on Generate Wrapped.
+    if (!wrappedFilters) return;
+    const generated = wrappedFiltersFromDraft(next);
+    const same =
+      generated !== null &&
+      generated.timeControl === wrappedFilters.timeControl &&
+      generated.gameLimit === wrappedFilters.gameLimit;
+    if (!same) setWrappedFilters(null);
+  };
+  const generateWrapped = () => {
+    if (!account) return;
+    const next = wrappedFiltersFromDraft(wrappedDraft);
+    if (!next) return;
+    setWrappedFilters(next);
+    startWrappedAnalysis(next);
+  };
+  const runWrappedAnalysis = () => {
+    if (wrappedFilters) startWrappedAnalysis(wrappedFilters);
+  };
+  const closeWrapped = () => {
+    setWrappedOpen(false);
+    setWrappedFilters(null);
   };
 
   // Reset rival selection when account or the rescanned sample changes.
@@ -424,8 +493,8 @@ export function Scout({
     setPresetOpen(false);
     pushToast(
       filtersDirty
-        ? `Saved Scout preset “${name}” locally. Press Rescan to apply these filters.`
-        : `Saved Scout preset “${name}” locally.`,
+        ? `Saved Insights preset “${name}” locally. Press Rescan to apply these filters.`
+        : `Saved Insights preset “${name}” locally.`,
       'success',
     );
   };
@@ -458,7 +527,7 @@ export function Scout({
       <div className="page page-scout">
         <div className="page-header">
           <div>
-            <div className="eyebrow">Player Scout</div>
+            <div className="eyebrow">Player Insights</div>
             <h1 className="page-title">Know your opponent</h1>
             <p className="page-subtitle">A five-part dossier built only from the games you import: overview, psychology, openings, tactics and rivals.</p>
           </div>
@@ -466,10 +535,10 @@ export function Scout({
         <Card>
           <EmptyState
             icon={<Radar size={28} />}
-            title="Import a player to scout"
+            title="Import a player to analyze"
             action={<Button variant="primary" onClick={() => onNavigate('players')}>Import games</Button>}
           >
-            Player Scout works on one account at a time, separately from any blend. Import a Chess.com or Lichess account, or a PGN file, then return here.
+            Player Insights works on one account at a time, separately from any blend. Import a Chess.com or Lichess account, or a PGN file, then return here.
           </EmptyState>
         </Card>
       </div>
@@ -489,7 +558,7 @@ export function Scout({
     <div className="page page-scout">
       <div className="page-header">
         <div>
-          <div className="eyebrow">Player Scout</div>
+          <div className="eyebrow">Player Insights</div>
           <h1 className="page-title">Know your opponent</h1>
           <p className="page-subtitle">
             One player, scouted independently of any blend. Every number below is calculated from the imported games in the current filter; sample sizes and denominators are shown next to the statistic.
@@ -499,10 +568,10 @@ export function Scout({
           <Button
             variant={filtersDirty ? 'primary' : 'secondary'}
             onClick={rescan}
-            disabled={!account}
-            title="Recalculate every Scout tab and the archetype from the current filters"
+            disabled={!account || scanning}
+            title="Recalculate every Insights tab and the archetype from the current filters"
           >
-            <RefreshCw size={16} /> Rescan
+            {scanning ? <LoaderCircle size={16} className="spin" /> : <RefreshCw size={16} />} {scanning ? 'Scanning…' : 'Rescan'}
           </Button>
           <Button
             variant="secondary"
@@ -521,6 +590,19 @@ export function Scout({
           </Button>
         </div>
       </div>
+
+      {scanning && (
+        <Card className="scout-scan-card" role="status" aria-live="polite">
+          <div className="scout-scan-head">
+            <span className="scout-scan-title">
+              <LoaderCircle size={15} className="spin" /> {scanProgress?.stage ?? 'Scanning games'}…
+            </span>
+            <strong>{Math.round(scanProgress?.progress ?? 0)}%</strong>
+          </div>
+          <ProgressBar value={scanProgress?.progress ?? 0} max={100} tone="green" height={7} label="Player Insights scan progress" />
+          <p className="scout-scan-note">The report updates when the scan finishes.</p>
+        </Card>
+      )}
 
       {account && archetypeResult && (
         <Card className="archetype-card">
@@ -569,7 +651,7 @@ export function Scout({
         <div className="scout-account-bar">
           <div className="scout-account-pick">
             <label className="field">
-              <span>Player to scout</span>
+              <span>Player to analyze</span>
               <select value={accountId} onChange={(e) => { setAccountId(e.target.value); setSelectedPresetId(''); }}>
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -651,7 +733,7 @@ export function Scout({
 
         {filtersDirty && (
           <div className="scout-pending-note" role="status">
-            <Info size={14} /> Filters changed. Press <strong>Rescan</strong> at the top to update the Scout page and archetype.
+            <Info size={14} /> Filters changed. Press <strong>Rescan</strong> at the top to update the Insights page and archetype.
           </div>
         )}
 
@@ -671,7 +753,7 @@ export function Scout({
         )}
       </Card>
 
-      {!account || !scout || !sample || sample.games === 0 ? (
+      {scanning && !scout ? null : !account || !scout || !sample || sample.games === 0 ? (
         <Card>
           <EmptyState
             icon={<Search size={26} />}
@@ -1294,7 +1376,7 @@ export function Scout({
       <Modal
         open={presetOpen}
         onClose={() => setPresetOpen(false)}
-        title="Save Scout preset"
+        title="Save Insights preset"
         subtitle="Presets store the player, date range, color and time controls locally. They do not copy games."
         size="sm"
         footer={
@@ -1324,7 +1406,7 @@ export function Scout({
         open={archetypeInfoOpen}
         onClose={() => setArchetypeInfoOpen(false)}
         title="Player archetypes"
-        subtitle="Six playing styles. Player Scout matches the selected player to the closest style from the games in the current filter."
+        subtitle="Six playing styles. Player Insights matches the selected player to the closest style from the games in the current filter."
         size="lg"
       >
         <div className="archetype-list">
@@ -1357,9 +1439,10 @@ export function Scout({
       <ChessWrapped
         open={wrappedOpen}
         report={wrappedReport}
-        onClose={() => setWrappedOpen(false)}
-        filters={wrappedFilters}
-        onFiltersChange={setWrappedFilters}
+        onClose={closeWrapped}
+        filters={wrappedDraft}
+        onFiltersChange={changeWrappedFilters}
+        onGenerate={generateWrapped}
         progress={{
           total: wrappedGames.length,
           analyzed: wrappedAnalyzed,

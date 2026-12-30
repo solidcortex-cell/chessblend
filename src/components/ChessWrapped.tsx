@@ -43,6 +43,23 @@ const GAME_LIMIT_OPTIONS: { value: number | null; label: string }[] = [
   { value: 100, label: 'Last 100 games' },
 ];
 
+/** Draft Wrapped filters in the setup step. Empty strings mean "not chosen yet". */
+export interface WrappedDraftFilters {
+  timeControl: WrappedTimeControl | '';
+  gameLimit: string;
+}
+
+export const EMPTY_WRAPPED_DRAFT: WrappedDraftFilters = { timeControl: '', gameLimit: '' };
+
+/** Convert a complete draft to Wrapped filters. Returns null when a parameter is not set. */
+export function wrappedFiltersFromDraft(draft: WrappedDraftFilters): WrappedFilters | null {
+  if (!draft.timeControl || !draft.gameLimit) return null;
+  return {
+    timeControl: draft.timeControl,
+    gameLimit: draft.gameLimit === 'all' ? null : Number(draft.gameLimit),
+  };
+}
+
 const ARCHETYPE_ICON: Record<ArchetypeId, ReactNode> = {
   aggressor: <Swords size={20} />,
   boa: <Repeat size={20} />,
@@ -101,13 +118,15 @@ export function ChessWrapped({
   progress,
   filters,
   onFiltersChange,
+  onGenerate,
 }: {
   open: boolean;
   report: WrappedReport | null;
   onClose: () => void;
   progress: WrappedProgress | null;
-  filters: WrappedFilters;
-  onFiltersChange: (filters: WrappedFilters) => void;
+  filters: WrappedDraftFilters;
+  onFiltersChange: (filters: WrappedDraftFilters) => void;
+  onGenerate: () => void;
 }) {
   const [slide, setSlide] = useState(0);
   const emptySample = report?.gameCount === 0;
@@ -127,15 +146,13 @@ export function ChessWrapped({
     return () => window.removeEventListener('keydown', onKey);
   }, [canNavigate]);
 
-  if (!report) return null;
-
   const isLast = slide === TOTAL_SLIDES - 1;
-  const personality = report.personality;
   const pending = progress ? Math.max(0, progress.total - progress.analyzed) : 0;
+  const canGenerate = wrappedFiltersFromDraft(filters) !== null;
 
-  let body: ReactNode;
+  let body: ReactNode = null;
   let theme = 'cover';
-  switch (slide) {
+  if (report) switch (slide) {
     case 0: {
       theme = 'cover';
       body = emptySample ? (
@@ -143,7 +160,7 @@ export function ChessWrapped({
           <span className="wrapped-kicker"><Sparkles size={14} /> Chess Wrapped</span>
           <h3>No games match these Wrapped filters</h3>
           <p className="wrapped-body">
-            Choose more games or another time control. The Wrapped filters work inside the current Scout filter.
+            Choose more games or another time control. The Wrapped filters work inside the current Insights filter.
           </p>
         </>
       ) : (
@@ -170,6 +187,7 @@ export function ChessWrapped({
     }
     case 1: {
       theme = 'personality';
+      const personality = report.personality;
       const a = personality.archetype;
       body = (
         <>
@@ -465,7 +483,11 @@ export function ChessWrapped({
       open={open}
       onClose={onClose}
       title="Chess Wrapped"
-      subtitle={`${report.playerName} · ${report.gameCount} game${report.gameCount === 1 ? '' : 's'} in the current Wrapped filter`}
+      subtitle={
+        report
+          ? `${report.playerName} · ${report.gameCount} game${report.gameCount === 1 ? '' : 's'} in the current Wrapped filter`
+          : 'Set your Wrapped filters'
+      }
       size="xl"
     >
       <div className="wrapped-shell">
@@ -474,8 +496,9 @@ export function ChessWrapped({
             <span>Time control</span>
             <select
               value={filters.timeControl}
-              onChange={(e) => onFiltersChange({ ...filters, timeControl: e.target.value as WrappedTimeControl })}
+              onChange={(e) => onFiltersChange({ ...filters, timeControl: e.target.value as WrappedTimeControl | '' })}
             >
+              <option value="" disabled>Select time control</option>
               {TIME_CONTROL_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>
               ))}
@@ -484,16 +507,19 @@ export function ChessWrapped({
           <label className="wrapped-filter">
             <span>Games included</span>
             <select
-              value={filters.gameLimit ?? ''}
-              onChange={(e) => onFiltersChange({ ...filters, gameLimit: e.target.value ? Number(e.target.value) : null })}
+              value={filters.gameLimit}
+              onChange={(e) => onFiltersChange({ ...filters, gameLimit: e.target.value })}
             >
+              <option value="" disabled>Select games included</option>
               {GAME_LIMIT_OPTIONS.map((option) => (
-                <option key={option.value ?? 'all'} value={option.value ?? ''}>{option.label}</option>
+                <option key={option.value ?? 'all'} value={option.value === null ? 'all' : String(option.value)}>{option.label}</option>
               ))}
             </select>
           </label>
         </div>
 
+        {report ? (
+          <>
         {progress && progress.total > 0 && pending > 0 && (
           <div className="wrapped-progress" role="status">
             <div className="wrapped-progress-head">
@@ -574,6 +600,20 @@ export function ChessWrapped({
               ? `Engine analysis ready: all ${progress.total} games in this filter are analyzed at depth ${progress.depth}.`
               : `Engine analysis: ${progress.analyzed} of ${progress.total} games in this filter are analyzed at depth ${progress.depth}.`}
           </p>
+        )}
+          </>
+        ) : (
+          <div className="wrapped-setup">
+            <span className="wrapped-kicker"><Sparkles size={14} /> Chess Wrapped</span>
+            <h3>Set your Wrapped filters</h3>
+            <p className="wrapped-body">
+              Choose a time control and how many games to include, then click Generate Wrapped. Nothing is generated or
+              analyzed before you click the button.
+            </p>
+            <Button variant="primary" onClick={onGenerate} disabled={!canGenerate}>
+              <Sparkles size={15} /> Generate Wrapped
+            </Button>
+          </div>
         )}
       </div>
     </Modal>

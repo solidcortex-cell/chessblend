@@ -448,7 +448,19 @@ function scanGame(game: StoredGame): ScanResult {
   return res;
 }
 
-export function buildScoutData(account: PlayerAccount, filter: GameFilter): ScoutData {
+export interface ScoutScanProgress {
+  /** Estimated completion, 0 to 100. */
+  progress: number;
+  /** Short status label shown next to the scan progress bar. */
+  stage: string;
+}
+
+/**
+ * Run the Scout scan step by step. Each yielded value reports progress so the
+ * Insights page can paint a progress bar and stay responsive; the generator
+ * returns the finished ScoutData. buildScoutData drains it in one call.
+ */
+export function* scanScoutData(account: PlayerAccount, filter: GameFilter): Generator<ScoutScanProgress, ScoutData, void> {
   const allGames = account.games;
   const games = filterGames(allGames, filter);
   const tcCounts: Record<TimeClass, number> = { bullet: 0, blitz: 0, rapid: 0, classical: 0, correspondence: 0, other: 0 };
@@ -468,6 +480,7 @@ export function buildScoutData(account: PlayerAccount, filter: GameFilter): Scou
     }
   }
   const totalGames = games.length;
+  yield { progress: 2, stage: 'Filtering games' };
 
   /* ---------------- openings and position book (raw counts) ---------------- */
   const famMap = new Map<string, OpeningRow>();
@@ -506,6 +519,8 @@ export function buildScoutData(account: PlayerAccount, filter: GameFilter): Scou
     if (!row.eco && eco) row.eco = eco;
   };
 
+  yield { progress: 5, stage: 'Scanning games' };
+  let openingsScanned = 0;
   for (const game of games) {
     const openingName = game.opening || 'Unclassified';
     const family = openingFamily(openingName);
@@ -568,6 +583,8 @@ export function buildScoutData(account: PlayerAccount, filter: GameFilter): Scou
         if (!row.gameRecordIds.includes(game.recordId)) row.gameRecordIds.push(game.recordId);
       }
     }
+    openingsScanned++;
+    yield { progress: Math.round(5 + (openingsScanned / Math.max(1, totalGames)) * 27), stage: 'Scanning games' };
   }
 
   const finalizeRows = (map: Map<string, OpeningRow>): OpeningRow[] =>
@@ -662,6 +679,7 @@ export function buildScoutData(account: PlayerAccount, filter: GameFilter): Scou
     analyzedEndgameMoves: 0,
   };
   const castleOutcome = { kingside: 0, queenside: 0, none: 0 };
+  let patternGamesScanned = 0;
   for (const game of games) {
     const scan = scanGame(game);
     scanTotals.playerMoves += scan.playerMoves;
@@ -701,12 +719,15 @@ export function buildScoutData(account: PlayerAccount, filter: GameFilter): Scou
         endgame.equalGames++;
       }
     }
+    patternGamesScanned++;
+    yield { progress: Math.round(32 + (patternGamesScanned / Math.max(1, totalGames)) * 56), stage: 'Scanning games' };
   }
   endgame.scorePct = pct(endgame.wins + 0.5 * endgame.draws, endgame.games);
   endgame.conversionPct = pct(endgame.upWins, endgame.upGames);
   endgame.savePct = pct(endgame.downWins + endgame.downDraws, endgame.downGames);
 
   /* ---------------- clock usage, time trouble, psychology ---------------- */
+  yield { progress: 89, stage: 'Reading clocks' };
   let clockedMoves = 0;
   let troubleMoves = 0;
   let gamesWithClocks = 0;
@@ -773,6 +794,7 @@ export function buildScoutData(account: PlayerAccount, filter: GameFilter): Scou
   const recoveryRaw = recoveryN > 0 ? (recoverySum / recoveryN) * 100 : null;
 
   /* ---------------- engine-based metrics ---------------- */
+  yield { progress: 92, stage: 'Building insights' };
   const analyzed: { game: StoredGame; analysis: GameAnalysis; player: ColorAnalysis }[] = [];
   let brilliantMoves = 0;
   let sacrificeMoves = 0;
@@ -842,6 +864,7 @@ export function buildScoutData(account: PlayerAccount, filter: GameFilter): Scou
   }
   const tiltDrop = tiltSamples.length ? tiltSamples.reduce((s, v) => s + v.drop, 0) / tiltSamples.length : null;
 
+  yield { progress: 96, stage: 'Building insights' };
   const blunderRate = classifiedMoves ? blunders / classifiedMoves : null;
   const mistakeRate = classifiedMoves ? mistakes / classifiedMoves : null;
   const inaccuracyRate = classifiedMoves ? inaccuracies / classifiedMoves : null;
@@ -1447,6 +1470,7 @@ export function buildScoutData(account: PlayerAccount, filter: GameFilter): Scou
     gamesWithClocks,
   };
 
+  yield { progress: 99, stage: 'Finishing report' };
   return {
     sample,
     overview: {
@@ -1465,6 +1489,15 @@ export function buildScoutData(account: PlayerAccount, filter: GameFilter): Scou
     endgames: endgame,
     rivals: { frequent, toughest, all: allRivals },
   };
+}
+
+/** Build the full Scout report in one synchronous call (used by Chess Wrapped and tests). */
+export function buildScoutData(account: PlayerAccount, filter: GameFilter): ScoutData {
+  const steps = scanScoutData(account, filter);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
 }
 
 function replayMovesForScout(game: StoredGame): ReplayResult {

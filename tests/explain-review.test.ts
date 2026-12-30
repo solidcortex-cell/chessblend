@@ -31,7 +31,10 @@ describe('move explanations', () => {
     expect(exp.moveLabel).toBe('1. e4');
     expect(exp.surface).toMatch(/pawn from e2 to e4/);
     expect(exp.surface).toMatch(/centre/);
+    expect(exp.surface).toMatch(/controlling d5 and f5/);
     expect(exp.deeper).toMatch(/King Pawn Game/);
+    expect(exp.deeper).toMatch(/Philidor/);
+    expect(exp.deeper).toMatch(/pawns are the soul of chess/);
     expect(exp.deeper).toMatch(/top choice|first choice/i);
     expect(exp.deeper).toMatch(/Stockfish/);
     expect(exp.evalAfter).toBe(25);
@@ -71,7 +74,9 @@ describe('move explanations', () => {
       evaluate: async (fen) => (fen === before ? { cp: 20, bestMove: 'e1g1' } : { cp: -15, bestMove: 'g8f6' }),
     });
     expect(exp.surface).toMatch(/Castles kingside/);
+    expect(exp.surface).toMatch(/rook from h1 to f1/);
     expect(exp.deeper).toMatch(/king safety/i);
+    expect(exp.deeper).toMatch(/Steinitz/);
     expect(exp.principle).toBe('king-safety');
     expect(exp.cls).toBe('best');
   });
@@ -89,8 +94,8 @@ describe('move explanations', () => {
         fen === START_FEN ? { cp: 30, bestMove: 'e2e4' } : { cp: -25, bestMove: 'e7e5' },
     });
     expect(exp.surface).toMatch(/pawn from e2 to e4/);
-    expect(exp.deeper).toMatch(/Classical theory/);
-    expect(exp.deeper).toMatch(/Reckless space-grab/);
+    expect(exp.deeper).toMatch(/Philidor/);
+    expect(exp.deeper).toMatch(/takes the centre at once/);
     expect(exp.deeper).toMatch(/Mikhail Tal/);
     expect(exp.deeper).toMatch(/Stockfish/);
   });
@@ -109,10 +114,41 @@ describe('move explanations', () => {
     });
     expect(exp.surface).toMatch(/Checkmate/);
     expect(exp.principle).toBe('mating-attack');
-    expect(exp.deeper).toMatch(/Grandmaster theory/);
-    expect(exp.deeper).toMatch(/attacks recklessly/);
+    expect(exp.deeper).toMatch(/mating net/i);
+    expect(exp.deeper).toMatch(/Bobby Fischer/);
     expect(exp.deeper).toMatch(/Mikhail Tal/);
+    expect(exp.deeper).toMatch(/no safe square/);
     expect(exp.cls).toBe('best');
+  });
+
+  it('explains development with Morphy and threats with Tarrasch', async () => {
+    const develop = await explainMove({
+      fenBefore: START_FEN,
+      san: 'Nf3',
+      uci: 'g1f3',
+      ply: 1,
+      depth: 8,
+      evaluate: async (fen) => (fen === START_FEN ? { cp: 20, bestMove: 'g1f3' } : { cp: -20, bestMove: 'g8f6' }),
+    });
+    expect(develop.deeper).toMatch(/Morphy/);
+    expect(develop.deeper).toMatch(/Opera Game/);
+    const shuffle = replayUcis([
+      'e2e4', 'e7e5', 'g1f3', 'b8c6', 'b1c3', 'g8f6',
+      'f3g1', 'c6b8', 'g1f3', 'b8c6',
+      'f3g1', 'c6b8', 'g1f3', 'b8c6',
+      'f3g1', 'c6b8', 'g1f3', 'b8c6',
+      'f3g1', 'c6b8',
+    ]);
+    const threat = await explainMove({
+      fenBefore: shuffle.finalFen,
+      san: 'Nb5',
+      uci: 'c3b5',
+      ply: 21,
+      depth: 8,
+      evaluate: async () => ({ cp: 20, bestMove: 'c3b5' }),
+    });
+    expect(threat.deeper).toMatch(/Tarrasch/);
+    expect(threat.deeper).toMatch(/threat ties down a defender/);
   });
 
   it('rejects a bad square lookup safely and still returns two text layers', async () => {

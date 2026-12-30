@@ -110,10 +110,23 @@ function openFileFor(fen: string, file: string): boolean {
 }
 
 function attackTargets(chess: Chess, square: Square, mover: Color): string[] {
+  // chess.moves() lists moves for the side to move only. After a move it is the
+  // opponent's turn, so probe a copy with the mover on move to list its attacks.
+  let probe = chess;
+  if (chess.turn() !== mover) {
+    const parts = chess.fen().split(' ');
+    parts[1] = mover;
+    parts[3] = '-';
+    try {
+      probe = new Chess(parts.join(' '));
+    } catch {
+      return [];
+    }
+  }
   const targets: string[] = [];
-  for (const candidate of chess.moves({ verbose: true })) {
+  for (const candidate of probe.moves({ verbose: true })) {
     if (candidate.from !== square || candidate.color !== mover || !candidate.captured) continue;
-    const piece = chess.get(candidate.to);
+    const piece = probe.get(candidate.to);
     if (!piece || piece.color !== otherSide(mover) || piece.type === 'k') continue;
     targets.push(`the ${pieceName(piece.type)} on ${candidate.to}`);
   }
@@ -138,6 +151,26 @@ function joinTargets(targets: string[]): string {
   return unique.length === 1 ? unique[0] : `${unique[0]} and ${unique[1]}`;
 }
 
+/** Squares a pawn controls from `square` after it moves there. */
+function pawnControlSquares(square: Square, color: Color): string[] {
+  const file = square.charCodeAt(0);
+  const rank = Number(square[1]) + (color === 'w' ? 1 : -1);
+  if (rank < 1 || rank > 8) return [];
+  const squares: string[] = [];
+  for (const delta of [-1, 1]) {
+    const nextFile = file + delta;
+    if (nextFile >= 97 && nextFile <= 104) squares.push(`${String.fromCharCode(nextFile)}${rank}`);
+  }
+  return squares;
+}
+
+/** True for the two long diagonals: a1-h8 and h1-a8. */
+function onLongDiagonal(square: Square): boolean {
+  const fileIndex = square.charCodeAt(0) - 97;
+  const rank = Number(square[1]);
+  return fileIndex === rank - 1 || fileIndex + rank === 8;
+}
+
 function describeSurface(
   before: Chess,
   after: Chess,
@@ -154,23 +187,28 @@ function describeSurface(
 
   if (isCastle) {
     const side = move.flags.includes('k') ? 'kingside' : 'queenside';
+    const rank = move.to[1];
+    const rookFrom = `${side === 'kingside' ? 'h' : 'a'}${rank}`;
+    const rookTo = `${side === 'kingside' ? 'f' : 'd'}${rank}`;
     sentences.push(
-      `Castles ${side}: the king goes to ${move.to} and the rook joins the centre${isCheck ? ', and the rook gives check' : ''}.`,
+      `Castles ${side}: the king moves from ${move.from} to ${move.to} and the rook from ${rookFrom} to ${rookTo}${isCheck ? ', giving check' : ''}.`,
     );
   } else if (move.promotion) {
     sentences.push(
-      `Promotes the ${move.from} pawn to a ${pieceName(move.promotion)} on ${move.to}${victim ? `, taking the ${pieceName(victim.type)} there` : ''}.`,
+      `Promotes the pawn on ${move.from} to a ${pieceName(move.promotion)} on ${move.to}${victim ? `, capturing the ${sideName(opponent).toLowerCase()} ${pieceName(victim.type)} there` : ''}.`,
     );
   } else if (victim) {
     sentences.push(`Captures the ${sideName(opponent).toLowerCase()} ${pieceName(victim.type)} on ${move.to} with the ${pieceName(move.piece)} from ${move.from}.`);
   } else if (move.piece === 'p') {
-    if (CENTRE.has(move.to)) sentences.push(`Pushes the pawn from ${move.from} to ${move.to} and takes space in the centre.`);
-    else if (NEAR_CENTRE.has(move.to)) sentences.push(`Advances the pawn from ${move.from} to ${move.to} toward the centre.`);
-    else sentences.push(`Advances the pawn from ${move.from} to ${move.to}.`);
+    const control = pawnControlSquares(move.to as Square, mover);
+    const controlText = control.length ? `, controlling ${joinTargets(control)}` : '';
+    if (CENTRE.has(move.to)) sentences.push(`Advances the pawn from ${move.from} to ${move.to}, taking space in the centre${controlText}.`);
+    else if (NEAR_CENTRE.has(move.to)) sentences.push(`Advances the pawn from ${move.from} to ${move.to}, supporting the centre${controlText}.`);
+    else sentences.push(`Advances the pawn from ${move.from} to ${move.to}${controlText}.`);
   } else if (move.piece === 'n') {
     sentences.push(`Moves the knight from ${move.from} to ${move.to}${NEAR_CENTRE.has(move.to) ? ', closer to the centre' : ''}.`);
   } else if (move.piece === 'b') {
-    sentences.push(`Moves the bishop from ${move.from} to ${move.to}.`);
+    sentences.push(`Moves the bishop from ${move.from} to ${move.to}${onLongDiagonal(move.to as Square) ? ', taking aim along the long diagonal' : ''}.`);
   } else if (move.piece === 'r') {
     const open = openFileFor(fenAfter, move.to[0]);
     sentences.push(`Moves the rook from ${move.from} to ${move.to}${open ? ' on an open file' : ''}.`);
@@ -180,14 +218,13 @@ function describeSurface(
     sentences.push(`Moves the king from ${move.from} to ${move.to}.`);
   }
 
-  if (isMate) sentences.push('Checkmate: the opposing king has no legal reply.');
+  if (isMate) sentences.push(`Checkmate: the ${sideName(opponent).toLowerCase()} king has no legal reply.`);
   else if (isCheck) sentences.push(`Gives check to the ${sideName(opponent).toLowerCase()} king.`);
 
   if (!isMate && !isCastle) {
     const targets = attackTargets(after, move.to as Square, mover);
     if (targets.length) {
-      const label = joinTargets(targets);
-      sentences.push(`The ${pieceName(move.piece)} now attacks ${label}.`);
+      sentences.push(`The ${pieceName(move.piece)} on ${move.to} attacks ${joinTargets(targets)}.`);
     }
   }
   return sentences.join(' ');
@@ -261,45 +298,57 @@ function describeIntent(
   const backRank = mover === 'w' ? '1' : '8';
   const developed = move.from[1] === backRank && (move.piece === 'n' || move.piece === 'b');
 
-  if (isCastle) return 'The deeper idea is king safety: the king leaves the centre and the rook is ready to defend or attack.';
-  if (move.promotion) return 'The deeper idea is conversion: the new piece turns the pawn into a decisive force.';
-  if (move.san.includes('#')) return 'The deeper idea is the mating net: every escape square and block is covered.';
-  if (move.san.includes('+')) return 'The deeper idea is forcing play: the check limits the opponent to a few replies.';
-  if (materialGain >= 2) return `The deeper idea is material: the move wins about ${materialGain} points of material.`;
+  if (isCastle) {
+    return 'King safety comes first: Wilhelm Steinitz, the first World Champion (1886–1894), and Siegbert Tarrasch taught that the king should leave the centre before the position opens. Castling shelters the king and brings the rook into play.';
+  }
+  if (move.promotion) {
+    return "Siegbert Tarrasch's classical rule is that passed pawns must be pushed. A pawn on the seventh rank ties down enemy pieces, and promotion turns it into a decisive force.";
+  }
+  if (move.san.includes('#')) {
+    return 'A mating net is the end point of exact calculation: every escape square and every block is covered. Bobby Fischer, World Champion 1972–1975, put it plainly: "I don\'t believe in psychology. I believe in good moves."'; 
+  }
+  if (move.san.includes('+')) {
+    return 'Garry Kasparov, World Champion 1985–2000, gave the initiative priority: forcing moves keep the opponent from carrying out his own plan. The check limits the reply to a few moves.';
+  }
+  if (materialGain >= 2) {
+    return `Wilhelm Steinitz, the first World Champion (1886–1894), built his play on the accumulation of small advantages; winning material without giving up the initiative is the clearest gain. The move wins about ${materialGain} points of material.`;
+  }
   if (developed && phase === 'opening') {
-    return `The deeper idea is development: the ${pieceName(move.piece)} leaves the back rank, aims at the centre, and helps the king get castled.`;
+    return `Paul Morphy's Opera Game (Paris, 1858) is the classic model of rapid development: bring every piece out quickly and castle before the centre opens. The ${pieceName(move.piece)} leaves the back rank and takes an active square.`;
   }
   if (move.piece === 'p' && CENTRE.has(move.to)) {
-    return 'The deeper idea is space and the centre: the pawn takes squares away from the opponent and opens lines for the pieces.';
+    return 'François-André Philidor wrote in L\'Analyse des échecs (1749) that "the pawns are the soul of chess". Steinitz gave the idea a positional form: a strong pawn centre gives the pieces space and open lines.';
   }
   if (move.piece === 'r' && openFileFor(fenAfter, move.to[0])) {
-    return 'The deeper idea is piece activity: the rook takes an open file, where it can press on the opponent camp.';
+    return "Siegbert Tarrasch's rule places rooks on open files and behind passed pawns. From an open file the rook presses on the opponent's camp and can invade the seventh rank.";
   }
   if (phase === 'endgame' && (move.piece === 'k' || move.piece === 'p')) {
-    return 'The deeper idea is endgame technique: the king and pawns gain ground while the opponent has little counterplay.';
+    return "Wilhelm Steinitz taught that the king is a fighting piece in the endgame, and José Raúl Capablanca's Chess Fundamentals (1921) advises active king play with careful pawn advances. Endgame technique converts small advantages into a win.";
   }
   const targets = attackTargets(after, move.to as Square, mover);
   if (targets.length) {
-    return `The deeper idea is pressure: the ${pieceName(move.piece)} attacks ${joinTargets(targets)}, so the opponent may have to spend a move on defence.`;
+    return `Siegbert Tarrasch taught that a threat ties down a defender: the opponent must spend a tempo on defence while the initiative stays with the attacker. The ${pieceName(move.piece)} on ${move.to} forces a reply against ${joinTargets(targets)}.`;
   }
   if (move.piece === 'q' && NEAR_CENTRE.has(move.to)) {
-    return 'The deeper idea is central control: the queen stands actively and watches several parts of the board.';
+    return 'Emanuel Lasker, World Champion 1894–1921, treated chess as a practical struggle and looked for active moves that give the opponent the hardest problems. A queen near the centre switches quickly between the wings.';
   }
   if (move.piece === 'n' && NEAR_CENTRE.has(move.to)) {
-    return 'The deeper idea is central control: the knight from the centre reaches more squares and supports both wings.';
+    return "Aron Nimzowitsch's My System (1925) stresses centralisation: a knight near the centre reaches more squares and supports play on both wings.";
   }
   if (move.piece === 'b' && NEAR_CENTRE.has(move.to)) {
-    return 'The deeper idea is the long diagonal: the bishop aims through the centre toward the opponent king.';
+    return "Richard Réti's Die neuen Ideen im Schachspiel (1922) described the hypermodern idea: a bishop on a long diagonal controls the centre from a distance and eyes the opponent's king.";
   }
-  return `The deeper idea is improvement: the ${pieceName(move.piece)} gets a more useful square without weakening the ${sideName(mover).toLowerCase()} position.`;
+  if (move.piece === 'p') {
+    return 'François-André Philidor wrote in L\'Analyse des échecs (1749) that "the pawns are the soul of chess": a pawn move permanently changes the structure, so each advance should support the plan or take space.';
+  }
+  return `Aron Nimzowitsch's My System (1925) begins every plan with piece improvement: bring the least active piece to a better square without creating a target. The ${pieceName(move.piece)} takes a more useful square.`;
 }
 
 /**
  * Deeper idea for a move made by the bot. The wording links the concrete move
- * to grandmaster theory (centre, development, initiative, endgame technique)
- * and to the bot's reckless, ruthless style: it takes space, gives material
- * for the attack, and keeps the opponent under pressure. Stockfish still
- * supplies the verdict that follows this text.
+ * to historical grandmaster theory (Philidor, Steinitz, Tarrasch, Nimzowitsch,
+ * Réti, Capablanca, Lasker, Fischer, Kasparov, Tal, Petrosian) and to the
+ * bot's own style. Stockfish supplies the verdict that follows this text.
  */
 function describeBotTheory(args: {
   after: Chess;
@@ -326,50 +375,53 @@ function describeBotTheory(args: {
   let style: string;
 
   if (isMate) {
-    theory = 'Grandmaster theory: a mating net ends the game when every escape square and block is covered.';
-    style = `${name} attacks recklessly: every piece joins the chase, and the king has no safe square.`;
+    theory = 'The mating net is the end point of exact calculation: every escape square and every block is covered, the standard that Bobby Fischer, World Champion 1972–1975, set for attacking play.';
+    style = `${name} completes the attack with every piece: the king has no safe square.`;
   } else if (sacrifice) {
-    theory = 'Grandmaster theory: material is only a tool; the initiative and the attack can be worth more than a piece or a pawn.';
-    style = `Reckless sacrifice: ${name} gives material on purpose to keep the attack and the winning position.`;
+    theory = 'Mikhail Tal, World Champion 1960–1961, valued the initiative above material, and Tigran Petrosian, World Champion 1963–1969, used the exchange sacrifice as a positional weapon.';
+    style = `${name} gives material deliberately to keep the initiative and the attack.`;
   } else if (move.promotion) {
-    theory = 'Endgame theory: a passed pawn is a future queen; promotion turns the pawn into a decisive piece.';
-    style = `Ruthless conversion: ${name} pushes the pawn home and does not stop to defend.`;
+    theory = "Siegbert Tarrasch's rule is that passed pawns must be pushed: a pawn on the seventh rank ties down enemy pieces, and promotion turns it into a decisive force.";
+    style = `${name} converts at once and keeps the opponent under pressure.`;
   } else if (isCheck) {
-    theory = 'Grandmaster theory: a check is the most forcing move; it takes the initiative and cuts the reply to a few moves.';
-    style = `Ruthless tempo: ${name} checks to keep you on the back foot.`;
+    theory = 'Garry Kasparov, World Champion 1985–2000, gave the initiative priority: a forcing move such as a check limits the opponent to a few replies and keeps the attack on course.';
+    style = `${name} keeps the tempo and leaves the opponent little time for counterplay.`;
   } else if (isCastle) {
-    theory = 'Grandmaster theory: king safety comes first; castle early so the king is safe and the rook is ready.';
-    style = `Ruthless defence: ${name} takes the king out of the centre before the attack begins.`;
+    theory = 'Wilhelm Steinitz and Siegbert Tarrasch taught that the king should leave the centre before the position opens; castling secures the king and activates the rook.';
+    style = `${name} secures the king first, then looks for counterplay.`;
   } else if (materialGain >= 2) {
-    theory = 'Grandmaster theory: take material when it does not cost the initiative.';
-    style = `Ruthless: ${name} takes the material at once and asks you to prove compensation.`;
+    theory = 'Wilhelm Steinitz, the first World Champion (1886–1894), built his play on the accumulation of small advantages; taking material without conceding the initiative is the clearest gain.';
+    style = `${name} takes the material at once and asks the opponent to prove compensation.`;
   } else if (developed && phase === 'opening') {
-    theory = 'Opening theory: develop a piece toward the centre and castle early; do not move the same piece twice without a reason.';
-    style = `Reckless speed: ${name} brings the ${pieceName(move.piece)} out fast and dares you to punish it.`;
+    theory = "Paul Morphy's Opera Game (Paris, 1858) is the classic lesson in rapid development: bring the pieces out before the attack begins.";
+    style = `${name} develops the ${pieceName(move.piece)} quickly and invites the opponent to punish it.`;
   } else if (move.piece === 'p' && CENTRE.has(move.to)) {
-    theory = 'Classical theory (Steinitz): the side that controls the centre gets more space and more lines for its pieces.';
-    style = `Reckless space-grab: ${name} takes the centre at once and invites a fight.`;
+    theory = "François-André Philidor wrote in L'Analyse des échecs (1749) that \"the pawns are the soul of chess\", and Steinitz made the strong centre the base of positional play.";
+    style = `${name} takes the centre at once and invites a fight.`;
   } else if (move.piece === 'r' && openFileFor(fenAfter, move.to[0])) {
-    theory = 'Grandmaster theory: rooks belong on open files, where they press on pawns and invade the seventh rank.';
-    style = `Ruthless pressure: ${name} puts the rook on the open file and aims at your camp.`;
+    theory = "Siegbert Tarrasch's classical rule places rooks on open files and behind passed pawns; a rook on an open file presses on the camp and can invade the seventh rank.";
+    style = `${name} puts the rook on the open file and aims at the opponent's camp.`;
   } else if (phase === 'endgame' && (move.piece === 'k' || move.piece === 'p')) {
-    theory = 'Endgame theory (Nimzowitsch): the king is a fighting piece; activate it and push the pawns.';
-    style = `Ruthless technique: ${name} gains ground and gives you no counterplay.`;
+    theory = "Wilhelm Steinitz taught that the king is a fighting piece in the endgame, and José Raúl Capablanca's Chess Fundamentals (1921) advises active king play and careful pawn advances.";
+    style = `${name} gains ground steadily and limits counterplay.`;
   } else if (targets.length) {
-    theory = 'Grandmaster theory (Nimzowitsch): a threat ties down a defender; every piece should have a clear job.';
-    style = `Reckless pressure: ${name} attacks ${targetLabel} and makes you spend a move on defence.`;
+    theory = 'Siegbert Tarrasch taught that a threat ties down a defender: the opponent must spend a tempo on defence while the initiative stays with the attacker.';
+    style = `${name} attacks ${targetLabel} and forces a reply.`;
   } else if (move.piece === 'n' && NEAR_CENTRE.has(move.to)) {
-    theory = 'Grandmaster theory: a knight in the centre reaches more squares and supports both wings.';
-    style = `Ruthless activity: ${name} puts the knight where it can jump into your camp.`;
+    theory = "Aron Nimzowitsch's My System (1925) emphasises centralisation: a central knight controls more squares and supports both wings.";
+    style = `${name} centralises the knight to increase the pressure.`;
   } else if (move.piece === 'b' && NEAR_CENTRE.has(move.to)) {
-    theory = 'Grandmaster theory: a bishop on a long diagonal eyes the enemy king and the weak squares around it.';
-    style = `Reckless aim: ${name} points the bishop at your king and dares you to block the diagonal.`;
+    theory = "Richard Réti's Die neuen Ideen im Schachspiel (1922) showed how a bishop on a long diagonal controls the centre from a distance.";
+    style = `${name} aims the bishop toward the opponent's king.`;
   } else if (move.piece === 'q' && NEAR_CENTRE.has(move.to)) {
-    theory = 'Grandmaster theory: the queen is strongest when it stands active and watches several parts of the board.';
-    style = `Reckless aggression: ${name} centralises the queen and looks for threats on both wings.`;
+    theory = 'Emanuel Lasker, World Champion 1894–1921, looked for active, practical threats; a queen near the centre can switch quickly to either wing.';
+    style = `${name} activates the queen and looks for threats on both wings.`;
+  } else if (move.piece === 'p') {
+    theory = "François-André Philidor wrote in L'Analyse des échecs (1749) that \"the pawns are the soul of chess\": every pawn advance changes the structure for the rest of the game.";
+    style = `${name} shapes the pawn structure to support the plan.`;
   } else {
-    theory = 'Grandmaster theory: improve your worst-placed piece and keep every piece active.';
-    style = `Ruthless pragmatism: ${name} improves the ${pieceName(move.piece)} without giving you a target.`;
+    theory = "Aron Nimzowitsch's My System (1925) starts every plan with piece improvement: bring the least active piece to a better square and avoid creating targets.";
+    style = `${name} improves the ${pieceName(move.piece)} without giving the opponent a target.`;
   }
 
   return `${theory} ${style}`;
@@ -387,29 +439,33 @@ function engineSentence(
   sacrifice: boolean,
 ): string {
   const pawns = (cpl / 100).toFixed(1);
-  const evalText = `After the move Stockfish (depth ${depth}) gives ${formatEval(evalAfter)} for ${sideName(mover)}${evalBefore >= 9000 && evalAfter >= 9000 ? ' (forced mate)' : ''}.`;
+  const evalText = `After the move, Stockfish (depth ${depth}) gives ${formatEval(evalAfter)} for ${sideName(mover)}${evalBefore >= 9000 && evalAfter >= 9000 ? ' (forced mate)' : ''}.`;
   let verdict: string;
   switch (cls) {
     case 'brilliant':
       verdict = 'It is a sound sacrifice: material goes back, but the position stays winning.';
       break;
     case 'best':
-      verdict = isBest ? 'This is Stockfish first choice.' : 'This is the engine top choice.';
+      verdict = isBest ? "This is Stockfish's first choice." : "This is the engine's top choice.";
       break;
     case 'excellent':
-      verdict = `Excellent. It loses almost nothing (about ${pawns} pawns) against Stockfish best${bestSan ? ` (${bestSan})` : ''}.`;
+      verdict = cpl < 5
+        ? `Excellent: practically equal to Stockfish's best move${bestSan ? ` (${bestSan})` : ''}; the loss is under 0.1 pawns.`
+        : `Excellent: about ${pawns} pawns below Stockfish's best move${bestSan ? ` (${bestSan})` : ''}, with almost no loss.`;
       break;
     case 'good':
-      verdict = `Solid. It is about ${pawns} pawns below Stockfish best${bestSan ? ` (${bestSan})` : ''}, but it keeps the position healthy.`;
+      verdict = cpl < 5
+        ? `Solid: practically equal to Stockfish's best move${bestSan ? ` (${bestSan})` : ''}; the position remains playable.`
+        : `Solid: about ${pawns} pawns below Stockfish's best move${bestSan ? ` (${bestSan})` : ''}; the position remains playable.`;
       break;
     case 'inaccuracy':
-      verdict = `Slightly imprecise. Stockfish preferred ${bestSan ?? 'another move'}; this costs about ${pawns} pawns.`;
+      verdict = `Slightly imprecise: Stockfish preferred ${bestSan ?? 'another move'}; the move costs about ${pawns} pawns.`;
       break;
     case 'mistake':
-      verdict = `A mistake. Stockfish preferred ${bestSan ?? 'another move'}; this costs about ${pawns} pawns.`;
+      verdict = `A mistake: Stockfish preferred ${bestSan ?? 'another move'}; the move costs about ${pawns} pawns.`;
       break;
     default:
-      verdict = `A blunder. Stockfish preferred ${bestSan ?? 'another move'}; this costs about ${pawns} pawns.`;
+      verdict = `A blunder: Stockfish preferred ${bestSan ?? 'another move'}; the move costs about ${pawns} pawns.`;
       break;
   }
   const sacNote = sacrifice && cls !== 'brilliant' ? ' It gives material away without enough compensation.' : '';

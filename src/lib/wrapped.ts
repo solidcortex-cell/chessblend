@@ -555,13 +555,13 @@ function buildPerformance(games: StoredGame[], scout: ScoutData): WrappedPerform
         'Results = your match score: win = 1, draw = 0.5, loss = 0. Scaled to 0–100 and given 20% weight.',
         'Move accuracy = mean per-game Stockfish accuracy using the Lichess accuracy formula. Given 20% weight.',
         'Accuracy as White and as Black = mean per-game accuracy in games with that colour. Each colour has 10% weight. If only one colour has analyzed games, that colour gets the full 20% colour weight.',
-        'Consistency, tacticality and endgame frequency are the Player Scout style indices (0–100), with 12%, 8% and 8% weight.',
+        'Consistency, tacticality and endgame frequency are the Player Insights style indices (0–100), with 12%, 8% and 8% weight.',
         'Blunder control = 100 − (6 × blunder % + 2 × mistake % + 0.5 × inaccuracy %) across your analyzed moves. Given 12% weight.',
         'Final score = sum of each part score × its weight. Grades: S ≥ 85, A ≥ 75, B ≥ 65, C ≥ 55, else D.',
       ]
     : [
         'Results = your match score: win = 1, draw = 0.5, loss = 0. Scaled to 0–100 and given 45% weight.',
-        'Consistency, tacticality and endgame frequency are the Player Scout style indices (0–100), with 25%, 15% and 15% weight.',
+        'Consistency, tacticality and endgame frequency are the Player Insights style indices (0–100), with 25%, 15% and 15% weight.',
         'Engine analysis adds move accuracy, separate White and Black accuracy, blunder control and estimated performance. You can run it from the banner above or the Analysis page.',
         'Final score = sum of each part score × its weight. Grades: S ≥ 85, A ≥ 75, B ≥ 65, C ≥ 55, else D.',
       ];

@@ -486,7 +486,7 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
         </div>
         <div className="page-actions">
           <Button variant="secondary" onClick={() => onNavigate('scout')}>
-            <Users size={16} /> Open Player Scout
+            <Users size={16} /> Open Player Insights
           </Button>
           <Button variant="primary" onClick={() => playBot()}>
             <Play size={16} /> Play a bot
@@ -1029,7 +1029,7 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
                       )}
                       <div className="library-account-actions">
                         <Button variant="secondary" size="sm" onClick={() => onNavigate('scout', { accountId: acc.id })}>
-                          <Activity size={14} /> Scout
+                          <Activity size={14} /> Insights
                         </Button>
                         <Button variant="ghost" size="sm" onClick={() => onNavigate('analysis')} title="Open the background analysis and accuracy page">
                           <Clock size={14} /> Accuracy

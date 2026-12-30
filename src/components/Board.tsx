@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js';
 import type { Color } from '../types';
@@ -6,6 +6,7 @@ import { boardCoordinates, kingSquare, START_FEN } from '../lib/chess';
 import { buildArrowGeometry } from '../lib/boardArrow';
 import { isReviewMarkerClass, qualityMarkerFor, type ReviewMarkerClass } from '../lib/moveQuality';
 import { Piece } from './Pieces';
+import { WOOD_GRAIN_URL, woodGrainPosition } from '../assets/board/woodGrain';
 
 export interface BoardArrow {
   from: string;
@@ -398,12 +399,12 @@ export function Board({
   const orientationWhite = orientation === 'w';
   const files = orientationWhite ? ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] : ['h', 'g', 'f', 'e', 'd', 'c', 'b', 'a'];
   const ranks = orientationWhite ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
-  const squares: { square: string; light: boolean }[] = [];
+  const squares: { square: string; light: boolean; fileIdx: number; rankIdx: number }[] = [];
   for (const rank of ranks) {
     for (const file of files) {
       const fileIdx = file.charCodeAt(0) - 97;
       const isLight = (fileIdx + rank) % 2 === 0;
-      squares.push({ square: `${file}${rank}`, light: isLight });
+      squares.push({ square: `${file}${rank}`, light: isLight, fileIdx, rankIdx: 8 - rank });
     }
   }
 
@@ -418,6 +419,7 @@ export function Board({
         ref={rootRef}
         className={`cb-board ${interactive ? 'is-interactive' : 'is-static'} ${annotationTool !== 'move' ? 'is-annotating' : ''}`}
         data-board-root
+        style={{ '--wood-grain': WOOD_GRAIN_URL } as CSSProperties}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={finishPointer}
@@ -426,7 +428,7 @@ export function Board({
         onDragStart={(e) => e.preventDefault()}
       >
         <div className="board-grid" aria-hidden="true">
-          {squares.map(({ square, light }) => {
+          {squares.map(({ square, light, fileIdx, rankIdx }) => {
             const isSelected = selected === square || premove?.from === square;
             const isTarget = selectedTargets.includes(square);
             const isLast = lastMove?.from === square || lastMove?.to === square;
@@ -441,6 +443,7 @@ export function Board({
               <div
                 key={square}
                 data-square={square}
+                style={{ backgroundPosition: woodGrainPosition(fileIdx, rankIdx) }}
                 className={[
                   'board-square',
                   light ? 'is-light' : 'is-dark',

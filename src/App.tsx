@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Activity,
+  Bot,
   CheckCircle2,
   Clock,
   Cpu,
@@ -30,6 +31,7 @@ import { Scout } from './pages/Scout';
 import { Analysis } from './pages/Analysis';
 import { Settings } from './pages/Settings';
 import { Welcome } from './pages/Welcome';
+import { AiVsAi } from './pages/AiVsAi';
 import { ProgressBar } from './components/ui';
 import { LanguageSwitcher as FlagLanguageSwitcher } from './components/LanguageSwitcher';
 import { LanguageSwitcher } from './components/WeglotLanguageSwitcher';
@@ -41,8 +43,9 @@ const NAV_ITEMS: { id: PageId; label: string; icon: React.ReactNode; mobile: boo
   { id: 'games', label: 'Active games', icon: <Clock size={18} />, mobile: true },
   { id: 'history', label: 'History', icon: <History size={18} />, mobile: true },
   { id: 'playbot', label: 'Play Bot', icon: <Crown size={18} />, mobile: true },
+  { id: 'aivai', label: 'AI vs AI', icon: <Bot size={18} />, mobile: false },
   { id: 'board', label: 'Analysis', icon: <Search size={18} />, mobile: true },
-  { id: 'scout', label: 'Player Scout', icon: <Radar size={18} />, mobile: true },
+  { id: 'scout', label: 'Player Insights', icon: <Radar size={18} />, mobile: true },
   { id: 'analysis', label: 'Accuracy', icon: <Activity size={18} />, mobile: false },
   { id: 'settings', label: 'Settings', icon: <SettingsIcon size={18} />, mobile: false },
 ];
@@ -54,8 +57,9 @@ const PAGE_LABEL: Record<PageId, string> = {
   games: 'Active games',
   history: 'History',
   playbot: 'Play Bot',
+  aivai: 'AI vs AI',
   board: 'Analysis',
-  scout: 'Player Scout',
+  scout: 'Player Insights',
   analysis: 'Accuracy',
   settings: 'Settings',
 };
@@ -229,6 +233,7 @@ function Shell() {
               {page === 'games' && <ActiveGames onNavigate={navigate} />}
               {page === 'history' && <HistoryPage onNavigate={navigate} />}
               {page === 'playbot' && <PlayBot onNavigate={navigate} />}
+              {page === 'aivai' && <AiVsAi onNavigate={navigate} />}
               {page === 'board' && <AnalysisBoard />}
               {page === 'scout' && <Scout initialAccountId={navOptions.accountId} initialTab={navOptions.scoutTab} onNavigate={navigate} />}
               {page === 'analysis' && <Analysis />}
@@ -251,7 +256,7 @@ function Shell() {
             aria-current={page === item.id ? 'page' : undefined}
           >
             {item.icon}
-            <span>{item.id === 'players' ? 'Players' : item.id === 'scout' ? 'Scout' : item.id === 'dashboard' ? 'Home' : item.id === 'board' ? 'Analysis' : item.id === 'playbot' ? 'Bots' : item.id === 'games' ? 'Games' : item.id === 'history' ? 'History' : 'Play'}</span>
+            <span>{item.id === 'players' ? 'Players' : item.id === 'scout' ? 'Insights' : item.id === 'dashboard' ? 'Home' : item.id === 'board' ? 'Analysis' : item.id === 'playbot' ? 'Bots' : item.id === 'games' ? 'Games' : item.id === 'history' ? 'History' : 'Play'}</span>
           </button>
         ))}
       </nav>

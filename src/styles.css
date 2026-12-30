@@ -363,24 +363,15 @@ textarea { resize: vertical; line-height: 1.55; }
 .wdl-cell span { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* ================================== BOARD ================================== */
-.cb-board-wrap { width: 100%; max-width: 720px; margin: 0 auto; position: relative; }
-.cb-board { --light-square: #d9ad73; --dark-square: #8b3a1e; position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: 10px; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; background: var(--dark-square); box-shadow: 0 28px 70px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.07); }
+.cb-board-wrap { width: 100%; max-width: 720px; margin: 0 auto; position: relative; container-type: inline-size; }
+.cb-board { --light-square: #d0a05c; --dark-square: #96462a; --board-frame: #462713; position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: 8px; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; background: var(--dark-square); box-shadow: 0 0 0 6px var(--board-frame), 0 0 0 7px rgba(0, 0, 0, 0.4), 0 28px 70px rgba(0, 0, 0, 0.5); }
 .cb-board.is-interactive { cursor: pointer; }
 .cb-board.is-annotating { cursor: crosshair; }
 .board-grid { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); }
-.board-square { position: relative; overflow: hidden; }
-.board-square.is-light {
-  background-color: var(--light-square);
-  background-image:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(92, 45, 10, 0.08)),
-    repeating-linear-gradient(92deg, rgba(96, 50, 12, 0.055) 0 1px, transparent 1px 6px);
-}
-.board-square.is-dark {
-  background-color: var(--dark-square);
-  background-image:
-    linear-gradient(135deg, rgba(255, 210, 160, 0.07), rgba(28, 7, 1, 0.16)),
-    repeating-linear-gradient(91deg, rgba(32, 9, 0, 0.075) 0 1px, transparent 1px 6px);
-}
+.board-square { position: relative; overflow: hidden; background-image: var(--wood-grain); background-size: 800% 800%; background-repeat: no-repeat; }
+/* The wood grain tile is set once on the board; each square sets its slice offset. */
+.board-square.is-light { background-color: var(--light-square); }
+.board-square.is-dark { background-color: var(--dark-square); }
 .board-square.is-last::after { content: ""; position: absolute; inset: 0; background: rgba(255, 238, 110, 0.38); mix-blend-mode: normal; pointer-events: none; }
 .board-square.is-selected::before { content: ""; position: absolute; inset: 0; background: rgba(139, 227, 107, 0.55); z-index: 1; }
 .board-square.is-check::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, rgba(255, 55, 55, 0.98) 0%, rgba(255, 55, 55, 0.62) 38%, rgba(255, 55, 55, 0) 74%); z-index: 1; }
@@ -392,13 +383,13 @@ textarea { resize: vertical; line-height: 1.55; }
 .move-hint { position: absolute; left: 50%; top: 50%; width: 30%; height: 30%; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(7, 14, 9, 0.32); z-index: 3; pointer-events: none; }
 .move-hint.is-capture { width: 88%; height: 88%; background: transparent; border: 0.42rem solid rgba(7, 14, 9, 0.3); border-radius: 50%; }
 .board-square.is-dark .move-hint:not(.is-capture) { background: rgba(5, 10, 7, 0.34); }
-.coord { position: absolute; font-family: var(--mono); font-size: clamp(8px, 1.35vw, 14px); font-weight: 800; z-index: 3; line-height: 1; pointer-events: none; opacity: 0.92; letter-spacing: 0.02em; }
-.coord-rank { top: 4px; left: 4px; }
-.coord-file { bottom: 3px; right: 4px; }
-.is-light .coord { color: #693311; }
+.coord { position: absolute; font-family: var(--mono); font-size: clamp(8px, 2cqw, 16px); font-weight: 800; z-index: 3; line-height: 1; pointer-events: none; opacity: 0.95; letter-spacing: 0.01em; }
+.coord-rank { top: clamp(2px, 0.8cqw, 6px); left: clamp(2px, 0.8cqw, 6px); }
+.coord-file { bottom: clamp(2px, 0.7cqw, 5px); right: clamp(2px, 0.8cqw, 6px); }
+.is-light .coord { color: #5c2d12; }
 .is-dark .coord { color: #f7e8d1; }
 .piece-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
-.board-piece { position: absolute; width: 12.5%; height: 12.5%; display: flex; align-items: center; justify-content: center; padding: 1.8%; will-change: transform; }
+.board-piece { position: absolute; width: 12.5%; height: 12.5%; display: flex; align-items: center; justify-content: center; padding: 0.25%; will-change: transform; }
 .board-piece.is-dragging-source { opacity: 0.2; }
 .board-piece.is-review-dimmed .cb-piece-svg { opacity: 0.75; }
 .board-piece.is-hint .cb-piece-svg { filter: drop-shadow(0 0 7px rgba(247, 211, 107, 0.98)) drop-shadow(0 3px 2px rgba(0, 0, 0, 0.3)); transform: scale(1.05); }

@@ -282,12 +282,21 @@
   .archetype-name { font-size: 19px; }
 }
 
+/* ============================== Player Insights scan progress ============================== */
+.scout-scan-card { display: flex; flex-direction: column; gap: 8px; padding: 13px 15px; border-radius: 14px; border: 1px solid rgba(139, 227, 107, 0.28); background: rgba(139, 227, 107, 0.06); }
+.scout-scan-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--text-soft); }
+.scout-scan-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--text); }
+.scout-scan-head strong { font-family: var(--mono); font-size: 12px; color: var(--accent); }
+.scout-scan-note { font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+
 /* ============================== Chess Wrapped ============================== */
 .wrapped-open-btn { border-color: rgba(139, 227, 107, 0.4); }
 .wrapped-shell { display: flex; flex-direction: column; gap: 12px; }
 .wrapped-filters { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: rgba(255, 255, 255, 0.025); }
 .wrapped-filter { display: flex; flex-direction: column; gap: 4px; flex: 1 1 170px; min-width: 0; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
 .wrapped-filter select { width: 100%; }
+.wrapped-setup { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 18px 20px 20px; border-radius: 18px; border: 1px solid var(--border); background: linear-gradient(150deg, rgba(20, 29, 24, 0.98), rgba(9, 14, 11, 0.98)); }
+.wrapped-setup h3 { font-size: clamp(22px, 3vw, 30px); font-weight: 800; line-height: 1.15; letter-spacing: -0.025em; color: var(--text); margin: 0; }
 .wrapped-nav-empty { justify-content: flex-end; }
 .wrapped-slide { position: relative; overflow: hidden; border-radius: 18px; border: 1px solid var(--border); padding: 16px 20px 20px; min-height: 430px; display: flex; flex-direction: column; gap: 10px; background: linear-gradient(150deg, rgba(20, 29, 24, 0.98), rgba(9, 14, 11, 0.98)); }
 .wrapped-slide::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.95; background: radial-gradient(circle at 85% 0%, rgba(139, 227, 107, 0.18), transparent 55%); }
@@ -349,6 +358,7 @@
 .wrapped-footer-note { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--faint); line-height: 1.5; }
 .wrapped-footer-note svg { flex: none; }
 @media (max-width: 760px) {
+  .wrapped-setup { padding: 14px 14px 16px; }
   .wrapped-slide { padding: 13px 14px 16px; min-height: 0; }
   .wrapped-cover-stats, .wrapped-fact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wrapped-slide-body h3 { font-size: 22px; }

@@ -29,7 +29,7 @@ const FEATURES = [
   {
     icon: <Radar size={20} />,
     title: 'See the full picture',
-    text: 'Player Scout, Chess Wrapped, move review, and accuracy estimates turn your games into clear stories and useful lessons.',
+    text: 'Player Insights, Chess Wrapped, move review, and accuracy estimates turn your games into clear stories and useful lessons.',
   },
   {
     icon: <ShieldCheck size={20} />,

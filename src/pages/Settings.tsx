@@ -151,7 +151,7 @@ export function Settings({ onNavigate }: { onNavigate: (page: 'dashboard') => vo
 
       <div className="settings-grid">
         <Card className="settings-board-card">
-          <CardHeader icon={<Palette size={18} />} title="Board & pieces" subtitle="All boards use this fixed wood board and Staunty piece set." />
+          <CardHeader icon={<Palette size={18} />} title="Board & pieces" subtitle="All boards use this fixed wood board and Maestro piece set." />
           <div className="settings-board-preview">
             <Board
               fen={previewFen}
@@ -163,7 +163,7 @@ export function Settings({ onNavigate }: { onNavigate: (page: 'dashboard') => vo
               resetKey="preview"
             />
             <div className="preview-caption">
-              <Badge tone="green"><Sparkles size={13} /> Staunty pieces</Badge>
+              <Badge tone="green"><Sparkles size={13} /> Maestro pieces</Badge>
               <span>Fixed board · {settings.coordinates ? 'coordinates on' : 'coordinates off'}</span>
             </div>
           </div>
@@ -240,7 +240,7 @@ export function Settings({ onNavigate }: { onNavigate: (page: 'dashboard') => vo
               />
             </div>
             <p className="settings-note">
-              The backup contains every stored game with its analysis, saved bots, Scout presets and settings. Importing merges by game ID, so duplicates are skipped. Imported profiles are stored in IndexedDB — never inside the HTML file — so the app&apos;s file size does not grow as you import.
+              The backup contains every stored game with its analysis, saved bots, Insights presets and settings. Importing merges by game ID, so duplicates are skipped. Imported profiles are stored in IndexedDB — never inside the HTML file — so the app&apos;s file size does not grow as you import.
             </p>
             <div className="danger-zone">
               <div>
