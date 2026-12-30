@@ -7,6 +7,7 @@ import {
   History as HistoryIcon,
   Play as PlayIcon,
   RotateCcw,
+  ScanSearch,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ import type { HistoryGame } from '../lib/gameHistory';
 import { Avatar, Badge, Button, Card, CardHeader, EmptyState } from '../components/ui';
 import { FilterBar, FilterSearch, FilterSelect } from '../components/Filters';
 import { filterHistoryGames, filterSavedBots, type ResultFilter } from '../lib/listFilters';
+import { DeepReviewModal } from '../components/DeepReviewModal';
 
 function timeAgo(ts: number): string {
   const seconds = Math.max(0, Math.round((Date.now() - ts) / 1000));
@@ -76,6 +78,7 @@ function resultTone(result: HistoryGame['result']): 'green' | 'red' | 'amber' {
 export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: NavOptions) => void }) {
   const { historyGames, bots, accounts, removeHistoryGame, removeBot } = useApp();
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [deepReviewGame, setDeepReviewGame] = useState<HistoryGame | null>(null);
   const [gameQuery, setGameQuery] = useState('');
   const [resultFilter, setResultFilter] = useState<ResultFilter>('all');
   const [botQuery, setBotQuery] = useState('');
@@ -206,6 +209,14 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                         </span>
                       </div>
                       <div className="history-game-actions">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setDeepReviewGame(game)}
+                          title="Review the opening, middlegame and endgame with Elo ratings, mistakes, improvements and strong points"
+                        >
+                          <ScanSearch size={14} /> Deep Review
+                        </Button>
                         <Button
                           variant="ghost"
                           size="sm"
@@ -357,6 +368,7 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
           </p>
         </Card>
       </div>
+      {deepReviewGame && <DeepReviewModal game={deepReviewGame} onClose={() => setDeepReviewGame(null)} />}
     </div>
   );
 }

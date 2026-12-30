@@ -84,7 +84,7 @@ import { buildGameReview, type GameReview } from '../lib/review';
 import { qualityMarkerFor } from '../lib/moveQuality';
 import { buildHint, buildTopMoves, type TopHint, type TopMove } from '../lib/topMoves';
 import { buildThreatReport, type ThreatReport } from '../lib/threats';
-import { buildPositionFactors } from '../lib/positionFactors';
+import { buildPositionFactors, type PositionFactor } from '../lib/positionFactors';
 import { buildTacticsFinder, type TacticsFinderReport } from '../lib/tacticsFinder';
 import { newActiveGameId, type ActiveGame } from '../lib/activeGames';
 import { Board, type AnnotationTool, type BoardMarker } from '../components/Board';
@@ -111,6 +111,30 @@ const TC_LABEL: Record<TimeClass, string> = {
 };
 
 type Outcome = 'win' | 'loss' | 'draw';
+
+/** Position factor list shown beside the eval bar, or in the right column in fullscreen. */
+function PositionFactors({ factors, className }: { factors: PositionFactor[]; className?: string }) {
+  return (
+    <div className={className ? `position-factors ${className}` : 'position-factors'} aria-label="Position factors">
+      <span className="position-factors-title">Position factors</span>
+      {factors.map((factor, index) => (
+        <div
+          className="position-factor"
+          key={factor.key}
+          title={`${factor.label}: White ${factor.whiteScore}, Black ${factor.blackScore}`}
+        >
+          <span className="position-factor-label">
+            <i>{index + 1}</i>
+            {factor.label}
+          </span>
+          <span className={`position-factor-verdict is-${factor.verdict}`}>
+            {factor.verdict === 'white' ? 'White' : factor.verdict === 'black' ? 'Black' : 'Equal'}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 interface PlayMove {
   san: string;
@@ -1604,6 +1628,7 @@ export function Play({
       ) : (
         <div className="play-layout">
           <div className="play-main">
+            <div className="play-stage-group">
             <div className="play-board-card">
               <div className={`player-bar opponent-bar ${topActive ? 'is-active' : ''}`}>
                 <Avatar name={botName} size={42} tone={botAccent} image={botPortrait} />
@@ -1818,24 +1843,7 @@ export function Play({
                         <span className="eval-bar-value" title="Stockfish 19 evaluation from White's view, depth 8">{evalLabel}</span>
                       </div>
                     )}
-                    <div className="position-factors" aria-label="Position factors beside the evaluation bar">
-                      <span className="position-factors-title">Position factors</span>
-                      {positionFactors.factors.map((factor, index) => (
-                        <div
-                          className="position-factor"
-                          key={factor.key}
-                          title={`${factor.label}: White ${factor.whiteScore}, Black ${factor.blackScore}`}
-                        >
-                          <span className="position-factor-label">
-                            <i>{index + 1}</i>
-                            {factor.label}
-                          </span>
-                          <span className={`position-factor-verdict is-${factor.verdict}`}>
-                            {factor.verdict === 'white' ? 'White' : factor.verdict === 'black' ? 'Black' : 'Equal'}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
+                    <PositionFactors factors={positionFactors.factors} />
                     <div className="play-board-canvas">
                     <Board
                       fen={displayFen}
@@ -1909,7 +1917,9 @@ export function Play({
                 </div>
               </div>
             </div>
+            </div>
 
+            <div className="play-extras-group">
             <div className="play-underboard">
               <div className="play-tools">
                 <Button variant="ghost" size="sm" onClick={() => setFlipped((f) => !f)}>
@@ -2011,6 +2021,8 @@ export function Play({
                 </span>
               )}
             </div>
+
+            <PositionFactors factors={positionFactors.factors} className="play-fs-factors" />
 
             {tacticsPly !== null && (
               <Card className="tactics-finder-card">
@@ -2271,6 +2283,7 @@ export function Play({
                 />
               </Card>
             )}
+            </div>
           </div>
 
           <aside className="play-side">

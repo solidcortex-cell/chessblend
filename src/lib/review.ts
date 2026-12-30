@@ -1,7 +1,8 @@
 import { Chess, type Move, type Square } from 'chess.js';
-import type { Color, GameAnalysis, MoveAssessment } from '../types';
+import type { Color, GameAnalysis, GamePhase, MoveAssessment } from '../types';
 import type { BlendBook } from './blend';
-import { PIECE_VALUES, formatEval, normalizeFenKey, replayMoves, seeGain, uciToMove } from './chess';
+import { GAME_PHASES, PHASE_LABEL, acplToElo, moveAccuracy } from './analysis';
+import { PIECE_VALUES, formatEval, normalizeFenKey, phaseForPly, replayMoves, seeGain, uciToMove } from './chess';
 import { moveLabel } from './explain';
 import { isKnownOpeningPosition } from './openings';
 import { buildThreatReport } from './threats';
@@ -218,26 +219,18 @@ function classifyReviewMove(input: {
   return 'excellent';
 }
 
-/**
- * Build the bot's post-game review from a finished game analysis. Every line
- * comes from the engine assessments and the board; nothing is invented.
- */
-export function buildGameReview(input: {
+/** Classify every move of both sides with the shared review rules. */
+function buildReviewItems(input: {
   analysis: GameAnalysis;
   movesSan: string[];
   playerColor: Color;
   botName: string;
-  resultTitle: string;
-  resultReason: string;
-  openingName?: string | null;
   book?: BlendBook;
-}): GameReview {
+}): { playerItems: ReviewItem[]; botItems: ReviewItem[]; positions: string[] } {
   const { analysis, movesSan, playerColor, botName, book } = input;
   const botColor: Color = playerColor === 'w' ? 'b' : 'w';
   const player = analysis.assessments[playerColor];
   const bot = analysis.assessments[botColor];
-  const summary = analysis.summary[playerColor];
-  const botSummary = analysis.summary[botColor];
   const replay = replayMoves(movesSan);
   const positions = replay.positions;
 
@@ -267,8 +260,33 @@ export function buildGameReview(input: {
     };
   };
 
-  const playerItems = player.map((a) => toItem(a, 'player'));
-  const botItems = bot.map((a) => toItem(a, 'bot'));
+  return {
+    playerItems: player.map((a) => toItem(a, 'player')),
+    botItems: bot.map((a) => toItem(a, 'bot')),
+    positions,
+  };
+}
+
+/**
+ * Build the bot's post-game review from a finished game analysis. Every line
+ * comes from the engine assessments and the board; nothing is invented.
+ */
+export function buildGameReview(input: {
+  analysis: GameAnalysis;
+  movesSan: string[];
+  playerColor: Color;
+  botName: string;
+  resultTitle: string;
+  resultReason: string;
+  openingName?: string | null;
+  book?: BlendBook;
+}): GameReview {
+  const { analysis, movesSan, playerColor, botName, book } = input;
+  const botColor: Color = playerColor === 'w' ? 'b' : 'w';
+  const player = analysis.assessments[playerColor];
+  const summary = analysis.summary[playerColor];
+  const botSummary = analysis.summary[botColor];
+  const { playerItems, botItems, positions } = buildReviewItems({ analysis, movesSan, playerColor, botName, book });
   const allItems = [...playerItems, ...botItems];
 
   const counts: Record<ReviewClass, number> = {
@@ -392,5 +410,229 @@ export function buildGameReview(input: {
     botAccuracy,
     botAcpl,
     counts,
+  };
+}
+
+export type DeepReviewErrorClass = 'inaccuracy' | 'miss' | 'mistake' | 'blunder';
+
+export interface DeepReviewMistake {
+  /** 1-based ply number. */
+  ply: number;
+  moveLabel: string;
+  san: string;
+  cls: DeepReviewErrorClass;
+  cpl: number;
+  bestSan: string | null;
+  note: string;
+}
+
+export interface DeepReviewPhase {
+  phase: GamePhase;
+  label: string;
+  /** Number of the player's moves in this phase. */
+  moves: number;
+  /** Estimated Elo from the centipawn loss of the player's moves in this phase. */
+  elo: number | null;
+  accuracy: number | null;
+  acpl: number | null;
+  mistakes: DeepReviewMistake[];
+  improvements: string[];
+  strengths: string[];
+}
+
+export interface DeepReview {
+  depth: number;
+  playerColor: Color;
+  botName: string;
+  opening: string | null;
+  moves: number;
+  elo: number | null;
+  accuracy: number | null;
+  acpl: number | null;
+  /** Always in GAME_PHASES order: opening, middlegame, endgame. */
+  phases: DeepReviewPhase[];
+}
+
+const STRONG_CLASSES: ReviewClass[] = ['brilliant', 'great', 'best', 'excellent'];
+
+/**
+ * Grade one player move for the Deep Review from its engine centipawn loss.
+ * The best move never counts as an error, even in lost or won positions where
+ * mate scores can distort the centipawn loss.
+ */
+export function deepErrorClassFor(a: MoveAssessment, reviewCls: ReviewClass): DeepReviewErrorClass | null {
+  if (a.cls === 'best' || a.cls === 'brilliant') return null;
+  // Same blunder line as the shared game review: a lost advantage or > 3 pawns.
+  const lostAdvantage = a.evalBefore >= 0 && a.evalAfter < 0 && a.cpl >= 100;
+  if (lostAdvantage || a.cpl > 300) return 'blunder';
+  if (a.cpl > 100) return 'mistake';
+  if (reviewCls === 'miss') return 'miss';
+  if (a.cpl > 50) return 'inaccuracy';
+  return null;
+}
+
+function deepMistakeNote(cls: DeepReviewErrorClass, cpl: number, bestSan: string | null): string {
+  const pawns = (cpl / 100).toFixed(1);
+  if (cls === 'miss') {
+    return `Missed a free capture${bestSan ? ` (${bestSan})` : ''}; the move lost about ${pawns} pawns of advantage.`;
+  }
+  const label = cls === 'inaccuracy' ? 'Inaccuracy' : cls === 'mistake' ? 'Mistake' : 'Blunder';
+  return `${label}: about ${pawns} pawns lost${bestSan ? `; Stockfish preferred ${bestSan}` : ''}.`;
+}
+
+function phaseImprovements(input: {
+  phase: GamePhase;
+  mistakes: DeepReviewMistake[];
+  moves: number;
+  opening: string | null;
+}): string[] {
+  const { phase, mistakes, moves, opening } = input;
+  if (moves === 0) return ['No moves in this part. Play a longer game to get an Elo rating for it.'];
+  const out: string[] = [];
+  const worst = mistakes[0];
+  const blunders = mistakes.filter((m) => m.cls === 'blunder').length;
+  const misses = mistakes.filter((m) => m.cls === 'miss').length;
+  if (worst) {
+    out.push(
+      `Study move ${worst.moveLabel}.${worst.bestSan ? ` ${worst.bestSan} was the stronger move.` : ' A different move was needed.'}`,
+    );
+  }
+  if (blunders) {
+    out.push('Before each move, check what your opponent threatens and which of your pieces are undefended.');
+  }
+  if (misses) {
+    out.push(
+      `${misses === 1 ? 'A free capture was missed' : `${misses} free captures were missed`}. Look for free pieces and pawns first on every move.`,
+    );
+  }
+  if (phase === 'opening') {
+    if (mistakes.length) {
+      out.push(`Review this opening line${opening ? ` (${opening})` : ''} and learn the first position where you left the engine plan.`);
+    } else {
+      out.push('Keep this opening line in your repertoire: no mistakes in this part.');
+    }
+  } else if (phase === 'middlegame') {
+    if (mistakes.length >= 2) out.push('Work on tactics from quiet positions: solve puzzles that start from a calm position.');
+    else if (mistakes.length === 1) out.push('When a position gets quiet, compare two candidate moves before you commit.');
+    else out.push('Compare two candidate moves on every turn to keep finding the engine first choice.');
+  } else if (phase === 'endgame') {
+    if (mistakes.length) out.push('Practise basic endgames: bring your king into play and push passed pawns before you trade pieces.');
+    else out.push('Keep this endgame technique: no mistakes in the final part.');
+  }
+  if (!out.length) out.push('No clear errors in this part. Keep this level of play.');
+  return out.slice(0, 4);
+}
+
+function phaseStrengths(input: {
+  phase: GamePhase;
+  items: ReviewItem[];
+  mistakes: DeepReviewMistake[];
+  moves: number;
+  accuracy: number | null;
+}): string[] {
+  const { phase, items, mistakes, moves, accuracy } = input;
+  if (moves === 0) return [];
+  const out: string[] = [];
+  // A move that lost ground never counts as a strong move, whatever its review label.
+  const mistakePlies = new Set(mistakes.map((mistake) => mistake.ply));
+  const goodItems = items.filter((item) => !mistakePlies.has(item.ply));
+  const strong = goodItems.filter((item) => STRONG_CLASSES.includes(item.cls)).length;
+  if (strong > 0) {
+    out.push(`${strong} of your ${moves} move${moves === 1 ? '' : 's'} (${pct(strong, moves)}) were top engine moves.`);
+  }
+  const brilliant = goodItems.find((item) => item.cls === 'brilliant');
+  if (brilliant) out.push(`Brilliancy: ${brilliant.moveLabel} was a sound sacrifice.`);
+  const bestCount = goodItems.filter((item) => item.cls === 'best').length;
+  if (bestCount >= 2) out.push(`Matched Stockfish first choice ${bestCount} times.`);
+  const bookCount = goodItems.filter((item) => item.cls === 'book').length;
+  if (phase === 'opening' && bookCount >= 2) out.push(`${bookCount} moves followed known opening theory.`);
+  if (mistakes.length === 0 && moves >= 2) out.push('No inaccuracies, mistakes or blunders in this part.');
+  if (accuracy !== null && accuracy >= 85 && moves >= 3) out.push(`High accuracy: ${accuracy.toFixed(0)}%.`);
+  if (!out.length) out.push('You stayed in the game through this part.');
+  return out.slice(0, 4);
+}
+
+/**
+ * Split a finished game into opening, middlegame and endgame. Each part gets an
+ * estimated Elo from the player's centipawn loss in that part, plus its
+ * mistakes, improvements and strong points. All lines come from the engine
+ * assessments and the board.
+ */
+export function buildDeepReview(input: {
+  analysis: GameAnalysis;
+  movesSan: string[];
+  playerColor: Color;
+  botName: string;
+  openingName?: string | null;
+  book?: BlendBook;
+}): DeepReview {
+  const { analysis, movesSan, playerColor, botName, book } = input;
+  const player = analysis.assessments[playerColor];
+  const { playerItems, positions } = buildReviewItems({ analysis, movesSan, playerColor, botName, book });
+  const assessmentByPly = new Map(player.map((a) => [a.ply, a]));
+  const itemsByPhase: Record<GamePhase, ReviewItem[]> = { opening: [], middlegame: [], endgame: [] };
+  for (const item of playerItems) {
+    const a = assessmentByPly.get(item.ply - 1);
+    if (!a) continue;
+    itemsByPhase[phaseForPly(positions[a.ply] ?? positions[0], a.ply)].push(item);
+  }
+
+  const opening = input.openingName ?? null;
+  const phases: DeepReviewPhase[] = GAME_PHASES.map((phase) => {
+    const items = itemsByPhase[phase].sort((a, b) => a.ply - b.ply);
+    const assessments = items
+      .map((item) => assessmentByPly.get(item.ply - 1))
+      .filter((a): a is MoveAssessment => !!a);
+    const moves = assessments.length;
+    const acpl = moves ? assessments.reduce((sum, a) => sum + a.cpl, 0) / moves : null;
+    const accuracy = moves
+      ? assessments.reduce((sum, a) => sum + moveAccuracy(a.evalBefore, a.evalAfter), 0) / moves
+      : null;
+    const elo = acpl !== null ? acplToElo(acpl) : null;
+    const mistakes: DeepReviewMistake[] = items
+      .map((item) => {
+        const a = assessmentByPly.get(item.ply - 1);
+        if (!a) return null;
+        const cls = deepErrorClassFor(a, item.cls);
+        if (!cls) return null;
+        const bestSan = bestSanFor(positions[a.ply] ?? positions[0], analysis.bestMoves[a.ply] ?? '');
+        const mistake: DeepReviewMistake = {
+          ply: item.ply,
+          moveLabel: item.moveLabel,
+          san: item.san,
+          cls,
+          cpl: a.cpl,
+          bestSan,
+          note: deepMistakeNote(cls, a.cpl, bestSan),
+        };
+        return mistake;
+      })
+      .filter((mistake): mistake is DeepReviewMistake => !!mistake)
+      .sort((a, b) => b.cpl - a.cpl || a.ply - b.ply);
+    return {
+      phase,
+      label: PHASE_LABEL[phase],
+      moves,
+      elo,
+      accuracy,
+      acpl,
+      mistakes,
+      improvements: phaseImprovements({ phase, mistakes, moves, opening }),
+      strengths: phaseStrengths({ phase, items, mistakes, moves, accuracy }),
+    };
+  });
+
+  const overall = analysis.summary[playerColor];
+  const hasOverall = player.length > 0 && overall.moves > 0;
+  return {
+    depth: analysis.depth,
+    playerColor,
+    botName,
+    opening,
+    moves: player.length,
+    elo: hasOverall ? overall.estElo : null,
+    accuracy: hasOverall ? overall.accuracy : null,
+    acpl: hasOverall ? overall.acpl : null,
+    phases,
   };
 }
