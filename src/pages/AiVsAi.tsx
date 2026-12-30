@@ -567,7 +567,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
                 {movePairs.length === 0 ? (
                   <p className="moves-empty">Pick two bots, then press Start match. Both sides play on their own.</p>
                 ) : (
-                  <div className="moves-list arena-moves-list" aria-label="Match moves">
+                  <div className="moves-list arena-moves-list" aria-label="Match moves" translate="no">
                     {movePairs.map((pair) => (
                       <div className="move-row" key={pair.no}>
                         <span className="move-no">{pair.no}.</span>

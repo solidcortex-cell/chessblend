@@ -6,6 +6,7 @@ square shows its own 1/8 slice of the 1024 px texture. This script builds two
 seamless horizontal-grain veneers (light honey oak and dark red-brown
 mahogany) with layered periodic value noise.
 
+Requires numpy and Pillow:  pip install numpy pillow
 Run:  python3 scripts/make-board-textures.py
 Out:  src/assets/board/wood-light.png, src/assets/board/wood-dark.png
 """

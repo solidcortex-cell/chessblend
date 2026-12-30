@@ -339,7 +339,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                   {pairs.length === 0 ? (
                     <p className="moves-empty">No moves yet. White starts.</p>
                   ) : (
-                    <div className="moves-list">
+                    <div className="moves-list" translate="no">
                       {pairs.map((pair) => (
                         <div className="move-row" key={pair.no}>
                           <span className="move-no">{pair.no}.</span>

@@ -240,7 +240,7 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                       </div>
                     </div>
                     {expanded && (
-                      <div className="history-moves-preview">
+                      <div className="history-moves-preview" translate="no">
                         {pairs.length ? pairs.join('  ') : 'No moves were played in this game.'}
                       </div>
                     )}

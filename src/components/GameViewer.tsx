@@ -333,7 +333,7 @@ export function GameViewer({
             </div>
           )}
 
-          <div className="viewer-moves" aria-label="Move list">
+          <div className="viewer-moves" aria-label="Move list" translate="no">
             <div className="moves-opening">
               <span className="moves-opening-label">Opening</span>
               <strong>{game.opening || openingInfo?.name || 'Unclassified opening'}</strong>

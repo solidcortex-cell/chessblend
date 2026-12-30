@@ -58,7 +58,7 @@ export function MovesCard({
   const branchRow = branch ? (
     <div className="moves-branch" aria-label="Branch">
       <span className="moves-branch-tag">Branch</span>
-      <div className="moves-branch-moves">
+      <div className="moves-branch-moves" translate="no">
         {branch.moves.map((san, i) => {
           const fullIndex = branch.fromPly + i;
           const moveNo = Math.floor(fullIndex / 2) + 1;
@@ -120,7 +120,7 @@ export function MovesCard({
       {!hasMoves && !branch ? (
         <p className="moves-empty">Play a move on the board, or load a game or position, to see the moves here.</p>
       ) : (
-        <div className="moves-list">
+        <div className="moves-list" translate="no">
           {branch && branch.fromPly === 0 && branchRow}
           {pairs.map((pair) => (
             <Fragment key={pair.no}>

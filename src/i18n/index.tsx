@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useState,
@@ -51,19 +52,46 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-const COMPILED_TEMPLATES = PHRASE_TEMPLATES.map((template) => {
-  const pattern = template.source
-    .split(/\{\{(\d+)\}\}/)
-    .map((part, index) => (index % 2 === 0 ? escapeRegExp(part) : '(.+?)'))
-    .join('');
-  return { regex: new RegExp(`^${pattern}$`), values: template.values };
-});
+function literalLength(source: string): number {
+  return source.replace(/\{\{\d+\}\}/g, '').trim().length;
+}
+
+// Longer, more specific templates must match before short generic ones such as
+// "{{0}} games", which would otherwise swallow "{{0}} of {{1}} games".
+const COMPILED_TEMPLATES = [...PHRASE_TEMPLATES]
+  .sort((a, b) => literalLength(b.source) - literalLength(a.source))
+  .map((template) => {
+    const pattern = template.source
+      .split(/\{\{(\d+)\}\}/)
+      .map((part, index) => (index % 2 === 0 ? escapeRegExp(part) : '(.+?)'))
+      .join('');
+    const literal = template.source.replace(/\{\{\d+\}\}/g, '').trim();
+    return {
+      regex: new RegExp(`^${pattern}$`),
+      values: template.values,
+      singleWord: !/\s/.test(literal),
+    };
+  });
+
+const CHESS_NOTATION = /^(?:[KQRBN][a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?[+#]?|[a-h]x[a-h][1-8](?:=[QRBN])?[+#]?|[a-h][1-8](?:=[QRBN])?[+#]?|[O0]-[O0](?:-[O0])?)[!?]*$/;
+const MOVE_NUMBER = /^\d+\.(?:\.[a-z]?\.?)?$/;
+const PGN_RESULT = /^(?:1-0|0-1|1\/2-1\/2|\*)$/;
+const PGN_TAG = /^\[[A-Za-z]+ "[^"]*"\]$/;
+
+/** True for SAN moves, castling and PGN data: chess data that must never be translated. */
+function isChessData(text: string): boolean {
+  if (CHESS_NOTATION.test(text) || PGN_TAG.test(text)) return true;
+  if (text.includes('[Event "') || text.includes('[White "') || text.includes('[Black "')) return true;
+  const parts = text.split(/\s+/);
+  return parts.length > 1 && parts.every((part) => MOVE_NUMBER.test(part) || PGN_RESULT.test(part) || CHESS_NOTATION.test(part));
+}
 
 /** Translate one English phrase. Values inside {{0}} placeholders are kept as-is. */
 export function translatePhrase(source: string, language: Language): string {
   if (language === 'en') return source;
   const key = source.replace(/\s+/g, ' ').trim();
   if (!key || !/[A-Za-z]/.test(key)) return source;
+  if (isChessData(key)) return source;
 
   const exact = PHRASES[key];
   if (exact) return exact[PACK_INDEX[language]];
@@ -72,6 +100,8 @@ export function translatePhrase(source: string, language: Language): string {
   for (const template of COMPILED_TEMPLATES) {
     const match = template.regex.exec(key);
     if (!match) continue;
+    // A one-word template like "{{0}} move{{1}}" must not rewrite ordinary prose.
+    if (template.singleWord && match.slice(1).some((part) => /\s/.test(part ?? ''))) continue;
     return template.values[PACK_INDEX[language]].replace(
       /\{\{\s*(\d+)\s*\}\}/g,
       (whole, number: string) => match[Number(number) + 1] ?? whole,
@@ -199,6 +229,14 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       // The app still works when localStorage is blocked.
     }
     return startTranslator(language);
+  }, [language]);
+
+  // The Weglot provider resets <html lang> in its own passive effect on mount.
+  // This parent effect runs after it and keeps the chosen language attribute.
+  useEffect(() => {
+    const info = LANGUAGES.find((item) => item.code === language);
+    document.documentElement.lang = language;
+    document.documentElement.dir = info?.dir ?? 'ltr';
   }, [language]);
 
   const value = useMemo(() => ({ language, setLanguage }), [language]);

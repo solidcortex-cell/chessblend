@@ -51,12 +51,14 @@
 .premove-tag { position: absolute; top: 8px; right: 8px; z-index: 6; padding: 3px 7px; border-radius: 6px; background: #f7d36b; color: #1a1405; font-size: 9.5px; font-weight: 800; letter-spacing: 0.13em; pointer-events: none; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35); }
 .drag-ghost { position: fixed; z-index: 2500; pointer-events: none; display: flex; align-items: center; justify-content: center; padding: 2px; will-change: left, top; }
 
-/* Language switcher: fixed flags at the bottom left. */
+/* Language switcher: fixed flags at the bottom left of the main area. */
 .language-switcher {
-  position: fixed; left: 14px; bottom: 14px; z-index: 80; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px; max-width: 236px;
+  position: fixed; left: 270px; bottom: 14px; z-index: 80; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px; max-width: none;
   border-radius: 13px; border: 1px solid var(--border-strong); background: rgba(10, 15, 12, 0.92);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45); backdrop-filter: blur(14px);
 }
+[dir="rtl"] .language-switcher { left: auto; right: 270px; }
+.welcome-root .language-switcher { left: auto; right: auto; }
 .language-flag {
   display: inline-flex; align-items: center; gap: 4px; padding: 4px 5px; border: 1px solid transparent; border-radius: 8px;
   background: transparent; color: var(--muted); font-size: 9px; font-weight: 800; letter-spacing: 0.04em; line-height: 1;
