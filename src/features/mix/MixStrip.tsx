@@ -34,7 +34,7 @@ export function MixStrip({ people, onSeam }: MixStripProps) {
   const stop = () => { drag.current = null; };
 
   return (
-    <div className="strip" ref={root}>
+    <div className="strip" dir="ltr" ref={root}>
       {people.map((p, i) => (
         <div key={p.id} className="strip-part" style={{ flexGrow: p.share, '--slice': p.color } as CSSProperties}>
           <div className="strip-pic">{p.image ? <img src={p.image} alt="" draggable={false} /> : <span>{initials(p.name)}</span>}</div>

@@ -31,7 +31,7 @@ export function Verdict({ board }: { board: StudyBoard }) {
             <p>{why.surface}</p>
             <p>{why.why}</p>
             {why.engine && <p className="muted">{why.engine}</p>}
-            <p className="muted">The idea behind it: {CHESS_PRINCIPLE_LABEL[why.principle].toLowerCase()}. Press play to watch the rest of the game.</p>
+            <p className="muted">{`The idea behind it: ${CHESS_PRINCIPLE_LABEL[why.principle].toLowerCase()}. Press play to watch the rest of the game.`}</p>
           </div>
         </Ask>
       )}

@@ -21,7 +21,7 @@ export function Stepper({ ply, total, onChange, keys = true }: { ply: number; to
     return () => window.removeEventListener('keydown', onKey);
   }, [ply, total, onChange, keys]);
   return (
-    <div className="stepper">
+    <div className="stepper" dir="ltr">
       <IconButton label="First move" disabled={ply === 0} onClick={() => onChange(0)}><ChevronFirst /></IconButton>
       <IconButton label="Previous move" disabled={ply === 0} onClick={() => onChange(ply - 1)}><ChevronLeft /></IconButton>
       <IconButton label="Next move" disabled={ply >= total} onClick={() => onChange(ply + 1)}><ChevronRight /></IconButton>

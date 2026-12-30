@@ -33,11 +33,11 @@ export function StartPanel({ opponent, accounts, onStart }: { opponent: Opponent
     <div className="start">
       <div className="start-who">
         <MixFace people={people} size={220} />
-        <div><h2>{name}</h2>{brain.legend && <p className="muted">{brain.legend.years}</p>}</div>
+        <div><h2>{name}</h2>{brain.legend && <p className="muted"><bdi dir="ltr">{brain.legend.years}</bdi></p>}</div>
       </div>
       <p className="start-blurb">{describe(opponent, brain)}</p>
       <div className="start-choice">
-        <div className="row"><h4>{STRENGTH_LABEL[difficulty]}</h4><span className="push muted num">About {brain.elo}</span></div>
+        <div className="row"><h4>{STRENGTH_LABEL[difficulty]}</h4><span className="push muted num">{`About ${brain.elo}`}</span></div>
         <Slider label="Strength" min={0} max={DIFFICULTIES.length - 1} value={DIFFICULTIES.indexOf(difficulty)} valueText={STRENGTH_LABEL[difficulty]} onChange={(i) => setDifficulty(DIFFICULTIES[i])} />
       </div>
       <Segmented
@@ -51,7 +51,7 @@ export function StartPanel({ opponent, accounts, onStart }: { opponent: Opponent
           { value: 'random', name: 'Either side, by chance', label: <><DiceIcon size={22} /> Either</> },
         ]}
       />
-      <Button look="main" size="big" onClick={start}>Play {name.split(' ').at(-1)}</Button>
+      <Button look="main" size="big" onClick={start}>{`Play ${brain.legend ? name.split(' ').at(-1) : name}`}</Button>
     </div>
   );
 }

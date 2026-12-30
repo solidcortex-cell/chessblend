@@ -106,6 +106,8 @@ export function Board({
       ref={rootRef}
       className={cx('board', interactive && 'is-live', interactive && tool !== 'move' && 'is-drawing')}
       data-board
+      dir="ltr"
+      translate="no"
       style={colors}
       {...pointer.handlers}
       onContextMenu={(e) => interactive && e.preventDefault()}

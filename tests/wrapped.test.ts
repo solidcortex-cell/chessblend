@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildChessWrapped, wrappedMoveLabel } from '../src/lib/wrapped';
+import { buildChessWrapped, wrappedGamesFor, wrappedMoveLabel } from '../src/lib/wrapped';
 import type { GameAnalysis, GameFilter, MoveAssessment, PlayerAccount, StoredGame } from '../src/types';
 import { EMPTY_FILTER, TIME_CLASSES } from '../src/types';
 
@@ -260,6 +260,28 @@ describe('Chess Wrapped report', () => {
     expect(p.components.find((c) => c.key === 'white-accuracy')?.weightPct).toBe(10);
     expect(p.components.find((c) => c.key === 'black-accuracy')?.weightPct).toBe(10);
     expect(p.highlights.some((line) => /sharper with White/.test(line))).toBe(true);
+  });
+
+  it('filters Wrapped games by time control and by the most recent game count', () => {
+    const games = [
+      makeGame({ id: 'old', recordId: 'old', timeClass: 'rapid', date: Date.UTC(2025, 0, 1) }),
+      makeGame({ id: 'new', recordId: 'new', timeClass: 'blitz', date: Date.UTC(2025, 5, 1) }),
+      makeGame({ id: 'mid', recordId: 'mid', timeClass: 'bullet', date: Date.UTC(2025, 2, 1) }),
+    ];
+    const account = makeAccount(games);
+
+    const rapid = wrappedGamesFor(account, filter, { timeControl: 'rapid' });
+    expect(rapid.map((g) => g.recordId)).toEqual(['old']);
+
+    const latestTwo = wrappedGamesFor(account, filter, { gameLimit: 2 });
+    expect(latestTwo.map((g) => g.recordId)).toEqual(['new', 'mid']);
+
+    const combined = wrappedGamesFor(account, filter, { timeControl: 'blitz', gameLimit: 1 });
+    expect(combined.map((g) => g.recordId)).toEqual(['new']);
+
+    const report = buildChessWrapped(account, filter, { timeControl: 'rapid', gameLimit: 10 });
+    expect(report.gameCount).toBe(1);
+    expect(report.topTimeClass).toBe('rapid');
   });
 
   it('uses a results-only metric and returns empty moments when data is missing', () => {

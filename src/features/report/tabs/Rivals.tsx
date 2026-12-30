@@ -53,8 +53,8 @@ function Detail({ rival, report }: { rival: RivalRow; report: Report }) {
   }, [rival, report.account]);
   return (
     <section>
-      <h2>Against {rival.opponent}</h2>
-      <p className="num">{rival.wins} won, {rival.draws} drawn, {rival.losses} lost{rival.firstDate ? `, since ${formatDate(rival.firstDate)}` : ''}</p>
+      <h2>{`Against ${rival.opponent}`}</h2>
+      <p className="num">{`${rival.wins} won, ${rival.draws} drawn, ${rival.losses} lost${rival.firstDate ? `, since ${formatDate(rival.firstDate)}` : ''}`}</p>
       <div className="rivals-strip"><ScoreStrip wins={rival.wins} draws={rival.draws} losses={rival.losses} /></div>
       {rival.openings.length > 0 && <p className="muted">Usually {rival.openings.slice(0, 3).map((o) => `${o.name} (${Math.round(o.scorePct)}% from ${o.games})`).join(', ')}.</p>}
       <ul className="rivals-games">

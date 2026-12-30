@@ -19,7 +19,7 @@ export function EvalGraph({ scores, moves, ply, onSelect }: { scores: number[]; 
   const shown = hover ?? Math.min(ply, last);
   const label = shown === 0 ? 'Start' : `${Math.ceil(shown / 2)}${shown % 2 ? '.' : '…'} ${moves[shown - 1] ?? ''}`;
   return (
-    <figure className="graph">
+    <figure className="graph" dir="ltr">
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" role="img" aria-label="Who was ahead through the game. The move list has the same moves in order." onPointerMove={(e) => setHover(at(e))} onPointerLeave={() => setHover(null)} onClick={(e) => onSelect(at(e as PointerEvent<SVGSVGElement>))}>
         <polygon points={`0,${HEIGHT} ${line} ${WIDTH},${HEIGHT}`} className="graph-white" />
         <line x1="0" x2={WIDTH} y1={HEIGHT / 2} y2={HEIGHT / 2} className="graph-mid" />

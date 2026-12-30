@@ -88,11 +88,11 @@ export default function MixPage() {
             {config.accounts.length > 0 && <Ask question="Which of their games count?"><TimeMix config={config} accounts={accounts} onChange={(tcInfluence) => setConfig((prev) => ({ ...prev, tcInfluence }))} /></Ask>}
             {summary && (
               <Ask question="How strong is this mix?">
-                <p>About <strong>{Math.round(summary.elo)}</strong>, {summary.games > 0 ? `judged from the moves in ${plural(summary.games, 'checked game')}` : 'from the strength set for each legend'}. Website ratings are never used.</p>
+                <p>About <strong>{Math.round(summary.elo)}</strong>{`, ${summary.games > 0 ? `judged from the moves in ${plural(summary.games, 'checked game')}` : 'from the strength set for each legend'}. Website ratings are never used.`}</p>
                 <ul className="factors">
                   {GAME_PHASES.map((phase) => <li key={phase}><span>{PHASE_LABEL[phase]}</span><strong className="num">{summary.phases[phase].elo === null ? 'Not known yet' : Math.round(summary.phases[phase].elo)}</strong></li>)}
                 </ul>
-                {summary.games > 0 && <p className="muted num">Average accuracy {summary.accuracy.toFixed(0)}%, losing {(summary.acpl / 100).toFixed(2)} pawns a move.</p>}
+                {summary.games > 0 && <p className="muted num">{`Average accuracy ${summary.accuracy.toFixed(0)}%, losing ${(summary.acpl / 100).toFixed(2)} pawns a move.`}</p>}
               </Ask>
             )}
           </div>

@@ -63,8 +63,12 @@ export function useStudyBoard(initial: LoadedGame | null, initialPly = 0) {
   const offset: 0 | 1 = loaded.baseFen.split(' ')[1] === 'b' ? 1 : 0;
   const lastUci = ply > 0 ? ucis[ply - 1] : null;
 
+  /** What the earlier engine check said about each move, while on the opened game. */
+  const qualities = useMemo(() => new Map(loaded.analysis ? [...loaded.analysis.assessments.w, ...loaded.analysis.assessments.b].map((a) => [a.ply + 1, a.cls] as const) : []), [loaded.analysis]);
+  const qualityAt = (at: number) => (ucis.slice(0, at).every((uci, i) => loaded.ucis[i] === uci) ? qualities.get(at) : undefined);
+
   return {
-    loaded, ucis, san, positions, ply, fen, opening, orientation, marks, promotion, onOriginal, lastUci, played, offset,
+    qualityAt, loaded, ucis, san, positions, ply, fen, opening, orientation, marks, promotion, onOriginal, lastUci, played, offset,
     open, move, playUci, setPly,
     reset: () => open(FRESH),
     flip: () => setOrientation((prev) => (prev === 'w' ? 'b' : 'w')),

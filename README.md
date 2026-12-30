@@ -23,7 +23,7 @@ Upload the contents of `dist/` to any static host. Paths are relative, so a subf
 | **Games** | Continue unfinished games, and look back over finished ones. |
 | **Study** | A free board for any game or position: engine lines, plans, move symbols, famous games and saved positions. |
 | **Players** | Import from Chess.com, Lichess or a PGN file. Each player gets a report: how to beat them, mindset, openings, tactics, rivals and a Chess Wrapped story. |
-| **Settings** | Theme, board, pieces, backups, and the engine's progress and prediction test. |
+| **Settings** | Language (English, Arabic, Spanish, Italian, German), theme, board, pieces, backups, and the engine's progress and prediction test. |
 
 ## How the opponent picks a move
 
@@ -40,6 +40,7 @@ src/
   app/          entry, routes, theme and the page frame
   features/     one folder per screen: home, game, mix, games, study, players, report, wrapped, settings
   components/   shared pieces: board/, icons/, insight/ (engine answers), ui/
+  i18n/         translations, downloaded only by people who need them
   state/        app data, split into small hooks
   lib/          chess logic with no interface code; this is what the tests cover
   data/         legends, famous games and the opening table

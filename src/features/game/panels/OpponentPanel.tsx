@@ -28,18 +28,18 @@ export function OpponentPanel({ bot, brain, name, people, accounts, difficulty, 
         <MixFace people={people} size={144} />
         <div>
           <h3>{name}</h3>
-          <p className="muted">{legend ? `${legend.years}, ${legend.country}` : blend.style.traits.slice(0, 3).join(', ')}</p>
+          <p className="muted">{legend ? <><bdi dir="ltr">{legend.years}</bdi>, <span>{legend.country}</span></> : blend.style.traits.slice(0, 3).join(', ')}</p>
         </div>
       </div>
       {legend && <p>{legend.blurb}</p>}
       <div className="strength">
-        <div className="row"><h4>{STRENGTH_LABEL[difficulty]}</h4><span className="push muted num">About {brain.elo}</span></div>
+        <div className="row"><h4>{STRENGTH_LABEL[difficulty]}</h4><span className="push muted num">{`About ${brain.elo}`}</span></div>
         <Slider label="Strength" min={0} max={DIFFICULTIES.length - 1} value={DIFFICULTIES.indexOf(difficulty)} valueText={STRENGTH_LABEL[difficulty]} onChange={(i) => onDifficulty(DIFFICULTIES[i])} />
       </div>
       <Ask question={`What is ${name} thinking?`} startOpen><Thinking bot={bot} name={name} /></Ask>
       {legend ? (
         <Ask question="How will they play?">
-          <p>Opens with the {legend.openings.join(', ')}. Known for: {legend.style.join(', ').toLowerCase()}.</p>
+          <p>{`Opens with the ${legend.openings.join(', ')}. Known for: ${legend.style.join(', ').toLowerCase()}.`}</p>
           <p className="muted">After the opening, a model trained on human games picks the moves at this strength. It imitates a style; it doesn’t replay real games.</p>
         </Ask>
       ) : (
@@ -62,11 +62,17 @@ export function OpponentPanel({ bot, brain, name, people, accounts, difficulty, 
   );
 }
 
+/** A move is either from the opening lines, a surprise, or simply the likely one. */
+function chosenWhy(listed: boolean, fromBook: boolean): string {
+  if (fromBook) return ', from their opening lines';
+  return listed ? '' : ', a surprise pick';
+}
+
 function Thinking({ bot, name }: { bot: BotGame; name: string }) {
   const source = bot.preview ?? bot.botInfo;
   if (!source) return <p>{bot.botThinking ? 'Choosing a move. The first one takes a moment while the engine loads.' : `Make a move to see which replies ${name} considers.`}</p>;
   const choices = topBotMoves(source.decision, source.uci, 3);
-  const chosenListed = choices.some((c) => c.uci === source.uci);
+  const why = chosenWhy(choices.some((c) => c.uci === source.uci), source.usedBook);
   return (
     <>
       <ul className="thoughts">
@@ -79,7 +85,7 @@ function Thinking({ bot, name }: { bot: BotGame; name: string }) {
         ))}
       </ul>
       <p className="muted">
-        {bot.preview ? 'About to play' : 'Played'} {source.san}{chosenListed ? '' : ', a surprise pick'}{source.usedBook ? ', from their opening lines' : ''}.
+        {bot.preview ? `About to play ${source.san}${why}.` : `Played ${source.san}${why}.`}
       </p>
     </>
   );
@@ -101,7 +107,7 @@ function Members({ brain, people, accounts }: { brain: OpponentBrain; people: Pe
           return <li key={p.id}><span>{p.name}{elo !== null && `, about ${Math.round(elo)}`}</span><strong className="num">{Math.round(p.share * 100)}%</strong></li>;
         })}
       </ul>
-      <p className="muted">Learned from {plural(brain.blend.rawSelectedGames, 'game')}.</p>
+      <p className="muted">{`Learned from ${plural(brain.blend.rawSelectedGames, 'game')}.`}</p>
       {phases && GAME_PHASES.some((phase) => phases[phase].elo !== null) && (
         <ul className="factors">
           {GAME_PHASES.map((phase) => <li key={phase}><span>{PHASE_LABEL[phase]}</span><strong className="num">{phases[phase].elo === null ? 'Not known yet' : Math.round(phases[phase].elo)}</strong></li>)}

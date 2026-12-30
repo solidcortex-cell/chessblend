@@ -53,7 +53,7 @@ export function Controls({ bot, botName, hint, tool, onTool, onFlip, onClearDraw
           </>
         }
       >
-        <p>{botName} wins, and you can look back over the moves.</p>
+        <p>{`${botName} wins, and you can look back over the moves.`}</p>
       </Dialog>
     </div>
   );

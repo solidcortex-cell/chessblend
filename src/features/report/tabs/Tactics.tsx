@@ -21,7 +21,7 @@ export function Tactics({ report }: { report: Report }) {
               <li key={`${b.gameRecordId}${b.ply}`}>
                 <a href={hrefFor({ page: 'study', gameId: b.gameRecordId, ply: b.ply + 1 })}>
                   <strong>{b.san}<b>!!</b></strong>
-                  <span>Against {b.opponent || 'an unknown player'}<span className="muted small">Move {b.moveNumber}, {b.opening}, {formatDate(b.date || 0)}</span></span>
+                  <span>{`Against ${b.opponent || 'an unknown player'}`}<span className="muted small">{`Move ${b.moveNumber}, ${b.opening}, ${formatDate(b.date || 0)}`}</span></span>
                   <span className="link">Watch it</span>
                 </a>
               </li>

@@ -25,7 +25,7 @@ export function MoveList({ moves, current, onSelect, mark, onMenu, offset = 0 }:
 
   const rows = Array.from({ length: Math.ceil((moves.length + offset) / 2) }, (_, row) => [row * 2 - offset, row * 2 + 1 - offset]);
   return (
-    <ol className="moves" ref={ref} aria-label="Moves">
+    <ol className="moves" dir="ltr" translate="no" ref={ref} aria-label="Moves">
       {rows.map((cells, row) => (
         <li key={row}>
           <span className="moves-no">{row + 1}</span>

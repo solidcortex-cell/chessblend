@@ -12,7 +12,7 @@ import './insight.css';
 /** Shared handling of the engine's waiting, failed and finished-game states. */
 export function EngineAnswer({ fen, lines, children }: { fen: string; lines: EngineLines; children: () => ReactNode }) {
   const over = gameOverReason(fen);
-  if (over) return <p>{over}. There is nothing left to play.</p>;
+  if (over) return <p>{`${over}. There is nothing left to play.`}</p>;
   if (lines.error) return <Problem>{lines.error}</Problem>;
   if (!lines.result) return <Wait>Looking at the board</Wait>;
   return <>{children()}</>;
@@ -30,9 +30,9 @@ export function BestMoves({ fen, onPlay, depth = 12 }: { fen: string; onPlay?: (
           {moves.map((move, i) => (
             <li key={move.uci}>
               <i style={{ background: RANK_COLORS[i] }} />
-              <strong>{move.san}</strong>
-              <span className="num">{move.evalLabel}</span>
-              <span className="bestmoves-line">{move.continuation.slice(0, 5).join(' ')}</span>
+              <strong translate="no">{move.san}</strong>
+              <span className="num" dir="ltr">{move.evalLabel}</span>
+              <span className="bestmoves-line" dir="ltr" translate="no">{move.continuation.slice(0, 5).join(' ')}</span>
               {onPlay && <button type="button" className="link" onClick={() => onPlay(move.uci)}>Play it</button>}
             </li>
           ))}
@@ -55,7 +55,7 @@ export function Threats({ fenBefore, uci }: { fenBefore: string | null; uci: str
           {report.threats.map((t) => <li key={`${t.from}${t.to}${t.kind}`}><i style={{ background: t.color }} />{t.label}</li>)}
         </ul>
       ) : (
-        <p>{report.givenCheck ? 'It gives check, but nothing' : 'Nothing'} new is under attack.{report.ongoingCount > 0 && ' Older threats are still on the board.'}</p>
+        <p>{`${report.givenCheck ? 'It gives check, but nothing' : 'Nothing'} new is under attack.${report.ongoingCount > 0 ? ' Older threats are still on the board.' : ''}`}</p>
       )}
       <ul className="plain">{report.dynamics.map((line) => <li key={line}>{line}</li>)}</ul>
     </div>

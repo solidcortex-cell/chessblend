@@ -27,8 +27,8 @@ export function colorFor(name: string): string {
 export function Face({ name, image, size = 44, color }: { name: string; image?: string; size?: number; color?: string }) {
   const style = { width: size, height: size, fontSize: size * 0.38, '--slice': color ?? colorFor(name) } as CSSProperties;
   return (
-    <span className="face" style={style} aria-hidden="true">
-      {image ? <img src={image} alt="" loading="lazy" /> : initials(name)}
+    <span className="face" translate="no" style={style} aria-hidden="true">
+      {image ? <img src={image} alt="" /> : initials(name)}
     </span>
   );
 }

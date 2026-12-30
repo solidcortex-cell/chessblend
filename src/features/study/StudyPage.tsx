@@ -3,7 +3,7 @@ import { Ellipsis, Pause, Play } from 'lucide-react';
 import { useApp } from '../../state/AppContext';
 import { annotationColor, boardMarkersForAnnotations } from '../../lib/annotations';
 import { formatEval } from '../../lib/chess';
-import { Board, EvalBar, MoveList, PromotionDialog, Stepper, inkOn, type BoardTool } from '../../components/board';
+import { Board, EvalBar, MoveList, MoveMark, PromotionDialog, Stepper, inkOn, qualityMarkers, type BoardTool } from '../../components/board';
 import { OverlayContext, sideToMove, useEngineLines, useOverlayState, whiteScore } from '../../components/insight';
 import { DrawArrowIcon, EraseIcon, FlipIcon, HighlightIcon, OpenIcon, PlayIcon, SaveIcon, ScalesIcon, StarIcon } from '../../components/icons';
 import { Button, IconButton, Menu, Tabs } from '../../components/ui';
@@ -65,8 +65,10 @@ export default function StudyPage({ gameId, ply: startPly }: { gameId?: string; 
     setPanel('moves');
   }, [open]);
 
-  const markers = useMemo(() => boardMarkersForAnnotations(board.marks, ucis, ply, marksHidden), [board.marks, ucis, ply, marksHidden]);
   const lastMove = useMemo(() => (board.lastUci ? { from: board.lastUci.slice(0, 2), to: board.lastUci.slice(2, 4) } : null), [board.lastUci]);
+  const ownMarks = useMemo(() => boardMarkersForAnnotations(board.marks, ucis, ply, marksHidden), [board.marks, ucis, ply, marksHidden]);
+  // Your own mark on the current move wins over the engine's.
+  const markers = board.marks[ply] && !marksHidden ? ownMarks : [...ownMarks, ...qualityMarkers(board.qualityAt(ply), lastMove?.to)];
   const toggle = (value: BoardTool) => setTool((prev) => (prev === value ? 'move' : value));
 
   return (
@@ -131,7 +133,7 @@ export default function StudyPage({ gameId, ply: startPly }: { gameId?: string; 
                     offset={board.offset}
                     onSelect={step}
                     onMenu={(e, at) => { e.preventDefault(); setMarking(at); }}
-                    mark={(at) => !marksHidden && board.marks[at] && <b className="mark" style={{ background: annotationColor(board.marks[at]), color: inkOn(annotationColor(board.marks[at])) }}>{board.marks[at]}</b>}
+                    mark={(at) => (marksHidden || !board.marks[at] ? <MoveMark quality={board.qualityAt(at)} /> : <b className="mark" style={{ background: annotationColor(board.marks[at]), color: inkOn(annotationColor(board.marks[at])) }}>{board.marks[at]}</b>)}
                   />
                 </>
               )

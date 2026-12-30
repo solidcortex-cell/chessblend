@@ -29,10 +29,10 @@ export default function AccuracyPage() {
       ) : (
         <>
           <section className="check stack">
-            <p className="check-count num"><strong>{checked}</strong> of {plural(games.length, 'game')} checked</p>
+            <p className="check-count num"><strong>{checked}</strong>{` of ${plural(games.length, 'game')} checked`}</p>
             <Bar value={checked} max={games.length} label="Games checked" />
-            {analysis.current && <p className="muted">Now: {analysis.current}</p>}
-            {analysis.lastError && <Problem>The engine had trouble with a game. {analysis.lastError}</Problem>}
+            {analysis.current && <p className="muted">{`Now: ${analysis.current}`}</p>}
+            {analysis.lastError && <Problem>{`The engine had trouble with a game. ${analysis.lastError}`}</Problem>}
             <div className="row">
               {!active && checked < games.length && <Button look="main" onClick={() => startAnalysis(depth)}>Check the rest</Button>}
               {analysis.running && !analysis.paused && <Button onClick={pauseAnalysis}>Pause</Button>}
@@ -52,15 +52,18 @@ export default function AccuracyPage() {
 function Strengths() {
   const { accounts } = useApp();
   const rows = useMemo(() => accounts.map((account) => ({ account, elo: summarizeGameElo(account.games) })), [accounts]);
+  const [only, setOnly] = useState('all');
+  const shown = only === 'all' ? rows : rows.filter((row) => row.account.id === only);
   const cell = (value: number | null | undefined, format = (n: number) => String(Math.round(n))) => (value === null || value === undefined ? '?' : format(value));
   return (
     <section className="section">
       <h2>How strong everyone is</h2>
+      {rows.length > 3 && <div className="find"><select className="input" aria-label="Which player to show" value={only} onChange={(e) => setOnly(e.target.value)}><option value="all">Everyone</option>{rows.map(({ account }) => <option key={account.id} value={account.id}>{account.displayName}</option>)}</select></div>}
       <div className="table-wrap">
         <table className="table">
           <thead><tr><th>Player</th><th className="n">Strength</th>{GAME_PHASES.map((p) => <th key={p} className="n">{PHASE_LABEL[p]}</th>)}<th className="n">Accuracy</th><th className="n">Pawns lost a move</th><th className="n">Varies by</th><th className="n">Games</th></tr></thead>
           <tbody>
-            {rows.map(({ account, elo }) => (
+            {shown.map(({ account, elo }) => (
               <tr key={account.id}>
                 <td><strong>{account.displayName}</strong></td>
                 <td className="n"><strong>{cell(elo?.elo)}</strong></td>
@@ -68,7 +71,7 @@ function Strengths() {
                 <td className="n">{cell(elo?.accuracy, (n) => `${n.toFixed(0)}%`)}</td>
                 <td className="n">{cell(elo?.acpl, (n) => (n / 100).toFixed(2))}</td>
                 <td className="n">{cell(elo?.stdev, (n) => `±${Math.round(n)}`)}</td>
-                <td className="n">{elo?.games ?? 0} of {account.games.length}</td>
+                <td className="n">{`${elo?.games ?? 0} of ${account.games.length}`}</td>
               </tr>
             ))}
           </tbody>
@@ -117,7 +120,7 @@ function PredictionTest() {
         <p className="muted">It needs at least two imported games in <a className="link" href={hrefFor({ page: 'mix' })}>your mix</a>.</p>
       ) : (
         <div className="stack guess">
-          <p>Testing <strong>{mixName(mixPeople(config, accounts))}</strong>: learn from {plural(preview.trainingGames, 'game')}, guess in {preview.holdoutGames}.</p>
+          <p>Testing <strong>{mixName(mixPeople(config, accounts))}</strong>{`: learn from ${plural(preview.trainingGames, 'game')}, guess in ${preview.holdoutGames}.`}</p>
           <div className="row guess-form">
             <Field label="Moves to guess"><select className="input" value={positions} disabled={!!progress} onChange={(e) => setPositions(Number(e.target.value))}>{[12, 24, 48, 72].map((n) => <option key={n} value={n}>{n}</option>)}</select></Field>
             <Field label="Strength"><select className="input" value={difficulty} disabled={!!progress} onChange={(e) => setDifficulty(Number(e.target.value) as Difficulty)}>{DIFFICULTIES.map((d) => <option key={d} value={d}>{STRENGTH_LABEL[d]}</option>)}</select></Field>
@@ -133,7 +136,7 @@ function PredictionTest() {
                   <tbody>{rows.map(([name, top1, top3, loss]) => <tr key={name}><td>{name}</td><td className="n"><strong>{top1.toFixed(0)}%</strong></td><td className="n">{top3.toFixed(0)}%</td><td className="n">{loss.toFixed(2)}</td></tr>)}</tbody>
                 </table>
               </div>
-              <p className="muted small prose">From {plural(result.positions, 'move')} at strength {result.maiaElo}; {result.bookCoverage} had come up in the games it learned from. {result.note}</p>
+              <p className="muted small prose">{`From ${plural(result.positions, 'move')} at strength ${result.maiaElo}; ${result.bookCoverage} had come up in the games it learned from. ${result.note}`}</p>
             </>
           )}
         </div>

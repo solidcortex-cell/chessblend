@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { useApp } from '../state/AppContext';
-import { GamesIcon, LogoIcon, MoonIcon, PlayIcon, PlayersIcon, SettingsIcon, StudyIcon, SunIcon, type Icon } from '../components/icons';
-import { Bar } from '../components/ui';
+import { GamesIcon, GlobeIcon, LogoIcon, MoonIcon, PlayIcon, PlayersIcon, SettingsIcon, StudyIcon, SunIcon, type Icon } from '../components/icons';
+import { Bar, Menu } from '../components/ui';
+import { LANGUAGES, useLanguage } from '../i18n';
 import { hrefFor, type Route } from './routes';
 import './shell.css';
 
@@ -15,6 +16,7 @@ const PLACES: { route: Route; label: string; Icon: Icon; pages: Route['page'][] 
 
 export function Shell({ route, theme, children }: { route: Route; theme: 'light' | 'dark'; children: ReactNode }) {
   const { updateSettings, toasts, dismissToast, analysis, importJob } = useApp();
+  const { language, setLanguage } = useLanguage();
   const next = theme === 'dark' ? 'light' : 'dark';
   const link = (to: Route, label: string, Icon: Icon, active: boolean, extra = '') => (
     <a key={label} href={hrefFor(to)} className={`side-link ${extra}`} aria-current={active ? 'page' : undefined}><Icon size={28} /><span>{label}</span></a>
@@ -32,10 +34,18 @@ export function Shell({ route, theme, children }: { route: Route; theme: 'light'
           )}
           {analysis.running && (
             <a href={hrefFor({ page: 'accuracy' })} className="side-progress">
-              <span className="num">Checking games, {analysis.done} of {analysis.total}</span>
+              <span className="num">{`Checking games, ${analysis.done} of ${analysis.total}`}</span>
               <Bar value={analysis.done} max={analysis.total} label="Games checked" />
             </a>
           )}
+          <div className="side-language">
+            <Menu
+              up
+              label="Language"
+              items={LANGUAGES.map((item) => ({ label: item.label, checked: item.code === language, onSelect: () => setLanguage(item.code) }))}
+              trigger={(props) => <button type="button" className="side-link" {...props}><GlobeIcon size={28} /><span>Language</span></button>}
+            />
+          </div>
           <button type="button" className="side-link" aria-label={`Switch to ${next} theme`} onClick={() => updateSettings({ theme: next })}>
             {theme === 'dark' ? <SunIcon size={28} /> : <MoonIcon size={28} />}<span>{next === 'dark' ? 'Dark' : 'Light'}</span>
           </button>

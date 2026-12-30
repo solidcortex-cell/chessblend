@@ -55,7 +55,7 @@ export function Mindset({ report }: { report: Report }) {
       <section>
         <h2>How they hold up</h2>
         <Radar points={radar} />
-        <p className="muted small">Each corner goes from 0 to 100, and further out is stronger.{missing && ' A question mark means more checked games are needed.'}</p>
+        <p className="muted small">{`Each corner goes from 0 to 100, and further out is stronger.${missing ? ' A question mark means more checked games are needed.' : ''}`}</p>
       </section>
       <section>
         <h2>Under pressure</h2>

@@ -4,6 +4,7 @@ import { hrefFor } from '../../app/routes';
 import { isPlayersTurn, type ActiveGame } from '../../lib/activeGames';
 import { countResults } from '../../lib/accounts';
 import type { HistoryGame } from '../../lib/gameHistory';
+import { filterActiveGames, filterHistoryGames, type ResultFilter, type TurnFilter } from '../../lib/listFilters';
 import { plural, timeAgo } from '../../lib/labels';
 import { TrashIcon } from '../../components/icons';
 import { Button, Empty, IconButton, MixFace, ScoreStrip } from '../../components/ui';
@@ -38,11 +39,28 @@ const fromActive = (g: ActiveGame): Opponent => ({ legendId: g.legendId, savedBo
 const fromHistory = (g: HistoryGame): Opponent => ({ legendId: g.legendId, savedBotId: g.selectedBotId, name: g.botName, config: g.botConfig });
 const moveCount = (g: { moves: unknown[] }) => plural(Math.ceil(g.moves.length / 2), 'move');
 
+type Show = 'all' | 'yours' | 'theirs' | 'won' | 'drew' | 'lost';
+/** One choice covers both lists. A list without a filter is hidden. */
+const SHOW: Record<Show, { label: string; turn?: TurnFilter; result?: ResultFilter }> = {
+  all: { label: 'Every game', turn: 'all', result: 'all' },
+  yours: { label: 'Your move', turn: 'you' },
+  theirs: { label: 'Their move', turn: 'bot' },
+  won: { label: 'Games you won', result: 'win' },
+  drew: { label: 'Games you drew', result: 'draw' },
+  lost: { label: 'Games you lost', result: 'loss' },
+};
+const ENOUGH_TO_FILTER = 5;
+
 export default function GamesPage() {
   const { activeGames, historyGames, removeActiveGame, removeHistoryGame } = useApp();
   const open = useMemo(() => [...activeGames].sort((a, b) => b.updatedAt - a.updatedAt), [activeGames]);
   const finished = useMemo(() => [...historyGames].sort((a, b) => b.playedAt - a.playedAt), [historyGames]);
   const score = countResults(finished);
+  const [query, setQuery] = useState('');
+  const [show, setShow] = useState<Show>('all');
+  const { turn, result } = SHOW[show];
+  const openShown = useMemo(() => (turn ? filterActiveGames(open, query, turn) : []), [open, query, turn]);
+  const finishedShown = useMemo(() => (result ? filterHistoryGames(finished, query, result) : []), [finished, query, result]);
 
   if (!open.length && !finished.length) {
     return (
@@ -60,11 +78,18 @@ export default function GamesPage() {
   return (
     <div className="page">
       <h1>Your games</h1>
-      {open.length > 0 && (
+      {open.length + finished.length > ENOUGH_TO_FILTER && (
+        <div className="find">
+          <input className="input" type="search" placeholder="Find by opponent, move or ending" aria-label="Find a game" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <select className="input" aria-label="Which games to show" value={show} onChange={(e) => setShow(e.target.value as Show)}>{Object.entries(SHOW).map(([value, item]) => <option key={value} value={value}>{item.label}</option>)}</select>
+        </div>
+      )}
+      {openShown.length + finishedShown.length === 0 && <p className="section">No game fits that. <button type="button" className="link" onClick={() => { setQuery(''); setShow('all'); }}>Show every game</button></p>}
+      {openShown.length > 0 && (
         <section className="section">
           <h2>Still playing</h2>
           <ul>
-            {open.map((g) => (
+            {openShown.map((g) => (
               <Row key={g.id} opponent={fromActive(g)} name={g.botName} detail={`${moveCount(g)}, ${timeAgo(g.updatedAt)}`} status={isPlayersTurn(g) ? <strong>Your move</strong> : <span className="muted">Their move</span>} onDelete={() => removeActiveGame(g.id)}>
                 <a className="btn btn-main btn-small" href={hrefFor({ page: 'game', id: g.id })}>Continue</a>
               </Row>
@@ -72,15 +97,15 @@ export default function GamesPage() {
           </ul>
         </section>
       )}
-      {finished.length > 0 && (
+      {finishedShown.length > 0 && (
         <section className="section">
           <div className="games-score">
             <h2>Finished</h2>
-            <p className="num">{score.wins} won, {score.draws} drawn, {score.losses} lost</p>
+            <p className="num">{`${score.wins} won, ${score.draws} drawn, ${score.losses} lost`}</p>
             <ScoreStrip {...score} />
           </div>
           <ul>
-            {finished.map((g) => {
+            {finishedShown.map((g) => {
               const [word, tone] = RESULT[g.result];
               return (
                 <Row key={g.id} opponent={fromHistory(g)} name={g.botName} detail={`${moveCount(g)}, ${timeAgo(g.playedAt)}`} status={<><strong className={tone}>{word}</strong> <span className="muted small">{g.reason}</span></>} onDelete={() => removeHistoryGame(g.id)}>

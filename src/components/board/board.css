@@ -38,14 +38,15 @@
 .moves { position: relative; max-height: 22rem; overflow-y: auto; font-variant-numeric: tabular-nums; }
 .moves li { display: grid; grid-template-columns: 2.25rem 1fr 1fr; align-items: center; border-radius: 0.375rem; }
 .moves li:nth-child(odd) { background: var(--wash); }
-.moves-no { color: var(--ink-3); font-size: var(--t-sm); padding-left: 0.625rem; }
-.moves-gap { padding-left: 0.625rem; color: var(--ink-3); }
+.moves-no { color: var(--ink-3); font-size: var(--t-sm); padding-inline-start: 0.625rem; }
+.moves-gap { padding-inline-start: 0.625rem; color: var(--ink-3); }
 .moves button { min-height: 2.125rem; padding: 0.125rem 0.625rem; border-radius: 0.375rem; font-weight: 500; }
 .moves button:hover { background: var(--wash-strong); }
 .moves button.is-now { background: var(--mark); color: var(--on-mark); }
-.moves button b { margin-left: 0.25rem; }
+.moves button b { margin-inline-start: 0.25rem; }
 .stepper { display: flex; }
 .promote { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; }
 .promote button { display: grid; justify-items: center; gap: 0.25rem; padding: 0.75rem 0.25rem; border-radius: 0.625rem; }
 .promote button:hover { background: var(--wash); }
 .piece-rim { fill: none; stroke: #fff; opacity: 0.3; }
+.mark { display: inline-block; padding: 0 0.3125rem; border-radius: 0.25rem; font-size: 0.8125rem; }

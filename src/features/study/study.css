@@ -1,7 +1,6 @@
 .study-title h1 { font-size: var(--t-lg); }
 .study-title { min-height: 3.25rem; }
 .study-depth { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; padding-top: 1rem; }
-.mark { display: inline-block; padding: 0 0.3125rem; border-radius: 0.25rem; font-size: 0.8125rem; }
 .symbols { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
 .symbols button { display: flex; align-items: center; gap: 0.625rem; width: 100%; min-height: 2.5rem; padding: 0.25rem 0.5rem; border-radius: 0.5rem; font-size: var(--t-sm); }
 .symbols button:hover { background: var(--wash); }

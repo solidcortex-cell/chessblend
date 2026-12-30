@@ -5,12 +5,12 @@
 .add-file { display: grid; gap: 0.75rem; }
 .players { margin-top: 3rem; }
 .players li { display: flex; align-items: center; gap: 0.5rem; border-top: 1px solid var(--line); }
-.players a { flex: 1; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1.2fr) minmax(8rem, 1fr) 8rem; align-items: center; gap: 1.25rem; padding: 0.875rem 0.75rem; margin-left: -0.75rem; border-radius: 0.75rem; text-decoration: none; }
+.players a { flex: 1; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1.2fr) minmax(8rem, 1fr) 8rem; align-items: center; gap: 1.25rem; padding: 0.875rem 0.75rem; margin-inline-start: -0.75rem; border-radius: 0.75rem; text-decoration: none; }
 .players a:hover { background: var(--wash); }
 .players-who, .players-elo, .players-score { display: grid; gap: 0.25rem; }
 .players-who strong { font: 600 1.25rem / 1.2 var(--font-display); overflow-wrap: anywhere; }
 .players-who em { font-style: normal; color: var(--warn); margin-right: 0.375rem; }
-.players-elo { text-align: right; }
+.players-elo { text-align: end; }
 .players-elo strong { font: 600 1.5rem / 1 var(--font-display); }
 @media (max-width: 44rem) {
   .add-name { grid-template-columns: 1fr 7rem; }
@@ -18,3 +18,5 @@
   .players a { grid-template-columns: auto 1fr auto; }
   .players-score { display: none; }
 }
+.players-find { margin-top: 3rem; }
+.players-find + .players { margin-top: 0; }

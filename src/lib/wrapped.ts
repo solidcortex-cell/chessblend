@@ -1,4 +1,4 @@
-import type { GameFilter, GameResult, MoveClass, PlayerAccount, StoredGame, TimeClass } from '../types';
+import { TIME_CLASSES, type GameFilter, type GameResult, type MoveClass, type PlayerAccount, type StoredGame, type TimeClass } from '../types';
 import { filterGames } from './blend';
 import { buildScoutData, type ScoutData } from './scout';
 import { classifyArchetype, type Archetype, type ArchetypeId, type ArchetypeResult } from './archetypes';
@@ -137,6 +137,16 @@ export interface WrappedPerformance {
   analyzedMoves: number;
   highlights: string[];
   methodology: string[];
+}
+
+export type WrappedTimeControl = 'all' | 'bullet' | 'blitz' | 'rapid';
+
+/** Wrapped-only controls. They work inside the current Scout filter. */
+export interface WrappedFilters {
+  /** 'all' keeps the Scout filter's time controls. */
+  timeControl: WrappedTimeControl;
+  /** Keep only the most recent N games. Null keeps every matching game. */
+  gameLimit: number | null;
 }
 
 export interface WrappedReport {
@@ -600,15 +610,42 @@ function buildIdentity(report: {
   return { title, summary, traits };
 }
 
+/** Games selected for Wrapped: the Scout filter plus optional Wrapped-only controls. */
+export function wrappedGamesFor(
+  account: PlayerAccount,
+  filter: GameFilter,
+  filters: Partial<WrappedFilters> = {},
+): StoredGame[] {
+  const timeControl = filters.timeControl ?? 'all';
+  const games = filterGames(account.games, {
+    ...filter,
+    timeClasses: timeControl === 'all' ? filter.timeClasses : [timeControl],
+  });
+  const limit = filters.gameLimit ?? 0;
+  if (limit <= 0 || games.length <= limit) return games;
+  return [...games].sort((a, b) => (b.date || 0) - (a.date || 0)).slice(0, limit);
+}
+
 /**
  * Build the Chess Wrapped report for one player and the current Scout filter.
  * Every chapter uses only the imported games in the filter. A chapter is null
  * when the data it needs is not in the sample yet (ratings, analysis, repeated
  * opponents or openings).
  */
-export function buildChessWrapped(account: PlayerAccount, filter: GameFilter): WrappedReport {
-  const games = filterGames(account.games, filter);
-  const scout = buildScoutData(account, filter);
+export function buildChessWrapped(
+  account: PlayerAccount,
+  filter: GameFilter,
+  filters: Partial<WrappedFilters> = {},
+): WrappedReport {
+  const games = wrappedGamesFor(account, filter, filters);
+  // The selected games already pass the Scout filter, so reset it here to avoid filtering twice.
+  const scout = buildScoutData({ ...account, games }, {
+    ...filter,
+    color: 'all',
+    from: '',
+    to: '',
+    timeClasses: TIME_CLASSES,
+  });
   const personality = classifyArchetype(scout);
 
   const tcCounts = Object.entries(scout.sample.tcCounts) as [TimeClass, number][];

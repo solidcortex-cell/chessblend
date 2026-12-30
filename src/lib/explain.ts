@@ -227,6 +227,27 @@ function classifyPrinciple(args: {
   return 'piece-improvement';
 }
 
+/**
+ * Classify the chess principle behind a move using only board features.
+ * This is the same tag used by the move explanation, without a Stockfish
+ * search, so analysis panels can show it immediately.
+ */
+export function principleForMove(fenBefore: string, uci: string, ply: number): ChessPrinciple | null {
+  try {
+    const before = new Chess(fenBefore);
+    const beforeFen = before.fen();
+    const mover = before.turn();
+    const move = before.move(uciToMove(uci));
+    const after = new Chess(before.fen());
+    const fenAfter = after.fen();
+    const materialGain = Math.round((materialFor(fenAfter, mover) - materialFor(beforeFen, mover)) * 10) / 10;
+    const sacrifice = !after.isCheckmate() && seeGain(fenAfter, move.to as Square) >= 1.5;
+    return classifyPrinciple({ after, move, fenAfter, ply, materialGain, sacrifice, cpl: 0 });
+  } catch {
+    return null;
+  }
+}
+
 function describeIntent(
   after: Chess,
   move: Move,

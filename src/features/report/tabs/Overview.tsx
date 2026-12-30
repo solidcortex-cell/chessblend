@@ -1,9 +1,9 @@
 import { Fragment } from 'react';
 import { GAME_PHASES, PHASE_LABEL } from '../../../lib/analysis';
-import { plural, withoutSampleNotes } from '../../../lib/labels';
+import { plural } from '../../../lib/labels';
 import type { CounterRow, OpeningRow } from '../../../lib/scout';
 import { Ask, Bar } from '../../../components/ui';
-import { Facts, Insights, ScoredList } from '../parts';
+import { Detail, Facts, Insights, ScoredList } from '../parts';
 import type { Report } from '../useReport';
 
 const pct = (value: number | null) => (value === null ? 'Not known yet' : `${Math.round(value)}%`);
@@ -19,7 +19,7 @@ export function Overview({ report }: { report: Report }) {
     <>
       <section className="section">
         <h2>How to beat them</h2>
-        <ol className="advice">{overview.advice.map((a) => <li key={a.title}><h3>{a.title}</h3><p>{withoutSampleNotes(a.detail)}</p></li>)}</ol>
+        <ol className="advice">{overview.advice.map((a) => <li key={a.title}><h3>{a.title}</h3><Detail>{a.detail}</Detail></li>)}</ol>
       </section>
       <div className="section two">
         <section><h2>Good at</h2><Insights items={overview.strengths} empty="Nothing stands out yet." /></section>
@@ -71,7 +71,7 @@ export function Overview({ report }: { report: Report }) {
           ) : <p>This needs the engine to check some games first.</p>}
         </Ask>
         <Ask question="What are their habits?"><Facts items={overview.tendencies.map((t) => ({ label: t.label, value: t.value, note: t.detail }))} /></Ask>
-        <p className="muted small report-basis">Based on {plural(sample.games, 'game')}, {sample.analyzedGames} of them checked by the engine. Website ratings are never used.</p>
+        <p className="muted small report-basis">{`Based on ${plural(sample.games, 'game')}, ${sample.analyzedGames} of them checked by the engine. Website ratings are never used.`}</p>
       </section>
     </>
   );

@@ -7,7 +7,7 @@
 .strength { margin: 1.25rem 0 0.75rem; }
 .thoughts { display: grid; gap: 0.5rem; margin-bottom: 0.75rem; }
 .thoughts li { display: grid; grid-template-columns: 3.5rem 1fr 2.75rem; align-items: center; gap: 0.5rem; }
-.thoughts .num { text-align: right; }
+.thoughts .num { text-align: end; }
 .review { display: grid; gap: 1.25rem; }
 .review-head { display: flex; align-items: center; gap: 1rem; }
 .graph svg { display: block; width: 100%; height: 6rem; border-radius: 0.375rem; background: var(--graph-black); cursor: pointer; box-shadow: 0 0 0 1px var(--line); }
@@ -20,5 +20,4 @@
 .versus dd { font: 600 2.25rem / 1.1 var(--font-display); }
 .moments button { display: grid; grid-template-columns: 1fr auto; gap: 0 0.75rem; width: 100%; padding: 0.5rem 0.625rem; border-radius: 0.5rem; }
 .moments button:hover { background: var(--wash); }
-.moments b { margin-left: 0.5rem; padding: 0.0625rem 0.3125rem; border-radius: 0.25rem; color: var(--on-fill); font-size: 0.75rem; }
 .moments-note { grid-column: 1 / -1; }

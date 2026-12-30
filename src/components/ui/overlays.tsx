@@ -45,7 +45,15 @@ export interface MenuItem {
   checked?: boolean;
 }
 
-export function Menu({ label, icon, items, up }: { label: string; icon: ReactNode; items: MenuItem[]; up?: boolean }) {
+export function Menu({ label, icon, items, up, trigger }: {
+  label: string;
+  icon?: ReactNode;
+  items: MenuItem[];
+  up?: boolean;
+  /** Draw another button in place of the usual icon. */
+  trigger?: (props: { 'aria-expanded': boolean; onClick: () => void }) => ReactNode;
+}) {
+  const props = () => ({ 'aria-expanded': open, onClick: () => setOpen((v) => !v) });
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -67,7 +75,7 @@ export function Menu({ label, icon, items, up }: { label: string; icon: ReactNod
   }, [open]);
   return (
     <div className="menu" ref={ref}>
-      <IconButton label={label} aria-expanded={open} onClick={() => setOpen((v) => !v)}>{icon}</IconButton>
+      {trigger ? trigger(props()) : <IconButton label={label} {...props()}>{icon}</IconButton>}
       {open && (
         <div className={cx('menu-list', up ? 'is-up' : 'is-down')}>
           {items.map((item) => (

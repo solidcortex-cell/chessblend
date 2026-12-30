@@ -8,7 +8,7 @@ The owner threw away an earlier version because it was full of cards, tags, subt
 
 ```bash
 npm run check   # types and every test, including tests/design-rules.test.ts
-npm run dev     # then look at your screen in light, dark and at phone width
+npm run dev     # then look at your screen in light, dark and at phone width, and in Arabic
 npm run build   # also needed after changing dependencies, assets, vite.config.ts or scripts/
 ```
 
@@ -31,6 +31,9 @@ A failing design rule means the code changes, not the test. If you could not loo
 - Buttons say what happens: "Play Tal", "Add player". An empty screen says what to do next.
 - The design test rejects the names card, badge, chip, pill, tile, eyebrow and kicker in code. Name things after what they are: `goals`, `rewards`, `rivals`.
 - Sentence case. No middle dots, arrows or dashes as decoration, no emoji.
+
+- Every phrase exists in Arabic, Spanish, Italian and German in `src/i18n/screenPhrases.ts`, and `npm run check` lists what is missing. Write a whole sentence as one template, `{`You won ${n} games`}`, because word order differs. Put `translate="no"` on usernames and moves.
+- Arabic reads right to left: use `margin-inline-start` and `text-align: end` in CSS, never left or right. Boards stay left to right.
 
 ## The code
 

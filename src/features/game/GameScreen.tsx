@@ -3,12 +3,11 @@ import type { Difficulty } from '../../types';
 import { useApp } from '../../state/AppContext';
 import { go } from '../../app/router';
 import { classifyOpening } from '../../lib/openings';
-import { Board, EvalBar, MoveList, PromotionDialog, Stepper, type BoardTool } from '../../components/board';
+import { Board, EvalBar, MoveList, MoveMark, PromotionDialog, Stepper, qualityMarkers, type BoardTool } from '../../components/board';
 import { OverlayContext, useEngineLines, useOverlayState, whiteScore } from '../../components/insight';
 import { Button, PLAIN_COLOR, Problem, Tabs } from '../../components/ui';
 import { Controls } from './Controls';
 import { PlayerRow } from './PlayerRow';
-import { MOVE_MARK } from './moveMarks';
 import { opponentName, opponentPeople, useOpponentBrain, type TimeChoices } from './opponent';
 import { CoachPanel } from './panels/CoachPanel';
 import { OpponentPanel } from './panels/OpponentPanel';
@@ -66,9 +65,7 @@ export function GameScreen({ session }: { session: GameSession }) {
   const orientation = flipped ? botColor : playerColor;
   const yourTurn = bot.canMove && game.turn === playerColor;
   const opening = useMemo(() => classifyOpening(game.moves.map((m) => m.san)), [game.moves]);
-  const shownClass = review.classes.get(ply);
-  const mark = shownClass ? MOVE_MARK[shownClass] : undefined;
-  const markers = mark && lastMove ? [{ square: lastMove.to, ...mark }] : undefined;
+  const markers = qualityMarkers(review.classes.get(ply), lastMove?.to);
   const view = bot.view;
   const selectPly = useCallback((next: number) => view(next >= game.moves.length ? null : next), [view, game.moves.length]);
 
@@ -139,7 +136,7 @@ export function GameScreen({ session }: { session: GameSession }) {
               ) : (
                 <>
                   <p className="muted">{opening ? `${opening.name}, ${opening.eco}` : 'Off the beaten path'}</p>
-                  <MoveList moves={game.moves.map((m) => m.san)} current={ply} onSelect={selectPly} mark={(n) => { const m = MOVE_MARK[review.classes.get(n) ?? 'best']; return m && <b style={{ color: m.color }}>{m.label}</b>; }} />
+                  <MoveList moves={game.moves.map((m) => m.san)} current={ply} onSelect={selectPly} mark={(n) => <MoveMark quality={review.classes.get(n)} />} />
                 </>
               )
             )}
@@ -161,7 +158,7 @@ export function GameScreen({ session }: { session: GameSession }) {
 
 /** One line under the board that says what is going on, only when something is. */
 function Note({ bot, name, tool, hint, onToolOff }: { bot: ReturnType<typeof useBotGame>; name: string; tool: BoardTool; hint: string | null; onToolOff: () => void }) {
-  if (bot.engineError) return <Problem>{name} couldn’t move. {bot.engineError} <Button size="small" onClick={bot.retry}>Try again</Button></Problem>;
+  if (bot.engineError) return <Problem>{`${name} couldn’t move. ${bot.engineError} `}<Button size="small" onClick={bot.retry}>Try again</Button></Problem>;
   const [text, action, onAction] =
     tool !== 'move' ? [tool === 'arrow' ? 'Drag between two squares to draw an arrow.' : 'Tap a square to highlight it.', 'Back to playing', onToolOff]
     : !bot.live ? ['You’re looking at an earlier move.', 'Back to the game', () => bot.view(null)]

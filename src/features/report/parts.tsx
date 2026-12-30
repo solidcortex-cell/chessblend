@@ -3,6 +3,7 @@ import type { ArchetypeId } from '../../lib/archetypes';
 import type { Insight } from '../../lib/scout';
 import { legendPortrait } from '../../lib/legendPortraits';
 import { withoutSampleNotes } from '../../lib/labels';
+import { useLanguage } from '../../i18n';
 import { ScoreStrip } from '../../components/ui';
 
 /** The famous player each style is modelled on. */
@@ -22,9 +23,15 @@ export function Facts({ items }: { items: { label: string; value: ReactNode; not
   );
 }
 
+/** Report advice without the sample sizes. Translations are made from the full sentence, so they keep them. */
+export function Detail({ children }: { children: string }) {
+  const { language } = useLanguage();
+  return <p>{language === 'en' ? withoutSampleNotes(children) : children}</p>;
+}
+
 export function Insights({ items, empty }: { items: Insight[]; empty: string }) {
   if (!items.length) return <p className="muted">{empty}</p>;
-  return <ul className="insights">{items.map((item) => <li key={item.title}><strong>{item.title}</strong><p>{withoutSampleNotes(item.detail)}</p></li>)}</ul>;
+  return <ul className="insights">{items.map((item) => <li key={item.title}><strong>{item.title}</strong><Detail>{item.detail}</Detail></li>)}</ul>;
 }
 
 export interface Scored {

@@ -1,8 +1,8 @@
 import type { BotGameResult } from '../../../lib/botGame';
 import type { ReviewItem } from '../../../lib/review';
+import { MoveMark } from '../../../components/board';
 import { FallenIcon, ScalesIcon, TrophyIcon } from '../../../components/icons';
 import { Ask, Bar, Button, Problem } from '../../../components/ui';
-import { MOVE_MARK } from '../moveMarks';
 import type { ReviewData } from '../useGameReview';
 import { EvalGraph } from './EvalGraph';
 
@@ -32,7 +32,7 @@ export function ReviewPanel({ result, data, moves, ply, botName, onSelect, onRem
         <Button look="main" onClick={onRematch}>Rematch</Button>
         <Button onClick={onNewOpponent}>New opponent</Button>
       </div>
-      {error && <Problem>The review stopped early. {error}</Problem>}
+      {error && <Problem>{`The review stopped early. ${error}`}</Problem>}
       {!review && !error && moves.length > 0 && (
         <div className="stack" role="status">
           <p className="muted">Looking back over the game</p>
@@ -46,7 +46,7 @@ export function ReviewPanel({ result, data, moves, ply, botName, onSelect, onRem
             <div><dt>You</dt><dd>{Math.round(review.accuracy)}%</dd></div>
             <div><dt>{botName}</dt><dd>{Math.round(review.botAccuracy)}%</dd></div>
           </dl>
-          <p className="muted small">Accuracy: how close the moves were to the engine’s best. You found the best move {review.bestMoves} times out of {review.moves}.</p>
+          <p className="muted small">{`Accuracy: how close the moves were to the engine’s best. You found the best move ${review.bestMoves} times out of ${review.moves}.`}</p>
           <div>
             <Ask question="Where was it decided?" startOpen><Moments items={review.crucial} empty="Nowhere in particular. The game stayed steady." botName={botName} onSelect={onSelect} /></Ask>
             <Ask question="What did I do well?"><ul className="plain">{review.strengths.map((s) => <li key={s}>{s}</li>)}</ul></Ask>
@@ -70,18 +70,15 @@ function Moments({ items, empty, botName, onSelect }: { items: ReviewItem[]; emp
   if (!items.length) return <p>{empty}</p>;
   return (
     <ul className="moments">
-      {items.map((item) => {
-        const mark = MOVE_MARK[item.cls];
-        return (
+      {items.map((item) => (
           <li key={item.ply}>
             <button type="button" onClick={() => onSelect(item.ply)}>
-              <strong>{item.moveLabel}{mark && <b style={{ background: mark.color }}>{mark.label}</b>}</strong>
+              <strong><span translate="no">{item.moveLabel}</span> <MoveMark quality={item.cls} /></strong>
               <span className="muted">{item.side === 'player' ? 'You' : botName}</span>
               <span className="moments-note">{item.note}</span>
             </button>
           </li>
-        );
-      })}
+      ))}
     </ul>
   );
 }

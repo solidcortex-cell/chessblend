@@ -24,16 +24,16 @@ export function CoachPanel({ bot, botName, explanation, accuracy, settings, onSe
         {ply === 0 ? (
           <p>Play a move and I’ll tell you what it does.</p>
         ) : !explanation ? (
-          <Wait>Checking {game.moves[ply - 1].san}</Wait>
+          <Wait>{`Checking ${game.moves[ply - 1].san}`}</Wait>
         ) : 'failed' in explanation ? (
           <Problem>{explanation.failed}</Problem>
         ) : (
           <>
-            <h3>{explanation.moveLabel} <span className={CLASS_COLOR[explanation.cls]}>{MOVE_CLASS_LABEL[explanation.cls]}</span></h3>
+            <h3><bdi dir="ltr" translate="no">{explanation.moveLabel}</bdi> <span className={CLASS_COLOR[explanation.cls]}>{MOVE_CLASS_LABEL[explanation.cls]}</span></h3>
             <p>{explanation.surface}</p>
             <Ask key={ply} question="Why?">
               <p>{explanation.deeper}</p>
-              <p className="muted">The idea behind it: {CHESS_PRINCIPLE_LABEL[explanation.principle].toLowerCase()}.</p>
+              <p className="muted">{`The idea behind it: ${CHESS_PRINCIPLE_LABEL[explanation.principle].toLowerCase()}.`}</p>
             </Ask>
           </>
         )}
@@ -44,7 +44,7 @@ export function CoachPanel({ bot, botName, explanation, accuracy, settings, onSe
       <Ask question="Who is doing better?"><Standing fen={fen} /></Ask>
       <Switch label="Show who’s ahead beside the board" checked={settings.showEval} onChange={(showEval) => onSettings({ showEval })} />
       {accuracy && accuracy.you !== null && accuracy.them !== null && (
-        <p className="muted small num">Accuracy so far: you {Math.round(accuracy.you)}%, {botName} {Math.round(accuracy.them)}%</p>
+        <p className="muted small num">{`Accuracy so far: you ${Math.round(accuracy.you)}%. ${botName}: ${Math.round(accuracy.them)}%`}</p>
       )}
     </div>
   );

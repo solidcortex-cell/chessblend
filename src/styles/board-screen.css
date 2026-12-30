@@ -6,10 +6,10 @@
 .player-who { display: flex; align-items: baseline; gap: 0.625rem; min-width: 0; }
 .player-who strong { font-family: var(--font-display); font-weight: 600; font-size: 1.1875rem; }
 .player-thinking { align-self: center; color: var(--ink-3); }
-.player-taken { margin-left: auto; display: flex; align-items: center; color: var(--ink-3); font-size: var(--t-sm); }
-.player-taken .piece-icon { margin-left: -0.4375rem; }
+.player-taken { margin-inline-start: auto; display: flex; align-items: center; color: var(--ink-3); font-size: var(--t-sm); }
+.player-taken .piece-icon { margin-inline-start: -0.4375rem; }
 [data-theme='dark'] .player-taken svg { filter: drop-shadow(0 0 1px var(--ink)); }
-.player-taken .num { margin-left: 0.375rem; }
+.player-taken .num { margin-inline-start: 0.375rem; }
 .controls { display: flex; flex-wrap: wrap; margin-inline: -0.625rem; }
 .game-note { min-height: 1.5rem; display: flex; flex-wrap: wrap; gap: 0.625rem; color: var(--ink-2); }
 .game-side { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; max-height: calc(100dvh - 2.5rem); position: sticky; top: 1.25rem; }

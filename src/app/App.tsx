@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { AppProvider, useApp } from '../state/AppContext';
+import { LanguageProvider } from '../i18n';
 import { Wait } from '../components/ui';
 import HomePage from '../features/home/HomePage';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -55,5 +56,5 @@ function Main() {
 }
 
 export function App() {
-  return <AppProvider><Main /></AppProvider>;
+  return <LanguageProvider><AppProvider><Main /></AppProvider></LanguageProvider>;
 }

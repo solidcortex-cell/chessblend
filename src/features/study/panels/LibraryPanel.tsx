@@ -39,7 +39,7 @@ export function LibraryPanel({ onOpen }: { onOpen: (game: LoadedGame, ply?: numb
             <li key={game.id} className="library-row">
               <button type="button" onClick={() => onOpen(fromFamous(game))}>
                 <strong>{game.title}</strong>
-                <span className="muted">{game.white} against {game.black}, {game.year}</span>
+                <span className="muted">{`${game.white} against ${game.black}, ${game.year}`}</span>
               </button>
             </li>
           ))}

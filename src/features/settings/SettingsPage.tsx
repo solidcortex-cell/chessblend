@@ -8,6 +8,7 @@ import { playSound } from '../../lib/sounds';
 import { Board, PIECE_THEMES, PieceIcon } from '../../components/board';
 import { BoxIcon, ChipIcon, PaintIcon, PlayIcon } from '../../components/icons';
 import { Ask, Button, Dialog, Field, Problem, Segmented, Switch } from '../../components/ui';
+import { LANGUAGES, useLanguage, type Language } from '../../i18n';
 import { useApp } from '../../state/AppContext';
 import { STRENGTH_LABEL } from '../game/strength';
 import { About } from './About';
@@ -25,11 +26,13 @@ function Group({ title, icon, children }: { title: string; icon: ReactNode; chil
 export default function SettingsPage() {
   const app = useApp();
   const { settings, updateSettings } = app;
+  const { language, setLanguage } = useLanguage();
   const set = <K extends keyof AppSettings>(key: K) => (value: AppSettings[K]) => updateSettings({ [key]: value });
   return (
     <div className="page page-narrow">
       <h1>Settings</h1>
       <Group title="Look" icon={<PaintIcon size={36} />}>
+        <div className="set-row"><span>Language</span><select className="input" aria-label="Language" translate="no" value={language} onChange={(e) => setLanguage(e.target.value as Language)}>{LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}</select></div>
         <div className="set-row"><span>Theme</span><Segmented label="Theme" value={settings.theme} onChange={set('theme')} options={[{ value: 'system', label: 'Automatic' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} /></div>
         <div className="set-board">
           <Board fen={PREVIEW_FEN} orientation="w" appearance={settings} coordinates={settings.coordinates} interactive={false} />
@@ -107,7 +110,7 @@ function DataSettings() {
   };
   return (
     <>
-      <p>{plural(accounts.length, 'player')}, {plural(games, 'game')} and {plural(bots.length, 'mix', 'mixes')} are stored in this browser. Nothing is uploaded.</p>
+      <p>{`${plural(accounts.length, 'player')}, ${plural(games, 'game')} and ${plural(bots.length, 'mix', 'mixes')} are stored in this browser. Nothing is uploaded.`}</p>
       {persistence === 'memory' && <Problem>This browser won’t let ChessBlend save. Download a backup before you close the tab.</Problem>}
       <div className="row">
         <Button onClick={download}>Download a backup</Button>

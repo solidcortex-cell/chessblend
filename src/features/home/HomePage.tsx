@@ -3,6 +3,7 @@ import { LEGENDS, searchLegends } from '../../data/legends';
 import { hrefFor } from '../../app/routes';
 import { isPlayersTurn } from '../../lib/activeGames';
 import { legendPortrait } from '../../lib/legendPortraits';
+import { filterLegendsByFacets } from '../../lib/listFilters';
 import { MixIcon } from '../../components/icons';
 import { Face, MixFace, PLAIN_COLOR, cx } from '../../components/ui';
 import { useApp } from '../../state/AppContext';
@@ -11,13 +12,17 @@ import { StartPanel } from './StartPanel';
 import { FIRST_CHOICE, TYPICAL_KEY, readLastChoice, rememberChoice, resolveChoice, type ChoiceKey } from './choices';
 import './home.css';
 
+const STYLES = [...new Set(LEGENDS.flatMap((l) => l.style))].sort();
+const COUNTRIES = [...new Set(LEGENDS.map((l) => l.country))].sort();
 const surname = (name: string) => name.split(' ').at(-1) ?? name;
 
 export default function HomePage() {
   const { accounts, bots, activeGames } = useApp();
   const [picked, setPicked] = useState<ChoiceKey>(readLastChoice);
   const [query, setQuery] = useState('');
-  const found = useMemo(() => new Set(searchLegends(query).map((l) => l.id)), [query]);
+  const [style, setStyle] = useState('all');
+  const [country, setCountry] = useState('all');
+  const found = useMemo(() => new Set(filterLegendsByFacets(searchLegends(query), style, country).map((l) => l.id)), [query, style, country]);
   const waiting = activeGames[0];
 
   const key = resolveChoice(picked, accounts, bots) ? picked : FIRST_CHOICE;
@@ -34,7 +39,7 @@ export default function HomePage() {
         <h1>Who do you want to play?</h1>
         {waiting && (
           <p>
-            Your game with {waiting.botName} is still open{isPlayersTurn(waiting) ? ', and it’s your move' : ''}. <a className="link" href={hrefFor({ page: 'game', id: waiting.id })}>Continue</a>
+            {`Your game with ${waiting.botName} is still open${isPlayersTurn(waiting) ? ', and it’s your move' : ''}. `}<a className="link" href={hrefFor({ page: 'game', id: waiting.id })}>Continue</a>
           </p>
         )}
       </header>
@@ -51,8 +56,12 @@ export default function HomePage() {
               );
             })}
           </div>
-          <input className="input home-search" type="search" placeholder="Find by name, country or style, like “attacking”" aria-label="Find a legend" value={query} onChange={(e) => setQuery(e.target.value)} />
-          {query && found.size === 0 && <p className="muted">Nobody fits that. Try “endgames” or “Latvia”.</p>}
+          <div className="find">
+            <input className="input" type="search" placeholder="Find a legend" aria-label="Find a legend" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <select className="input" aria-label="Style" value={style} onChange={(e) => setStyle(e.target.value)}><option value="all">Any style</option>{STYLES.map((s) => <option key={s}>{s}</option>)}</select>
+            <select className="input" aria-label="Country" value={country} onChange={(e) => setCountry(e.target.value)}><option value="all">Any country</option>{COUNTRIES.map((c) => <option key={c}>{c}</option>)}</select>
+          </div>
+          {found.size === 0 && <p className="muted">Nobody fits all of that. Try fewer choices.</p>}
 
           <section className="section">
             <h2>Your own opponents</h2>

@@ -1,10 +1,11 @@
 export { Board, type BoardMarker } from './Board';
 export { EvalBar } from './EvalBar';
+export { MoveMark, qualityMarkers } from './MoveMark';
 export { MoveList } from './MoveList';
 export { Stepper } from './Stepper';
 export { PromotionDialog, type PromotionPiece } from './PromotionDialog';
 export { PieceIcon, PIECE_THEMES } from './Pieces';
 export type { BoardTool } from './useBoardPointer';
 export type { BoardArrow } from './useDrawings';
-export { ARROW, MARK_COLORS, RANK_COLORS } from './colors';
+export { ARROW, RANK_COLORS } from './colors';
 export { inkOn } from './geometry';
