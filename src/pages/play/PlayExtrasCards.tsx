@@ -34,6 +34,7 @@ export interface PlayExtrasCardsProps {
   botTopChosen: { san: string; uci: string; probability: number } | null;
   botTopChosenInList: boolean;
   botTopMode: string | null;
+  selfPlay: boolean;
 }
 
 export function PlayExtrasCards(props: PlayExtrasCardsProps) {
@@ -62,6 +63,7 @@ export function PlayExtrasCards(props: PlayExtrasCardsProps) {
     botTopChosen,
     botTopChosenInList,
     botTopMode,
+    selfPlay,
   } = props;
   return (
     <>
@@ -202,6 +204,7 @@ export function PlayExtrasCards(props: PlayExtrasCardsProps) {
               </Card>
             )}
 
+            {!selfPlay && (
             <Card className="bot-top-card">
               <CardHeader
                 icon={<Bot size={18} />}
@@ -266,6 +269,7 @@ export function PlayExtrasCards(props: PlayExtrasCardsProps) {
               )}
               </div>
             </Card>
+            )}
     </>
   );
 }

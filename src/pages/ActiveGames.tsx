@@ -35,12 +35,13 @@ function ActiveGameRow({
   onCancelDiscard: () => void;
   onDiscard: () => void;
 }) {
-  const legend = getLegend(game.legendId);
+  const isSelfPlay = game.selfPlay === true;
+  const legend = isSelfPlay ? null : getLegend(game.legendId);
   const activeBlendLegend = game.config.legends?.find((l) => l.percent > 0);
-  const blendLegend = legend ? null : getLegend(activeBlendLegend?.legendId);
+  const blendLegend = legend || isSelfPlay ? null : getLegend(activeBlendLegend?.legendId);
   const portrait = legendPortrait(legend?.id ?? blendLegend?.id);
   const accent = legend?.accent ?? blendLegend?.accent;
-  const yourTurn = isPlayersTurn(game);
+  const yourTurn = !isSelfPlay && isPlayersTurn(game);
   const last = game.moves[game.moves.length - 1];
   const moveCount = Math.ceil(game.moves.length / 2);
 
@@ -56,8 +57,9 @@ function ActiveGameRow({
         <span className="active-game-info">
           <span className="active-game-name">
             <strong>{game.botName}</strong>
-            <Badge tone="neutral">You: {game.playerColor === 'w' ? 'White' : 'Black'}</Badge>
+            {!isSelfPlay && <Badge tone="neutral">You: {game.playerColor === 'w' ? 'White' : 'Black'}</Badge>}
             {legend && <Badge tone="green">Legend bot</Badge>}
+            {isSelfPlay && <Badge tone="neutral">Self-play</Badge>}
           </span>
           <span className="active-game-meta">
             {moveCount ? `${moveCount} move${moveCount === 1 ? '' : 's'}` : 'No moves yet'} ·{' '}
@@ -65,7 +67,7 @@ function ActiveGameRow({
           </span>
         </span>
         <span
-          className={`active-game-turn ${yourTurn ? 'is-you' : 'is-bot'}`}
+          className={`active-game-turn ${isSelfPlay ? 'is-self' : yourTurn ? 'is-you' : 'is-bot'}`}
           title={`${turnColorLabel(game.turn)}`}
         >
           <i aria-hidden="true" /> {turnLabel(game)}
@@ -84,7 +86,7 @@ function ActiveGameRow({
           type="button"
           className="icon-btn active-game-discard"
           onClick={onAskDiscard}
-          aria-label={`Discard game against ${game.botName}`}
+          aria-label={isSelfPlay ? 'Discard this game' : `Discard game against ${game.botName}`}
           title="Discard this game"
         >
           <Trash2 size={15} />
@@ -135,7 +137,7 @@ export function ActiveGames({ onNavigate }: { onNavigate: (page: PageId, opts?: 
             title="No active games"
             action={
               <Button variant="primary" onClick={() => onNavigate('play')}>
-                <PlayIcon size={16} /> Go to Play
+                <PlayIcon size={16} /> New Game
               </Button>
             }
           >

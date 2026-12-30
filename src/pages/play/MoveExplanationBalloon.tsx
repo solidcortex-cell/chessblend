@@ -7,6 +7,7 @@ import type { ExplanationView, PlayMove } from './playCore';
 
 export interface MoveExplanationBalloonProps {
   explanationView: ExplanationView | null;
+  selfPlay: boolean;
   botColor: Color;
   botName: string;
   tacticsOpen: boolean;
@@ -22,6 +23,7 @@ export interface MoveExplanationBalloonProps {
 export function MoveExplanationBalloon(props: MoveExplanationBalloonProps) {
   const {
     explanationView,
+    selfPlay,
     botColor,
     botName,
     tacticsOpen,
@@ -51,7 +53,7 @@ export function MoveExplanationBalloon(props: MoveExplanationBalloonProps) {
                     <div className="move-balloon-head">
                       <span className="move-balloon-title">
                         <Lightbulb size={15} />
-                        <span className="eyebrow">{shownMove.color === botColor ? `${botName} · explanation` : 'Move explanation'}</span>
+                        <span className="eyebrow">{!selfPlay && shownMove.color === botColor ? `${botName} · explanation` : 'Move explanation'}</span>
                         <strong>{moveLabel(shownPly, shownMove.san)}</strong>
                         {shownExp && <Badge tone={tone}>{MOVE_CLASS_LABEL[shownExp.cls]}</Badge>}
                         {shownExp && (

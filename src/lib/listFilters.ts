@@ -23,9 +23,14 @@ export function matchesQuery(query: string, ...fields: (string | number | null |
 
 export function filterActiveGames(games: ActiveGame[], query: string, turn: TurnFilter): ActiveGame[] {
   return games.filter((game) => {
-    const yourTurn = game.turn === game.playerColor;
-    if (turn === 'you' && !yourTurn) return false;
-    if (turn === 'bot' && yourTurn) return false;
+    if (game.selfPlay) {
+      // Local two-player games have no bot side, so they only match "all turns".
+      if (turn !== 'all') return false;
+    } else {
+      const yourTurn = game.turn === game.playerColor;
+      if (turn === 'you' && !yourTurn) return false;
+      if (turn === 'bot' && yourTurn) return false;
+    }
     const last = game.moves[game.moves.length - 1];
     return matchesQuery(
       query,

@@ -26,6 +26,7 @@ import { DIFFICULTIES, TIME_CLASSES, type BlendConfig, type Difficulty, type Sav
 import { TC_LABEL, type BlendMember, type BotInfo, type PlayState } from './playCore';
 
 export interface PlaySidePanelProps {
+  selfPlay: boolean;
   botName: string;
   botAccent: string | undefined;
   botPortrait: string | undefined;
@@ -75,6 +76,7 @@ export interface PlaySidePanelProps {
 
 export function PlaySidePanel(props: PlaySidePanelProps) {
   const {
+    selfPlay,
     botName,
     botAccent,
     botPortrait,
@@ -124,6 +126,25 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
   return (
           <aside className="play-side">
             <Card className="opponent-card">
+              {selfPlay ? (
+                <>
+                  <div className="opponent-head">
+                    <Avatar name="You" size={52} tone="linear-gradient(140deg, #56647c, #1a2230)" />
+                    <div className="opponent-id">
+                      <span className="eyebrow">Opponent</span>
+                      <div className="opponent-name-row">
+                        <h2>Yourself</h2>
+                      </div>
+                      <div className="opponent-badges">
+                        <Badge tone="green"><Swords size={12} /> Two-player local</Badge>
+                        <Badge tone="neutral">You play both sides</Badge>
+                      </div>
+                    </div>
+                  </div>
+                  <p className="moves-empty">Move the White and Black pieces yourself on the board. No bot moves and no premoves.</p>
+                </>
+              ) : (
+                <>
               <div className="opponent-head">
                 <Avatar name={botName} size={52} tone={botAccent} image={botPortrait} />
                 <div className="opponent-id">
@@ -302,12 +323,14 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                   </div>
                   <div className="opponent-actions">
                     <Button variant="secondary" size="sm" onClick={() => onNavigate('players')}>
-                      <SlidersHorizontal size={14} /> Edit blend on Players
+                      <SlidersHorizontal size={14} /> Edit custom opponent
                     </Button>
                     <Button variant="ghost" size="sm" onClick={() => onNavigate('analysis')}>
                       How Elo is estimated
                     </Button>
                   </div>
+                </>
+              )}
                 </>
               )}
             </Card>
@@ -406,6 +429,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
               )}
             </Card>
 
+            {!selfPlay && (
             <Card className="difficulty-card">
               <CardHeader icon={<Brain size={18} />} title="Difficulty" subtitle={`Maia-3 plays at Elo ${effectiveElo}; Stockfish filters unrealistic moves.`} />
               <div className="difficulty-grid" role="group" aria-label="Difficulty offset">
@@ -431,32 +455,47 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                 <span>Sharper play</span>
               </div>
             </Card>
+            )}
 
             <Card className="newgame-card">
-              <CardHeader icon={<Swords size={18} />} title="New game" subtitle="Settings apply when you start. Difficulty can change at any time." />
-              <label className="field">
-                <span>Opponent</span>
-                <select
-                  value={legendId ? `legend:${legendId}` : selectedBotId ? `bot:${selectedBotId}` : ''}
-                  onChange={(e) => selectOpponent(e.target.value)}
-                >
-                  <option value="">{customBlendName ? `${customBlendName} (current blend)` : 'Your blend (not a saved bot)'}</option>
-                  {bots.length > 0 && (
-                    <optgroup label="Saved bots">
-                      {bots.map((b) => (
-                        <option key={b.id} value={`bot:${b.id}`}>{b.name} · {formatDifficulty(b.difficulty)}</option>
+              <CardHeader
+                icon={<Swords size={18} />}
+                title="New game"
+                subtitle={selfPlay ? 'Start a new two-player local game.' : 'Settings apply when you start. Difficulty can change at any time.'}
+              />
+              {selfPlay ? (
+                <div className="field">
+                  <span>Opponent</span>
+                  <div className="self-play-opponent">
+                    <strong>Yourself</strong>
+                    <small>You play both White and Black</small>
+                  </div>
+                </div>
+              ) : (
+                <label className="field">
+                  <span>Opponent</span>
+                  <select
+                    value={legendId ? `legend:${legendId}` : selectedBotId ? `bot:${selectedBotId}` : ''}
+                    onChange={(e) => selectOpponent(e.target.value)}
+                  >
+                    <option value="">{customBlendName ? `${customBlendName} (current blend)` : 'Your blend (not a saved bot)'}</option>
+                    {bots.length > 0 && (
+                      <optgroup label="Saved bots">
+                        {bots.map((b) => (
+                          <option key={b.id} value={`bot:${b.id}`}>{b.name} · {formatDifficulty(b.difficulty)}</option>
+                        ))}
+                      </optgroup>
+                    )}
+                    <optgroup label="Legend bots">
+                      {LEGENDS.map((l) => (
+                        <option key={l.id} value={`legend:${l.id}`}>{l.name} · ≈{l.strength} Elo</option>
                       ))}
                     </optgroup>
-                  )}
-                  <optgroup label="Legend bots">
-                    {LEGENDS.map((l) => (
-                      <option key={l.id} value={`legend:${l.id}`}>{l.name} · ≈{l.strength} Elo</option>
-                    ))}
-                  </optgroup>
-                </select>
-              </label>
+                  </select>
+                </label>
+              )}
               <div className="field">
-                <span>Your side</span>
+                <span>{selfPlay ? 'Board side' : 'Your side'}</span>
                 <div className="segmented">
                   <button type="button" className={sideChoice === 'w' ? 'is-active' : ''} onClick={() => setSideChoice('w')}>White</button>
                   <button type="button" className={sideChoice === 'b' ? 'is-active' : ''} onClick={() => setSideChoice('b')}>Black</button>
@@ -473,6 +512,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
               )}
             </Card>
 
+            {!selfPlay && (
             <Card className="bot-decision-card">
               <CardHeader icon={<Bot size={18} />} title="Last bot decision" subtitle="Visible so you can see why the bot chose its move." />
               {!botInfo ? (
@@ -513,6 +553,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                 </div>
               )}
             </Card>
+            )}
           </aside>
   );
 }

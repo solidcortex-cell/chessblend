@@ -28,6 +28,7 @@ export interface PlayUnderboardProps {
   canHint: boolean;
   customBotMove: boolean;
   toggleCustomBotMove: () => void;
+  selfPlay: boolean;
   state: PlayState;
   activeViewPly: number | null;
   setClearMarksKey: Dispatch<SetStateAction<number>>;
@@ -53,6 +54,7 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
     canHint,
     customBotMove,
     toggleCustomBotMove,
+    selfPlay,
     state,
     activeViewPly,
     setClearMarksKey,
@@ -95,16 +97,18 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
                 >
                   {hintLoading ? <LoaderCircle size={15} className="spin" /> : <Lightbulb size={15} />} {hintLoading ? 'Finding hint…' : 'Hint'}
                 </Button>
-                <Button
-                  variant={customBotMove ? 'secondary' : 'ghost'}
-                  size="sm"
-                  aria-pressed={customBotMove}
-                  onClick={toggleCustomBotMove}
-                  disabled={state.status !== 'playing' || activeViewPly !== null}
-                  title="Make the bot's next move yourself"
-                >
-                  <Bot size={15} /> Custom bot move
-                </Button>
+                {!selfPlay && (
+                  <Button
+                    variant={customBotMove ? 'secondary' : 'ghost'}
+                    size="sm"
+                    aria-pressed={customBotMove}
+                    onClick={toggleCustomBotMove}
+                    disabled={state.status !== 'playing' || activeViewPly !== null}
+                    title="Make the bot's next move yourself"
+                  >
+                    <Bot size={15} /> Custom bot move
+                  </Button>
+                )}
                 <Button variant="ghost" size="sm" onClick={() => setClearMarksKey((k) => k + 1)} title="Remove your arrows and highlights">
                   <Eraser size={15} /> Clear marks
                 </Button>
@@ -115,9 +119,9 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
               </Button>
               <span className="play-underboard-hint">
                 <Info size={14} />{' '}
-                Drag or tap to move. On the bot’s turn, drag your piece to queue a premove. Drag from an empty square
-                (or right-drag) to draw an arrow. Click an empty square to highlight it. Right-click the board to clear
-                arrows and highlights.
+                {selfPlay
+                  ? 'Drag or tap to move either side. Drag from an empty square (or right-drag) to draw an arrow. Click an empty square to highlight it. Right-click the board to clear arrows and highlights.'
+                  : 'Drag or tap to move. On the bot’s turn, drag your piece to queue a premove. Drag from an empty square (or right-drag) to draw an arrow. Click an empty square to highlight it. Right-click the board to clear arrows and highlights.'}
               </span>
               {hintForFen && canHint && (
                 <span className="hint-note" role="status">
@@ -125,7 +129,7 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
                 </span>
               )}
               {hintError && <span className="hint-error" role="alert">{hintError}</span>}
-              {customBotMove && state.status === 'playing' && (
+              {!selfPlay && customBotMove && state.status === 'playing' && (
                 <span className="custom-move-note" role="status">
                   <Bot size={14} />{' '}
                   {live && state.turn === state.botColor

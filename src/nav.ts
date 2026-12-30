@@ -11,4 +11,8 @@ export interface NavOptions {
   gameId?: string;
   /** Preselect and play a saved custom blend on the Play page. */
   botId?: string;
+  /** Start a new game directly against the current blend builder opponent. */
+  blend?: boolean;
+  /** Start a local two-player game where the player moves both sides. */
+  selfPlay?: boolean;
 }

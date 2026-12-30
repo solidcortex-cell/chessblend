@@ -88,6 +88,13 @@ describe('list filters', () => {
     expect(filterActiveGames(games, 'd4', 'all').map((g) => g.id)).toEqual(['b']);
   });
 
+  it('shows local two-player games only under all turns', () => {
+    const self = activeGame({ id: 's', selfPlay: true, botName: 'Yourself', turn: 'b', playerColor: 'w' });
+    expect(filterActiveGames([self], '', 'all').map((g) => g.id)).toEqual(['s']);
+    expect(filterActiveGames([self], '', 'you')).toHaveLength(0);
+    expect(filterActiveGames([self], '', 'bot')).toHaveLength(0);
+  });
+
   it('filters history games by result and search text', () => {
     const games = [
       historyGame({ id: 'a', botName: 'Kasparov', result: 'win' }),

@@ -64,6 +64,7 @@ import {
   type PlayState,
   commitMoveState,
   makeInitialState,
+  outcomeForSelfResignation,
   playGameEndSound,
 } from './play/playCore';
 import { EvalBar, PositionFactors, useBoardEval } from '../components/BoardEval';
@@ -72,18 +73,23 @@ import { PlayUnderboard } from './play/PlayUnderboard';
 import { PlayExtrasCards } from './play/PlayExtrasCards';
 import { PlaySidePanel } from './play/PlaySidePanel';
 import { PlayModals } from './play/PlayModals';
+import { NewGameSetup, type NewGameStartInput } from './play/NewGameSetup';
 export function Play({
   onNavigate,
   initialLegendId,
   initialColor,
   initialGameId,
   initialBotId,
+  initialBlend,
+  initialSelfPlay,
 }: {
   onNavigate: (page: PageId, opts?: NavOptions) => void;
   initialLegendId?: string;
   initialColor?: 'w' | 'b' | 'random';
   initialGameId?: string;
   initialBotId?: string;
+  initialBlend?: boolean;
+  initialSelfPlay?: boolean;
 }) {
   const {
     accounts,
@@ -97,6 +103,10 @@ export function Play({
     removeHistoryGame,
   } = useApp();
 
+  // Plain Play navigation (sidebar New Game, New game buttons) opens setup.
+  // Explicit options resume a game or start one directly.
+  const hasDirectStart = Boolean(initialGameId || initialLegendId || initialBotId || initialSelfPlay || initialBlend);
+
   const [config, setConfig] = useState<BlendConfig>(() => defaultBlendConfig());
   const [configReady, setConfigReady] = useState(false);
   const [difficulty, setDifficulty] = useState<Difficulty>(0);
@@ -104,6 +114,8 @@ export function Play({
   const [selectedBotId, setSelectedBotId] = useState('');
   const [blendInfoOpen, setBlendInfoOpen] = useState(false);
   const [legendId, setLegendId] = useState<string | null>(null);
+  const [selfPlay, setSelfPlay] = useState(false);
+  const [setupMode, setSetupMode] = useState(!hasDirectStart);
   const [sideChoice, setSideChoice] = useState<'w' | 'b' | 'random'>('w');
   const [flipped, setFlipped] = useState(false);
 
@@ -112,6 +124,8 @@ export function Play({
   const abortRef = useRef<AbortController | null>(null);
   const botBusyRef = useRef(false);
   const stateRef = useRef<PlayState | null>(null);
+  const selfPlayRef = useRef(false);
+  selfPlayRef.current = selfPlay;
   const pageRef = useRef<HTMLDivElement>(null);
   const activeIdRef = useRef('');
   if (!activeIdRef.current) activeIdRef.current = newActiveGameId();
@@ -127,7 +141,7 @@ export function Play({
   const [engineError, setEngineError] = useState<string | null>(null);
   const [botInfo, setBotInfo] = useState<BotInfo | null>(null);
   const [botPreview, setBotPreview] = useState<BotDecisionPreview | null>(null);
-  const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string; custom?: boolean } | null>(null);
+  const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string; custom?: boolean; color?: Color } | null>(null);
   const [viewPly, setViewPly] = useState<number | null>(null);
   const viewPlyRef = useRef<number | null>(null);
   viewPlyRef.current = viewPly;
@@ -218,6 +232,9 @@ export function Play({
     setDifficulty(isDifficulty(saved.difficulty) ? saved.difficulty : 0);
     setActiveBotName(saved.activeBotName);
     setSelectedBotId(saved.selectedBotId);
+    const savedSelfPlay = saved.selfPlay === true;
+    selfPlayRef.current = savedSelfPlay;
+    setSelfPlay(savedSelfPlay);
     const savedLegend = getLegend(saved.legendId);
     setLegendId(savedLegend ? savedLegend.id : null);
     setTcOverrides(saved.tcOverrides ?? {});
@@ -277,70 +294,130 @@ export function Play({
     return true;
   };
 
+  const defaultDifficulty = (): Difficulty => (isDifficulty(settings.defaultDifficulty) ? settings.defaultDifficulty : 0);
+
+  /** Apply a chosen opponent (legend, saved blend or current builder blend). */
+  const applyOpponent = (
+    choice:
+      | { kind: 'legend'; legendId: string; difficulty?: Difficulty }
+      | { kind: 'blend'; botId?: string; difficulty?: Difficulty },
+  ): boolean => {
+    setTcOverrides({});
+    if (choice.kind === 'legend') {
+      const chosen = getLegend(choice.legendId);
+      if (!chosen) return false;
+      setLegendId(chosen.id);
+      setActiveBotName(null);
+      setSelectedBotId('');
+      setConfig(loadBuilderConfig(accounts));
+      setDifficulty(choice.difficulty ?? defaultDifficulty());
+      try {
+        localStorage.setItem(SELECTED_LEGEND_KEY, chosen.id);
+        localStorage.removeItem(SELECTED_BOT_KEY);
+      } catch {
+        /* ignore storage errors */
+      }
+      return true;
+    }
+    setLegendId(null);
+    try {
+      localStorage.removeItem(SELECTED_LEGEND_KEY);
+    } catch {
+      /* ignore storage errors */
+    }
+    if (choice.botId) {
+      const bot = bots.find((item) => item.id === choice.botId);
+      if (!bot) return false;
+      const cleaned = normalizeBlendConfig(accounts, bot.config);
+      if (!blendEntryCount(cleaned)) return false;
+      setConfig(cleaned);
+      setActiveBotName(bot.name);
+      setSelectedBotId(bot.id);
+      setDifficulty(choice.difficulty ?? (isDifficulty(bot.difficulty) ? bot.difficulty : 0));
+      try {
+        localStorage.setItem(SELECTED_BOT_KEY, bot.id);
+      } catch {
+        /* ignore storage errors */
+      }
+      return true;
+    }
+    // Current builder blend, including its excluded time controls.
+    setSelectedBotId('');
+    setActiveBotName(null);
+    setConfig(loadBuilderConfig(accounts));
+    setDifficulty(choice.difficulty ?? defaultDifficulty());
+    try {
+      localStorage.removeItem(SELECTED_BOT_KEY);
+    } catch {
+      /* ignore storage errors */
+    }
+    return true;
+  };
+
   /* ------------------------- bot configuration loading ------------------------ */
   useEffect(() => {
     if (!ready || configReady) return;
+    const showSetup = () => {
+      selfPlayRef.current = false;
+      setSelfPlay(false);
+      setSetupMode(true);
+      setConfigReady(true);
+    };
+    if (!hasDirectStart) {
+      // New Game shows only the match setup. Do not load or resume an ongoing game here.
+      showSetup();
+      return;
+    }
     if (initialGameId) {
       const saved = activeGames.find((g) => g.id === initialGameId);
       if (saved && resumeActiveGame(saved)) {
         setConfigReady(true);
         return;
       }
+      showSetup();
+      return;
     }
-    let nextConfig = defaultBlendConfig(accounts);
-    let nextDiff: Difficulty = isDifficulty(settings.defaultDifficulty) ? settings.defaultDifficulty : 0;
-    let nextName: string | null = null;
-    let nextBotId = '';
-    let nextLegendId: string | null = null;
-    try {
-      const requestedLegend = getLegend(initialLegendId);
-      const savedLegend = requestedLegend ?? getLegend(localStorage.getItem(SELECTED_LEGEND_KEY));
-      if (savedLegend) {
-        nextLegendId = savedLegend.id;
-        nextDiff = 0;
-        localStorage.setItem(SELECTED_LEGEND_KEY, savedLegend.id);
-        localStorage.removeItem(SELECTED_BOT_KEY);
-      } else {
-        const requestedBot = initialBotId ? bots.find((b) => b.id === initialBotId) : null;
-        const savedId = requestedBot ? requestedBot.id : localStorage.getItem(SELECTED_BOT_KEY);
-        const bot = requestedBot ?? bots.find((b) => b.id === savedId);
-        if (bot) {
-          const cleaned = normalizeBlendConfig(accounts, bot.config);
-          if (blendEntryCount(cleaned)) {
-            nextConfig = cleaned;
-            nextDiff = isDifficulty(bot.difficulty) ? bot.difficulty : 0;
-            nextName = bot.name;
-            nextBotId = bot.id;
-            localStorage.setItem(SELECTED_BOT_KEY, bot.id);
-            localStorage.removeItem(SELECTED_LEGEND_KEY);
-          }
-        } else {
-          // Use the blend currently built on the Players page, including its
-          // excluded time controls, so "Your blend" matches what you configured.
-          nextConfig = loadBuilderConfig(accounts);
-        }
-      }
-    } catch {
-      /* ignore storage errors */
-    }
-    if (!blendEntryCount(nextConfig) && accounts.length) nextConfig = defaultBlendConfig(accounts);
-    setConfig(nextConfig);
-    setDifficulty(nextDiff);
-    setActiveBotName(nextName);
-    setSelectedBotId(nextBotId);
-    setLegendId(nextLegendId);
-    setTcOverrides({});
-    setConfigReady(true);
-    // A legend picked on Play Bot, or a saved blend picked on History,
-    // starts a new game right away.
-    if (
-      (initialLegendId && nextLegendId === initialLegendId) ||
-      (initialBotId && nextBotId === initialBotId)
-    ) {
+    if (initialSelfPlay) {
       const color = initialColor ?? 'w';
+      selfPlayRef.current = true;
+      setSelfPlay(true);
       setSideChoice(color);
-      startNewGame(color);
+      setConfigReady(true);
+      startNewGame(color, true);
+      return;
     }
+    let applied = false;
+    if (initialBlend) {
+      setTcOverrides({});
+      setLegendId(null);
+      setSelectedBotId('');
+      setActiveBotName(null);
+      setDifficulty(defaultDifficulty());
+      try {
+        localStorage.removeItem(SELECTED_BOT_KEY);
+        localStorage.removeItem(SELECTED_LEGEND_KEY);
+      } catch {
+        /* ignore storage errors */
+      }
+      let nextConfig = loadBuilderConfig(accounts);
+      if (!blendEntryCount(nextConfig) && accounts.length) nextConfig = defaultBlendConfig(accounts);
+      setConfig(nextConfig);
+      applied = true;
+    } else if (initialLegendId) {
+      applied = applyOpponent({ kind: 'legend', legendId: initialLegendId });
+    } else if (initialBotId) {
+      applied = applyOpponent({ kind: 'blend', botId: initialBotId });
+    }
+    if (!applied) {
+      showSetup();
+      return;
+    }
+    selfPlayRef.current = false;
+    setSelfPlay(false);
+    const color = initialColor ?? 'w';
+    setSideChoice(color);
+    setConfigReady(true);
+    startNewGame(color, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, configReady]);
 
@@ -380,18 +457,20 @@ export function Play({
   const activeShares = blend.accountShares.filter((a) => a.share > 0);
   const activeLegendShares = blend.legendShares.filter((l) => l.share > 0);
   const blendNames = [...activeLegendShares.map((l) => l.name), ...activeShares.map((a) => a.name)];
-  const customBlendName = legend ? '' : activeBotName?.trim() || config.name?.trim() || '';
-  const botName = legend
-    ? legend.name
-    : customBlendName ||
-      (blendNames.length === 0
-        ? 'Maia baseline'
-        : blendNames.length === 1
-          ? blendNames[0]
-          : `${blendNames[0]} + ${blendNames.length - 1} more`);
-  const pageTitle = legend ? `Face ${legend.name}` : customBlendName ? `Face ${customBlendName}` : 'Face your blend';
-  const botPortrait = legend ? legendPortrait(legend.id) : legendPortrait(activeLegendShares[0]?.legendId);
-  const botAccent = legend?.accent ?? activeLegendShares[0]?.accent;
+  const customBlendName = legend || selfPlay ? '' : activeBotName?.trim() || config.name?.trim() || '';
+  const botName = selfPlay
+    ? 'Yourself'
+    : legend
+      ? legend.name
+      : customBlendName ||
+        (blendNames.length === 0
+          ? 'Maia baseline'
+          : blendNames.length === 1
+            ? blendNames[0]
+            : `${blendNames[0]} + ${blendNames.length - 1} more`);
+  const pageTitle = selfPlay ? 'Play yourself' : legend ? `Face ${legend.name}` : customBlendName ? `Face ${customBlendName}` : 'Face your blend';
+  const botPortrait = selfPlay ? undefined : legend ? legendPortrait(legend.id) : legendPortrait(activeLegendShares[0]?.legendId);
+  const botAccent = selfPlay ? undefined : legend?.accent ?? activeLegendShares[0]?.accent;
   const blendMembers = useMemo(() => {
     const accountById = new Map(accounts.map((a) => [a.id, a]));
     const weightByAccount = new Map<string, number>();
@@ -462,13 +541,20 @@ export function Play({
   };
 
   /* ----------------------------- game lifecycle ------------------------------ */
-  const startNewGame = (playerColorInput: 'w' | 'b' | 'random') => {
+  const startNewGame = (playerColorInput: 'w' | 'b' | 'random', mode: boolean = selfPlayRef.current) => {
     const token = ++tokenRef.current;
     activeIdRef.current = newActiveGameId();
     activeCreatedRef.current = Date.now();
     abortRef.current?.abort();
     abortRef.current = null;
     botBusyRef.current = false;
+    selfPlayRef.current = mode;
+    setSelfPlay(mode);
+    if (mode) {
+      setLegendId(null);
+      setSelectedBotId('');
+      setActiveBotName(null);
+    }
     const playerColor: Color = playerColorInput === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : playerColorInput;
     chessRef.current = new Chess();
     setThinking(false);
@@ -517,74 +603,36 @@ export function Play({
     startNewGame(nextColor);
   };
 
-  const selectOpponent = (value: string) => {
-    setTcOverrides({});
-    if (value.startsWith('legend:')) {
-      const legendChoice = getLegend(value.slice('legend:'.length));
-      if (!legendChoice) return;
-      setLegendId(legendChoice.id);
-      setActiveBotName(null);
-      setSelectedBotId('');
-      setDifficulty(isDifficulty(settings.defaultDifficulty) ? settings.defaultDifficulty : 0);
-      try {
-        localStorage.setItem(SELECTED_LEGEND_KEY, legendChoice.id);
-        localStorage.removeItem(SELECTED_BOT_KEY);
-      } catch {
-        /* ignore */
-      }
-      startNewGame(sideChoice);
-      return;
-    }
-    setLegendId(null);
-    try {
-      localStorage.removeItem(SELECTED_LEGEND_KEY);
-    } catch {
-      /* ignore */
-    }
-    if (value.startsWith('bot:')) {
-      selectSavedBot(value.slice('bot:'.length));
-      return;
-    }
-    // Back to the current blend.
-    try {
-      localStorage.removeItem(SELECTED_BOT_KEY);
-    } catch {
-      /* ignore */
-    }
-    setSelectedBotId('');
-    setActiveBotName(null);
-    setConfig(loadBuilderConfig(accounts));
-    setDifficulty(isDifficulty(settings.defaultDifficulty) ? settings.defaultDifficulty : 0);
-    startNewGame(sideChoice);
-  };
-
-  const selectSavedBot = (id: string) => {
-    setLegendId(null);
-    setTcOverrides({});
-    try {
-      localStorage.removeItem(SELECTED_LEGEND_KEY);
-    } catch {
-      /* ignore */
-    }
-    const bot = bots.find((b) => b.id === id);
-    if (!bot) {
+  /** Start a fresh match from the New Game setup screen. */
+  const startFromSetup = (input: NewGameStartInput) => {
+    setSideChoice(input.color);
+    if (input.kind === 'self') {
+      setLegendId(null);
       setSelectedBotId('');
       setActiveBotName(null);
       setConfig(loadBuilderConfig(accounts));
-      setDifficulty(isDifficulty(settings.defaultDifficulty) ? settings.defaultDifficulty : 0);
-      startNewGame(sideChoice);
+      setDifficulty(defaultDifficulty());
+      startNewGame(input.color, true);
+      setSetupMode(false);
       return;
     }
-    setConfig(normalizeBlendConfig(accounts, bot.config));
-    setDifficulty(isDifficulty(bot.difficulty) ? bot.difficulty : 0);
-    setActiveBotName(bot.name);
-    setSelectedBotId(bot.id);
-    try {
-      localStorage.setItem(SELECTED_BOT_KEY, bot.id);
-    } catch {
-      /* ignore */
-    }
-    startNewGame(sideChoice);
+    const applied =
+      input.kind === 'legend'
+        ? applyOpponent({ kind: 'legend', legendId: input.legendId, difficulty: input.difficulty })
+        : applyOpponent({ kind: 'blend', botId: input.botId, difficulty: input.difficulty });
+    if (!applied) return;
+    startNewGame(input.color, false);
+    setSetupMode(false);
+  };
+
+  const selectOpponent = (value: string) => {
+    const applied = value.startsWith('legend:')
+      ? applyOpponent({ kind: 'legend', legendId: value.slice('legend:'.length) })
+      : value.startsWith('bot:')
+        ? applyOpponent({ kind: 'blend', botId: value.slice('bot:'.length) })
+        : applyOpponent({ kind: 'blend' });
+    if (!applied) return;
+    startNewGame(sideChoice, false);
   };
 
   const resign = () => {
@@ -594,6 +642,13 @@ export function Play({
 
   const confirmResign = () => {
     setResignOpen(false);
+    const cur = stateRef.current;
+    if (!cur || cur.status !== 'playing') return;
+    if (selfPlayRef.current) {
+      const outcome = outcomeForSelfResignation(cur.turn, cur.playerColor);
+      finishWithOutcome(outcome.outcome, outcome.title, outcome.reason, outcome.termination);
+      return;
+    }
     finishWithOutcome('loss', 'You resigned', 'You resigned the game', 'resignation');
   };
 
@@ -625,13 +680,14 @@ export function Play({
     }
     const openingName = classifyOpening(cur.moves.slice(0, Math.min(ply, 24)).map((m) => m.san))?.name ?? null;
     const move = cur.moves[ply - 1];
+    const self = selfPlayRef.current;
     explainMove({
       fenBefore,
       san: move.san,
       uci: move.uci,
       ply,
       openingName,
-      mover: move.color === cur.botColor ? 'bot' : 'player',
+      mover: !self && move.color === cur.botColor ? 'bot' : 'player',
       moverName: botName,
       evaluate: (fen, depth) => getStockfish().evaluate(fen, depth),
       depth: 9,
@@ -710,17 +766,20 @@ export function Play({
   // Keep the ongoing game in the Active games list after each move or setting
   // change. A finished game leaves the list.
   useEffect(() => {
-    if (!ready || !configReady) return;
+    if (!ready || !configReady || setupMode) return;
     const id = activeIdRef.current;
     if (!id) return;
     if (state.status === 'over') {
       removeActiveGame(id);
       return;
     }
-    // A game is listed after its first move. The one exception is a started
-    // game where the bot is already to move (for example you took Black and
-    // the bot has not replied yet), so it can still be found and resumed.
-    if (state.moves.length === 0 && state.turn !== state.botColor) return;
+    // A game is listed after its first move. The one exception is a bot game
+    // where the bot is already to move, so it can still be found and resumed.
+    if (selfPlay) {
+      if (state.moves.length === 0) return;
+    } else if (state.moves.length === 0 && state.turn !== state.botColor) {
+      return;
+    }
     saveActiveGame({
       id,
       createdAt: activeCreatedRef.current || Date.now(),
@@ -741,13 +800,14 @@ export function Play({
       tcOverrides,
       sideChoice,
       botInfo,
+      selfPlay,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, botInfo, config, difficulty, tcOverrides, legendId, selectedBotId, activeBotName, botName, sideChoice, ready, configReady]);
+  }, [state, botInfo, config, difficulty, tcOverrides, legendId, selectedBotId, activeBotName, botName, sideChoice, ready, configReady, selfPlay, setupMode]);
 
   /* ------------------------------ post-game review --------------------------- */
   useEffect(() => {
-    if (state.status !== 'over' || !ready || !configReady) return;
+    if (state.status !== 'over' || !ready || !configReady || selfPlay || setupMode) return;
     const cur = stateRef.current;
     if (!cur || !cur.result) return;
     const token = cur.token;
@@ -821,12 +881,12 @@ export function Play({
       controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.status, state.token, ready, configReady]);
+  }, [state.status, state.token, ready, configReady, selfPlay]);
 
   /* ------------------------------ finished games ----------------------------- */
   // Keep one compact record for every finished game so History can list it.
   useEffect(() => {
-    if (!ready || !configReady) return;
+    if (!ready || !configReady || setupMode) return;
     const cur = stateRef.current;
     if (!cur || cur.status !== 'over' || !cur.result) return;
     const id = activeIdRef.current;
@@ -846,17 +906,19 @@ export function Play({
       reason: cur.result.reason,
       termination: cur.result.termination,
       moves: cur.moves,
+      selfPlay,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.status, state.token, ready, configReady]);
+  }, [state.status, state.token, ready, configReady, selfPlay]);
 
   /* --------------------------- player move handling -------------------------- */
   const handlePlayerMove = (from: string, to: string) => {
     const cur = stateRef.current;
     if (!cur || cur.status !== 'playing' || viewPly !== null) return;
-    const custom = cur.turn === cur.botColor;
+    const self = selfPlayRef.current;
+    const custom = !self && cur.turn === cur.botColor;
     if (custom && !customBotMove) return;
-    if (!custom && cur.turn !== cur.playerColor) return;
+    if (!self && !custom && cur.turn !== cur.playerColor) return;
     const chess = chessRef.current;
     const candidates = chess.moves({ verbose: true }).filter((m) => m.from === from && m.to === to);
     if (!candidates.length) {
@@ -864,7 +926,7 @@ export function Play({
       return;
     }
     if (candidates.some((m) => m.promotion)) {
-      setPendingPromotion({ from, to, custom });
+      setPendingPromotion({ from, to, custom, color: cur.turn });
       return;
     }
     commitLocalMove(from, to, undefined, custom);
@@ -874,8 +936,10 @@ export function Play({
   const commitLocalMove = (from: string, to: string, promotion?: 'q' | 'r' | 'b' | 'n', custom = false) => {
     const cur = stateRef.current;
     if (!cur || cur.status !== 'playing') return;
-    if (custom ? cur.turn !== cur.botColor : cur.turn !== cur.playerColor) return;
+    const self = selfPlayRef.current;
+    if (!self && (custom ? cur.turn !== cur.botColor : cur.turn !== cur.playerColor)) return;
     const chess = chessRef.current;
+    if (self && cur.turn !== chess.turn()) return;
     let move: Move;
     try {
       move = chess.move({ from, to, promotion } as any);
@@ -883,7 +947,7 @@ export function Play({
       playSound('illegal', settings.sound);
       return;
     }
-    const next = commitMoveState(cur, chess, move);
+    const next = commitMoveState(cur, chess, move, self);
     commit(next);
     setTacticsPly(null);
     setBotHold(false);
@@ -928,7 +992,7 @@ export function Play({
   /* ------------------------------ premoves ---------------------------------- */
   const handlePremove = (from: string, to: string) => {
     const cur = stateRef.current;
-    if (!cur || cur.status !== 'playing' || cur.turn !== cur.botColor || customBotMove) return;
+    if (!cur || cur.status !== 'playing' || cur.turn !== cur.botColor || customBotMove || selfPlayRef.current) return;
     if (from === to) return;
     const move: { from: string; to: string } = { from, to };
     const same = cur.premove?.from === from && cur.premove?.to === to;
@@ -939,7 +1003,7 @@ export function Play({
 
   /* ------------------------------- bot turn --------------------------------- */
   const runBotMove = async (token: number) => {
-    if (botBusyRef.current) return;
+    if (botBusyRef.current || selfPlayRef.current) return;
     const cur = stateRef.current;
     if (!cur || cur.status !== 'playing' || cur.turn !== cur.botColor || cur.token !== token) return;
     botBusyRef.current = true;
@@ -1033,13 +1097,13 @@ export function Play({
 
   // Trigger the bot whenever it is its turn and no request is in flight.
   useEffect(() => {
-    if (!ready || !configReady || botHold || customBotMove) return;
+    if (selfPlay || !ready || !configReady || botHold || customBotMove) return;
     const cur = stateRef.current;
     if (!cur || cur.status !== 'playing' || cur.turn !== cur.botColor) return;
     if (botBusyRef.current) return;
     void runBotMove(cur.token);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.fen, state.status, state.turn, state.token, configReady, ready, botHold, customBotMove]);
+  }, [state.fen, state.status, state.turn, state.token, configReady, ready, botHold, customBotMove, selfPlay]);
 
   // Clean up on unmount.
   useEffect(() => {
@@ -1064,7 +1128,7 @@ export function Play({
   const totalPlies = state.moves.length;
   const activeViewPly = viewPly !== null ? Math.min(viewPly, totalPlies) : null;
   const displayFen = activeViewPly !== null ? replay.positions[activeViewPly] ?? state.fen : state.fen;
-  const evalView = useBoardEval(displayFen, showEval && ready && configReady);
+  const evalView = useBoardEval(displayFen, showEval && ready && configReady && !setupMode);
   const displayLastMove =
     activeViewPly !== null
       ? activeViewPly > 0
@@ -1073,9 +1137,17 @@ export function Play({
       : state.lastMove;
   const viewingHistory = activeViewPly !== null && activeViewPly < totalPlies;
   const live = state.status === 'playing' && activeViewPly === null;
-  const customBotActive = customBotMove && live && state.turn === state.botColor;
-  const movableColor: Color | null = customBotActive ? state.botColor : live && state.turn === state.playerColor ? state.playerColor : null;
-  const premoveColor: Color | null = live && state.turn === state.botColor && !customBotMove ? state.playerColor : null;
+  const customBotActive = !selfPlay && customBotMove && live && state.turn === state.botColor;
+  const movableColor: Color | null = live
+    ? selfPlay
+      ? state.turn
+      : customBotActive
+        ? state.botColor
+        : state.turn === state.playerColor
+          ? state.playerColor
+          : null
+    : null;
+  const premoveColor: Color | null = !selfPlay && live && state.turn === state.botColor && !customBotMove ? state.playerColor : null;
   const orientation: Color = flipped ? (state.playerColor === 'w' ? 'b' : 'w') : state.playerColor;
 
   const pairs: { no: number; white?: { san: string; idx: number }; black?: { san: string; idx: number } }[] = [];
@@ -1224,7 +1296,7 @@ export function Play({
     if (cur.status === 'over') removeHistoryGame(activeIdRef.current);
     const last = kept[kept.length - 1];
     chessRef.current = chess;
-    const holdBot = chess.turn() === cur.botColor && kept.length > 0 && !chess.isGameOver();
+    const holdBot = !selfPlayRef.current && chess.turn() === cur.botColor && kept.length > 0 && !chess.isGameOver();
     setBotHold(holdBot);
     commit({
       ...cur,
@@ -1311,7 +1383,7 @@ export function Play({
   })();
   const botPreviewLive =
     botPreview && live && state.turn === state.botColor && botPreview.fen === state.fen ? botPreview : null;
-  const botThinkingNow = live && state.turn === state.botColor && !customBotMove && !botHold && !botPreviewLive;
+  const botThinkingNow = !selfPlay && live && state.turn === state.botColor && !customBotMove && !botHold && !botPreviewLive;
   const botTopChoices = botPreviewLive
     ? topBotMoves(botPreviewLive.decision, botPreviewLive.uci, 3)
     : botInfo
@@ -1340,7 +1412,7 @@ export function Play({
       : null;
   const botTopChosenInList = botTopChosen ? botTopChoices.some((c) => c.uci === botTopChosen.uci) : true;
   const hintForFen = hint && hint.fen === displayFen ? hint : null;
-  const canHint = live && state.turn === state.playerColor;
+  const canHint = live && (selfPlay || state.turn === state.playerColor);
 
   const clearHint = () => {
     hintRequestRef.current++;
@@ -1477,16 +1549,30 @@ export function Play({
   // For the result modal's material count.
   const result = state.result;
 
+  if (setupMode) {
+    return (
+      <NewGameSetup
+        accounts={accounts}
+        bots={bots}
+        defaultDifficulty={defaultDifficulty()}
+        onStart={startFromSetup}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
   return (
     <div className="page page-play" ref={pageRef}>
       <div className="page-header">
         <div>
-          <div className="eyebrow">Play</div>
+          <div className="eyebrow">New Game</div>
           <h1 className="page-title">{pageTitle}</h1>
           <p className="page-subtitle">
-            {legend
-              ? `A stylised legend bot: it opens with ${legend.name}'s signature lines, then plays with Maia-3 human move predictions and a Stockfish quality check at the bot strength of about ${legend.strength} Elo.`
-              : `${customBlendName ? `${customBlendName}: ` : ''}${blend.style.summary} Every bot move combines Maia-3 human move predictions at the blended Elo, the players' learned history, and a Stockfish quality check for the chosen difficulty.`}
+            {selfPlay
+              ? 'Two-player local game. You control both White and Black on this device.'
+              : legend
+                ? `A stylised legend bot: it opens with ${legend.name}'s signature lines, then plays with Maia-3 human move predictions and a Stockfish quality check at the bot strength of about ${legend.strength} Elo.`
+                : `${customBlendName ? `${customBlendName}: ` : ''}${blend.style.summary} Every bot move combines Maia-3 human move predictions at the blended Elo, the players' learned history, and a Stockfish quality check for the chosen difficulty.`}
           </p>
         </div>
         <div className="page-actions">
@@ -1503,26 +1589,39 @@ export function Play({
             <div className="play-stage-group">
             <div className="play-board-card">
               <div className={`player-bar opponent-bar ${topActive ? 'is-active' : ''}`}>
-                <Avatar name={botName} size={42} tone={botAccent} image={botPortrait} />
+                <Avatar
+                  name={selfPlay ? 'You' : botName}
+                  size={42}
+                  tone={selfPlay ? 'linear-gradient(140deg, #56647c, #1a2230)' : botAccent}
+                  image={botPortrait}
+                />
                 <div className="player-bar-info">
                   <div className="player-bar-name">
-                    <strong>{botName}</strong>
-                    {customBlendName && blendMembers.length > 0 && (
-                      <button
-                        type="button"
-                        className="blend-help-btn"
-                        onClick={() => setBlendInfoOpen(true)}
-                        aria-label={`Show what ${customBlendName} is made of`}
-                        title="What is this blend made of?"
-                      >
-                        ?
-                      </button>
+                    <strong>{selfPlay ? 'You' : botName}</strong>
+                    {selfPlay ? (
+                      <Badge tone="neutral">{state.botColor === 'w' ? 'White' : 'Black'}</Badge>
+                    ) : (
+                      <>
+                        {customBlendName && blendMembers.length > 0 && (
+                          <button
+                            type="button"
+                            className="blend-help-btn"
+                            onClick={() => setBlendInfoOpen(true)}
+                            aria-label={`Show what ${customBlendName} is made of`}
+                            title="What is this blend made of?"
+                          >
+                            ?
+                          </button>
+                        )}
+                        <Badge tone="green">{effectiveElo} Elo</Badge>
+                      </>
                     )}
-                    <Badge tone="green">{effectiveElo} Elo</Badge>
                     <span className="live-accuracy" title="Live accuracy from the moves played so far, using the same Stockfish formula as the game review">
                       Accuracy {botAccuracy === null ? '—' : `${botAccuracy.toFixed(1)}%`}
                     </span>
-                    {legend ? (
+                    {selfPlay ? (
+                      <span className="player-bar-hint">Both sides are yours</span>
+                    ) : legend ? (
                       <span className="player-bar-hint">{legend.signature}</span>
                     ) : blend.style.traits.length > 0 && (
                       <span className="player-bar-hint">{blend.style.traits.slice(0, 3).join(' · ')}</span>
@@ -1534,9 +1633,12 @@ export function Play({
                     )}
                   </div>
                   <span className="player-bar-sub">
-                    {state.botColor === 'w' ? 'White' : 'Black'} · {legend
-                      ? `${legend.years} · ${legend.lines.length} signature opening lines · ${opponentBook.positionsCount.toLocaleString()} book positions`
-                      : `${activeShares.length + activeLegendShares.length ? `${activeShares.length + activeLegendShares.length} player blend` : 'Maia baseline, no imported history'} · ${blend.book.positionsCount.toLocaleString()} book positions`}
+                    {state.botColor === 'w' ? 'White' : 'Black'} ·{' '}
+                    {selfPlay
+                      ? 'You control both sides'
+                      : legend
+                        ? `${legend.years} · ${legend.lines.length} signature opening lines · ${opponentBook.positionsCount.toLocaleString()} book positions`
+                        : `${activeShares.length + activeLegendShares.length ? `${activeShares.length + activeLegendShares.length} player blend` : 'Maia baseline, no imported history'} · ${blend.book.positionsCount.toLocaleString()} book positions`}
                   </span>
                 </div>
                 <button
@@ -1553,6 +1655,7 @@ export function Play({
               <div className="move-balloon-slot">
                 <MoveExplanationBalloon
                   explanationView={explanationView}
+                  selfPlay={selfPlay}
                   botColor={state.botColor}
                   botName={botName}
                   tacticsOpen={currentMovePly >= 1 && tacticsPly === currentMovePly}
@@ -1645,15 +1748,20 @@ export function Play({
                     <span className="live-accuracy" title="Live accuracy from the moves played so far, using the same Stockfish formula as the game review">
                       Accuracy {playerAccuracy === null ? '—' : `${playerAccuracy.toFixed(1)}%`}
                     </span>
-                    {live && state.turn === state.botColor && state.premove && (
+                    {!selfPlay && live && state.turn === state.botColor && state.premove && (
                       <Badge tone="amber">Premove queued: {state.premove.from}–{state.premove.to}</Badge>
                     )}
-                    {live && state.turn === state.botColor && !state.premove && (
+                    {!selfPlay && live && state.turn === state.botColor && !state.premove && (
                       <span className="player-bar-hint">Bot to move · you can queue a premove</span>
                     )}
+                    {selfPlay && live && <span className="player-bar-hint">Both sides are yours</span>}
                   </div>
                   <span className="player-bar-sub">
-                    {state.moves.length ? `Last move: ${state.moves[state.moves.length - 1].san}` : 'Make a move to start'} · no clock
+                    {state.moves.length
+                      ? `Last move: ${state.moves[state.moves.length - 1].san}`
+                      : selfPlay
+                        ? 'Make a move for White to start'
+                        : 'Make a move to start'} · no clock
                   </span>
                 </div>
               </div>
@@ -1675,6 +1783,7 @@ export function Play({
               canHint={canHint}
               customBotMove={customBotMove}
               toggleCustomBotMove={toggleCustomBotMove}
+              selfPlay={selfPlay}
               state={state}
               activeViewPly={activeViewPly}
               setClearMarksKey={setClearMarksKey}
@@ -1712,6 +1821,7 @@ export function Play({
               botTopChosen={botTopChosen}
               botTopChosenInList={botTopChosenInList}
               botTopMode={botTopMode}
+              selfPlay={selfPlay}
             />
 
             {thinking && (
@@ -1752,7 +1862,7 @@ export function Play({
                 {botInfo.warnings.join(' ')}
               </Notice>
             )}
-            {state.status === 'over' && state.result && (
+            {!selfPlay && state.status === 'over' && state.result && (
               <Card className="game-review-card">
                 <CardHeader
                   icon={<Lightbulb size={18} />}
@@ -1775,6 +1885,7 @@ export function Play({
           </div>
 
           <PlaySidePanel
+            selfPlay={selfPlay}
             botName={botName}
             botAccent={botAccent}
             botPortrait={botPortrait}
@@ -1825,6 +1936,7 @@ export function Play({
       )}
 
       <PlayModals
+        selfPlay={selfPlay}
         blendInfoOpen={blendInfoOpen}
         setBlendInfoOpen={setBlendInfoOpen}
         customBlendName={customBlendName}
@@ -1834,6 +1946,7 @@ export function Play({
         setPendingPromotion={setPendingPromotion}
         choosePromotion={choosePromotion}
         playerColor={state.playerColor}
+        turn={state.turn}
         movesCount={state.moves.length}
         resignOpen={resignOpen}
         setResignOpen={setResignOpen}
@@ -1841,7 +1954,7 @@ export function Play({
         showResult={showResult}
         setShowResult={setShowResult}
         result={result}
-        onNewGame={() => { setShowResult(false); startNewGame(sideChoice); }}
+        onNewGame={() => { setShowResult(false); onNavigate('play'); }}
         onRematch={() => { setShowResult(false); rematch(); }}
         onResultReviewPly={(ply) => { setShowResult(false); jumpToPly(ply); }}
         difficulty={difficulty}

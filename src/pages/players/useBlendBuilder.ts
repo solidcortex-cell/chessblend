@@ -244,7 +244,7 @@ export function useBlendBuilder(input: {
         /* ignore */
       }
     }
-    onNavigate('play');
+    onNavigate('play', bot ? { botId: bot.id, playAs: 'w' } : { blend: true, playAs: 'w' });
   };
 
   return {

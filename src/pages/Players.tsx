@@ -26,8 +26,8 @@ export function Players({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
     <div className="page page-players">
       <div className="page-header">
         <div>
-          <div className="eyebrow">Players &amp; blending</div>
-          <h1 className="page-title">Build your blend</h1>
+          <div className="eyebrow">Create custom opponent</div>
+          <h1 className="page-title">Create a custom opponent</h1>
           <p className="page-subtitle">
             Import completed games, then mix up to six accounts and historical players with any number of time controls. Every game counts equally in its bin; age is never weighted.
           </p>

@@ -11,6 +11,7 @@
 .active-game-turn i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .active-game-turn.is-you { color: var(--accent); background: var(--accent-bg); border: 1px solid var(--accent-border); }
 .active-game-turn.is-bot { color: #f0c27a; background: rgba(240, 170, 90, 0.09); border: 1px solid rgba(240, 170, 90, 0.35); }
+.active-game-turn.is-self { color: var(--text-soft); background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); }
 .active-game-cta { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--accent); white-space: nowrap; flex: none; }
 .active-game-discard { flex: none; }
 .active-game-confirm { display: flex; flex-direction: column; gap: 5px; flex: none; }

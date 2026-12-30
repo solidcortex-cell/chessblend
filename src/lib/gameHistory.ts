@@ -26,6 +26,8 @@ export interface HistoryGame {
   reason: string;
   termination: Termination;
   moves: ActiveGameMove[];
+  /** True for a local two-player game where the player moves both sides. */
+  selfPlay?: boolean;
 }
 
 export const GAME_HISTORY_KEY = 'chessblend.gameHistory';
@@ -125,6 +127,7 @@ export function sanitizeHistoryGame(raw: unknown): HistoryGame | null {
     reason: typeof r.reason === 'string' && r.reason ? r.reason : 'Game finished',
     termination: isTermination(r.termination) ? r.termination : 'other',
     moves,
+    selfPlay: r.selfPlay === true,
   };
 }
 

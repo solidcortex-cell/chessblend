@@ -69,7 +69,7 @@ export function PlayBot({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
     <div className="page page-playbot">
       <div className="page-header">
         <div>
-          <div className="eyebrow">Play Bot</div>
+          <div className="eyebrow">Legend Bots</div>
           <h1 className="page-title">Play the legends</h1>
           <p className="page-subtitle">
             Pick one of {LEGENDS.length} famous players from chess history. Each bot opens with that player&apos;s signature lines, then plays with Maia-3 and Stockfish at a strength set for the player.

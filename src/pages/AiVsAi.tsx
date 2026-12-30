@@ -179,7 +179,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
   const accountsRef = useRef(accounts);
   accountsRef.current = accounts;
 
-  // Saved bots plus the blend currently built on the Players & Blend page.
+  // Saved bots plus the blend currently built on the Create custom opponent page.
   const customBots = useMemo<CustomOption[]>(() => {
     if (!ready) return [];
     const options: CustomOption[] = [];
@@ -201,7 +201,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
     };
     const builder = normalizeBlendConfig(accounts, loadBuilderConfig(accounts));
     if (blendEntryCount(builder) > 0) {
-      add('builder', builder.name?.trim() || 'Your blend', 'Current blend from Players & Blend', builder, 0);
+      add('builder', builder.name?.trim() || 'Your blend', 'Current blend from Create custom opponent', builder, 0);
     }
     for (const bot of bots) {
       const config = normalizeBlendConfig(accounts, bot.config);
@@ -456,9 +456,9 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
           {customBots.length === 0 && (
             <Notice tone="info" icon={<Bot size={16} />}>
               <strong>Legend bots only for now.</strong> You can still run any legend vs legend match. To add your own bots to the
-              pickers, build a blend in Players &amp; Blend.{' '}
+              pickers, build a custom opponent on Create custom opponent.{' '}
               <button type="button" className="link-btn" onClick={() => onNavigate('players')}>
-                Open Players &amp; Blend
+                Create custom opponent
               </button>
             </Notice>
           )}

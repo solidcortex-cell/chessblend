@@ -457,3 +457,83 @@
   .page-play:fullscreen .play-board-card .player-bar .avatar { width: 30px !important; height: 30px !important; font-size: 10px !important; }
 }
 
+/* --------------------------- New Game setup parts -------------------------- */
+.newgame-search-wrap { position: relative; margin-bottom: 12px; }
+.newgame-search-wrap > svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.newgame-search {
+  width: 100%; padding: 10px 12px 10px 35px; border: 1px solid var(--border-strong); border-radius: 10px;
+  background: var(--bg-soft); color: var(--text); font-size: 13px;
+}
+.newgame-search:focus { outline: none; border-color: var(--accent-border); box-shadow: 0 0 0 3px rgba(139, 227, 107, 0.1); }
+.newgame-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: min(48vh, 460px); overflow-y: auto; padding-right: 4px; }
+.newgame-list.is-single { grid-template-columns: 1fr; }
+.newgame-option {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 11px; text-align: left;
+  border: 1px solid var(--border); border-radius: 11px; background: rgba(255, 255, 255, 0.022); color: var(--text);
+  transition: background 0.16s, border-color 0.16s;
+}
+.newgame-option:hover { border-color: var(--accent-border); background: var(--accent-bg); }
+.newgame-option-main { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.3; }
+.newgame-option-main strong { font-size: 13.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.newgame-option-main small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.newgame-option-side { display: flex; flex-direction: column; align-items: flex-end; flex: none; color: var(--accent); font-size: 12.5px; font-weight: 700; line-height: 1.25; }
+.newgame-option-side small { color: var(--muted); font-size: 10px; font-weight: 550; }
+.newgame-option-tag { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 99px; background: var(--accent-bg); color: var(--accent); font-size: 10px; font-weight: 650; vertical-align: middle; }
+.newgame-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px; border: 1px dashed var(--border-strong); border-radius: 12px; color: var(--text-soft); }
+.newgame-empty strong { color: var(--text); }
+.newgame-empty p { color: var(--muted); font-size: 12.5px; }
+.self-play-opponent { display: flex; flex-direction: column; gap: 2px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; background: rgba(255, 255, 255, 0.022); }
+.self-play-opponent strong { font-size: 13.5px; }
+.self-play-opponent small { color: var(--muted); font-size: 11.5px; }
+@media (max-width: 720px) {
+  .newgame-list { grid-template-columns: 1fr; max-height: 42vh; }
+}
+
+/* --------------------------- New Game setup page --------------------------- */
+.newgame-setup-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(290px, 0.78fr); gap: 16px; align-items: start; }
+.newgame-setup-main .card-header, .newgame-setup-side .card-header { margin-bottom: 14px; }
+.newgame-type-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.newgame-type {
+  display: flex; align-items: center; gap: 10px; padding: 11px 12px; text-align: left;
+  border: 1px solid var(--border); border-radius: 12px; background: rgba(255, 255, 255, 0.025); color: var(--text);
+  transition: background 0.16s, border-color 0.16s;
+}
+.newgame-type:hover { border-color: var(--accent-border); }
+.newgame-type.is-active { border-color: var(--accent-border); background: var(--accent-bg); box-shadow: inset 0 0 0 1px var(--accent-border); }
+.newgame-type-icon {
+  width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 10px;
+  background: rgba(139, 227, 107, 0.08); border: 1px solid var(--accent-border); color: var(--accent);
+}
+.newgame-type > span:last-child { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.newgame-type strong { font-size: 13px; font-weight: 700; }
+.newgame-type small { color: var(--muted); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.newgame-option.is-selected { border-color: var(--accent-border); background: var(--accent-bg); box-shadow: inset 0 0 0 1px var(--accent-border); }
+.newgame-self-panel {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 20px;
+  border: 1px solid var(--border); border-radius: 14px; background: rgba(255, 255, 255, 0.022);
+}
+.newgame-self-panel-icon {
+  width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px;
+  background: var(--accent-bg); border: 1px solid var(--accent-border); color: var(--accent);
+}
+.newgame-self-panel strong { font-size: 15px; }
+.newgame-self-panel p { color: var(--text-soft); font-size: 12.5px; line-height: 1.6; max-width: 52ch; }
+.newgame-selected {
+  display: flex; align-items: center; gap: 10px; min-height: 66px; padding: 10px 11px; margin-bottom: 14px;
+  border: 1px solid var(--border); border-radius: 12px; background: rgba(255, 255, 255, 0.022);
+}
+.newgame-selected-main { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.newgame-selected-main strong { font-size: 13.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.newgame-selected-main small { color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+.newgame-selected-empty { color: var(--muted); font-size: 12.5px; }
+.newgame-setup-side .difficulty-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.newgame-setup-start { width: 100%; margin-top: 6px; }
+.newgame-setup-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+@media (max-width: 900px) {
+  .newgame-setup-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+  .newgame-type-grid { grid-template-columns: 1fr; }
+  .newgame-type small { white-space: normal; }
+}
+

@@ -41,6 +41,8 @@ export interface ActiveGame {
   tcOverrides: Partial<Record<TimeClass, boolean>>;
   sideChoice: 'w' | 'b' | 'random';
   botInfo: ActiveGameBotInfo | null;
+  /** True for a local two-player game where the player moves both sides. */
+  selfPlay?: boolean;
 }
 
 export const ACTIVE_GAMES_KEY = 'chessblend.activeGames';
@@ -149,6 +151,7 @@ export function sanitizeActiveGame(raw: unknown): ActiveGame | null {
     tcOverrides,
     sideChoice,
     botInfo: r.botInfo && typeof r.botInfo === 'object' ? (r.botInfo as ActiveGameBotInfo) : null,
+    selfPlay: r.selfPlay === true,
   };
 }
 
@@ -198,7 +201,8 @@ export function isPlayersTurn(game: Pick<ActiveGame, 'turn' | 'playerColor'>): b
 }
 
 /** Text for the side of an active-game row, e.g. "Your turn". */
-export function turnLabel(game: Pick<ActiveGame, 'turn' | 'playerColor' | 'botName'>): string {
+export function turnLabel(game: Pick<ActiveGame, 'turn' | 'playerColor' | 'botName' | 'selfPlay'>): string {
+  if (game.selfPlay) return game.turn === 'w' ? 'White to move' : 'Black to move';
   if (isPlayersTurn(game)) return 'Your turn';
   return `${game.botName}'s turn`;
 }

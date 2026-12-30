@@ -11,15 +11,17 @@ import type { Color, Difficulty } from '../../types';
 import type { BlendMember, BotInfo, PlayResult } from './playCore';
 
 export interface PlayModalsProps {
+  selfPlay: boolean;
   blendInfoOpen: boolean;
   setBlendInfoOpen: Dispatch<SetStateAction<boolean>>;
   customBlendName: string;
   botName: string;
   blendMembers: BlendMember[];
-  pendingPromotion: { from: string; to: string; custom?: boolean } | null;
-  setPendingPromotion: Dispatch<SetStateAction<{ from: string; to: string; custom?: boolean } | null>>;
+  pendingPromotion: { from: string; to: string; custom?: boolean; color?: Color } | null;
+  setPendingPromotion: Dispatch<SetStateAction<{ from: string; to: string; custom?: boolean; color?: Color } | null>>;
   choosePromotion: (piece: 'q' | 'r' | 'b' | 'n') => void;
   playerColor: Color;
+  turn: Color;
   movesCount: number;
   resignOpen: boolean;
   setResignOpen: Dispatch<SetStateAction<boolean>>;
@@ -46,6 +48,7 @@ export interface PlayModalsProps {
 
 export function PlayModals(props: PlayModalsProps) {
   const {
+    selfPlay,
     blendInfoOpen,
     setBlendInfoOpen,
     customBlendName,
@@ -55,6 +58,7 @@ export function PlayModals(props: PlayModalsProps) {
     setPendingPromotion,
     choosePromotion,
     playerColor,
+    turn,
     movesCount,
     resignOpen,
     setResignOpen,
@@ -78,6 +82,8 @@ export function PlayModals(props: PlayModalsProps) {
     botAccent,
     botPortrait,
   } = props;
+  const promotingColor = pendingPromotion?.color ?? playerColor;
+  const resigningSide = turn === 'w' ? 'White' : 'Black';
   return (
     <>
       {/* Custom blend breakdown */}
@@ -126,7 +132,7 @@ export function PlayModals(props: PlayModalsProps) {
         <div className="promotion-grid">
           {(['q', 'r', 'b', 'n'] as const).map((p) => (
             <button type="button" key={p} className="promotion-choice" onClick={() => choosePromotion(p)}>
-              <PieceIcon type={p} color={playerColor} size={64} />
+              <PieceIcon type={p} color={promotingColor} size={64} />
               <span>{p === 'q' ? 'Queen' : p === 'r' ? 'Rook' : p === 'b' ? 'Bishop' : 'Knight'}</span>
             </button>
           ))}
@@ -137,8 +143,8 @@ export function PlayModals(props: PlayModalsProps) {
       <Modal
         open={resignOpen}
         onClose={() => setResignOpen(false)}
-        title="Resign this game?"
-        subtitle="This ends the game as a loss for you."
+        title={selfPlay ? `Resign for ${resigningSide}?` : 'Resign this game?'}
+        subtitle={selfPlay ? 'This ends the game by resignation.' : 'This ends the game as a loss for you.'}
         size="sm"
         footer={
           <>
@@ -150,7 +156,9 @@ export function PlayModals(props: PlayModalsProps) {
         }
       >
         <p className="resign-modal-text">
-          {botName} wins the game. You can review the moves afterward and start a rematch with the colors swapped.
+          {selfPlay
+            ? 'The side to move resigns the game. Start a rematch with the colors swapped.'
+            : `${botName} wins the game. You can review the moves afterward and start a rematch with the colors swapped.`}
         </p>
       </Modal>
 
@@ -179,24 +187,34 @@ export function PlayModals(props: PlayModalsProps) {
               {result.outcome === 'win' ? <Trophy size={30} /> : result.outcome === 'loss' ? <Swords size={30} /> : <RefreshCw size={30} />}
             </div>
             <h3>{result.title}</h3>
-            <p>{result.reason} · {movesCount} plies · {playerColor === 'w' ? 'You were White' : 'You were Black'} · opponent: {botName} ({formatDifficulty(difficulty)} offset, Maia-3 Elo input {effectiveElo}).</p>
-            <div className="result-summary">
-              <div><span>{legend ? 'Bot strength target' : 'Base Elo used'}</span><strong>{Math.round(baseUsed)}</strong><small>{legend ? 'engine setting, not a historical rating' : baseSummary ? (baseSummary.games > 0 ? 'estimated from analyzed games and legend targets' : 'historical player strength targets') : 'baseline; no analyzed games'}</small></div>
-              <div><span>Difficulty</span><strong>{formatDifficulty(difficulty)}</strong><small>{DIFFICULTY_INFO[difficulty].title}</small></div>
-              <div><span>Last bot move</span><strong>{botInfo?.san ?? '—'}</strong><small>{botInfo ? `${botInfo.mode} · ${(botInfo.elapsedMs / 1000).toFixed(1)}s` : 'No bot move recorded'}</small></div>
-            </div>
-            <div className="result-review-wrap">
-              <GameReviewPanel
-                review={review}
-                running={reviewRunning}
-                error={reviewError}
-                progress={reviewProgress}
-                botName={botName}
-                accent={botAccent}
-                image={botPortrait}
-                onSelectPly={onResultReviewPly}
-              />
-            </div>
+            <p>
+              {selfPlay
+                ? `${result.reason} · ${movesCount === 1 ? '1 ply' : `${movesCount} plies`} · two-player local game`
+                : `${result.reason} · ${movesCount} plies · ${playerColor === 'w' ? 'You were White' : 'You were Black'} · opponent: ${botName} (${formatDifficulty(difficulty)} offset, Maia-3 Elo input ${effectiveElo}).`}
+            </p>
+            {!selfPlay && (
+              <div className="result-summary">
+                <div><span>{legend ? 'Bot strength target' : 'Base Elo used'}</span><strong>{Math.round(baseUsed)}</strong><small>{legend ? 'engine setting, not a historical rating' : baseSummary ? (baseSummary.games > 0 ? 'estimated from analyzed games and legend targets' : 'historical player strength targets') : 'baseline; no analyzed games'}</small></div>
+                <div><span>Difficulty</span><strong>{formatDifficulty(difficulty)}</strong><small>{DIFFICULTY_INFO[difficulty].title}</small></div>
+                <div><span>Last bot move</span><strong>{botInfo?.san ?? '—'}</strong><small>{botInfo ? `${botInfo.mode} · ${(botInfo.elapsedMs / 1000).toFixed(1)}s` : 'No bot move recorded'}</small></div>
+              </div>
+            )}
+            {selfPlay ? (
+              <p className="blend-breakdown-note">This was a local two-player game. Open Analysis to review the moves with Stockfish.</p>
+            ) : (
+              <div className="result-review-wrap">
+                <GameReviewPanel
+                  review={review}
+                  running={reviewRunning}
+                  error={reviewError}
+                  progress={reviewProgress}
+                  botName={botName}
+                  accent={botAccent}
+                  image={botPortrait}
+                  onSelectPly={onResultReviewPly}
+                />
+              </div>
+            )}
             {movesCount > 0 && (
               <p className="result-review-hint">Tip: close this dialog or choose “Review board”, then click any move in Move history, or in the review, to see the board and its explanation.</p>
             )}

@@ -64,6 +64,7 @@ function blendMembers(config: BlendConfig, accounts: PlayerAccount[]): { name: s
 }
 
 function tileForGame(game: HistoryGame): { image?: string; accent?: string } {
+  if (game.selfPlay) return {};
   const legend = getLegend(game.legendId);
   if (legend) return { image: legendPortrait(legend.id), accent: legend.accent };
   const blendLegend = game.botConfig.legends?.find((l) => l.percent > 0);
@@ -71,8 +72,9 @@ function tileForGame(game: HistoryGame): { image?: string; accent?: string } {
   return { image: legendPortrait(blend?.id), accent: blend?.accent };
 }
 
-function resultTone(result: HistoryGame['result']): 'green' | 'red' | 'amber' {
-  return result === 'win' ? 'green' : result === 'loss' ? 'red' : 'amber';
+function resultTone(game: HistoryGame): 'green' | 'red' | 'amber' | 'neutral' {
+  if (game.selfPlay) return 'neutral';
+  return game.result === 'win' ? 'green' : game.result === 'loss' ? 'red' : 'amber';
 }
 
 export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: NavOptions) => void }) {
@@ -102,6 +104,10 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
   const currentMembers = useMemo(() => blendMembers(currentConfig, accounts), [currentConfig, accounts]);
 
   const playAgain = (game: HistoryGame) => {
+    if (game.selfPlay) {
+      onNavigate('play', { selfPlay: true, playAs: game.playerColor });
+      return;
+    }
     if (game.legendId) {
       onNavigate('play', { legendId: game.legendId, playAs: game.playerColor });
       return;
@@ -110,7 +116,7 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
       onNavigate('play', { botId: game.selectedBotId, playAs: game.playerColor });
       return;
     }
-    onNavigate('play');
+    onNavigate('play', { blend: true, playAs: game.playerColor });
   };
 
   return (
@@ -153,7 +159,7 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
               title="No finished games yet"
               action={
                 <Button variant="primary" onClick={() => onNavigate('play')}>
-                  <PlayIcon size={16} /> Play a bot
+                  <PlayIcon size={16} /> New Game
                 </Button>
               }
             >
@@ -199,13 +205,14 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                       <div className="history-game-info">
                         <div className="history-game-name">
                           <strong>{game.botName}</strong>
-                          <Badge tone={resultTone(game.result)}>{game.title}</Badge>
+                          <Badge tone={resultTone(game)}>{game.title}</Badge>
                           {game.legendId && <Badge tone="neutral">Legend bot</Badge>}
+                          {game.selfPlay && <Badge tone="neutral">Self-play</Badge>}
                         </div>
                         <span className="history-game-meta">
-                          You: {game.playerColor === 'w' ? 'White' : 'Black'} ·{' '}
-                          {moveCount ? `${moveCount} move${moveCount === 1 ? '' : 's'}` : 'No moves'} · {game.reason} ·
-                          difficulty {formatDifficulty(game.difficulty)} · {formatDate(game.playedAt)} ({timeAgo(game.playedAt)})
+                          {game.selfPlay ? 'Two-player local' : `You: ${game.playerColor === 'w' ? 'White' : 'Black'}`} ·{' '}
+                          {moveCount ? `${moveCount} move${moveCount === 1 ? '' : 's'}` : 'No moves'} · {game.reason} ·{' '}
+                          {game.selfPlay ? '' : `difficulty ${formatDifficulty(game.difficulty)} · `}{formatDate(game.playedAt)} ({timeAgo(game.playedAt)})
                         </span>
                       </div>
                       <div className="history-game-actions">
@@ -274,7 +281,7 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                 </Button>
               }
             >
-              Pick imported accounts or historical players on Players &amp; Blend, give the blend a name and save it. It
+              Pick imported accounts or historical players on Create custom opponent, give the blend a name and save it. It
               will be listed here.
             </EmptyState>
           ) : (
@@ -313,7 +320,7 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                     <Button variant="ghost" size="sm" onClick={() => onNavigate('players')}>
                       Edit
                     </Button>
-                    <Button variant="secondary" size="sm" onClick={() => onNavigate('play')}>
+                    <Button variant="secondary" size="sm" onClick={() => onNavigate('play', { blend: true, playAs: 'w' })}>
                       <PlayIcon size={13} /> Play
                     </Button>
                   </div>

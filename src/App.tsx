@@ -37,33 +37,19 @@ import { ProgressBar } from './components/ui';
 import { LanguageSwitcher as FlagLanguageSwitcher } from './components/LanguageSwitcher';
 import { LanguageSwitcher } from './components/WeglotLanguageSwitcher';
 
-const NAV_ITEMS: { id: PageId; label: string; icon: React.ReactNode; mobile: boolean }[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={18} />, mobile: true },
-  { id: 'players', label: 'Players & Blend', icon: <Users size={18} />, mobile: true },
-  { id: 'play', label: 'Play', icon: <Swords size={18} />, mobile: true },
-  { id: 'games', label: 'Active games', icon: <Clock size={18} />, mobile: true },
+const NAV_ITEMS: { id: PageId; label: string; mobileLabel?: string; icon: React.ReactNode; mobile: boolean }[] = [
+  { id: 'dashboard', label: 'Dashboard', mobileLabel: 'Home', icon: <LayoutDashboard size={18} />, mobile: true },
+  { id: 'players', label: 'Create custom opponent', mobileLabel: 'Custom', icon: <Users size={18} />, mobile: true },
+  { id: 'play', label: 'New Game', mobileLabel: 'New', icon: <Swords size={18} />, mobile: true },
+  { id: 'games', label: 'Active games', mobileLabel: 'Games', icon: <Clock size={18} />, mobile: true },
   { id: 'history', label: 'History', icon: <History size={18} />, mobile: true },
-  { id: 'playbot', label: 'Play Bot', icon: <Crown size={18} />, mobile: true },
+  { id: 'playbot', label: 'Legend Bots', mobileLabel: 'Legends', icon: <Crown size={18} />, mobile: true },
   { id: 'aivai', label: 'AI vs AI', icon: <Bot size={18} />, mobile: false },
   { id: 'board', label: 'Analysis', icon: <Search size={18} />, mobile: true },
-  { id: 'scout', label: 'Player Insights', icon: <Radar size={18} />, mobile: true },
+  { id: 'scout', label: 'Player Insights', mobileLabel: 'Insights', icon: <Radar size={18} />, mobile: true },
   { id: 'analysis', label: 'Accuracy', icon: <Activity size={18} />, mobile: false },
   { id: 'settings', label: 'Settings', icon: <SettingsIcon size={18} />, mobile: false },
 ];
-
-const PAGE_LABEL: Record<PageId, string> = {
-  dashboard: 'Dashboard',
-  players: 'Players & Blend',
-  play: 'Play',
-  games: 'Active games',
-  history: 'History',
-  playbot: 'Play Bot',
-  aivai: 'AI vs AI',
-  board: 'Analysis',
-  scout: 'Player Insights',
-  analysis: 'Accuracy',
-  settings: 'Settings',
-};
 
 function parseHash(): PageId | null {
   const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0];
@@ -87,6 +73,7 @@ function Shell() {
   const [showWelcome, setShowWelcome] = useState(shouldShowWelcome);
   const [page, setPage] = useState<PageId>(() => parseHash() ?? 'dashboard');
   const [navOptions, setNavOptions] = useState<NavOptions>({});
+  const [navSeq, setNavSeq] = useState(0);
 
   useEffect(() => {
     const onHash = () => {
@@ -102,6 +89,7 @@ function Shell() {
   }, []);
 
   const navigate = (next: PageId, options: NavOptions = {}) => {
+    if (next === page) setNavSeq((value) => value + 1);
     setPage(next);
     setNavOptions(options);
     if (window.location.hash !== `#${next}`) {
@@ -210,7 +198,7 @@ function Shell() {
             <span className="brand-mark" aria-hidden="true"><Piece type="n" color="w" /></span>
             <span className="brand-text"><strong translate="no">Chess<span>Blend</span></strong></span>
           </button>
-          <span className="mobile-page-label">{PAGE_LABEL[page]}</span>
+          <span className="mobile-page-label">{NAV_ITEMS.find((item) => item.id === page)?.label ?? ''}</span>
           <button type="button" className={`icon-btn ${page === 'settings' ? 'is-active' : ''}`} onClick={() => navigate('settings')} aria-label="Settings">
             <SettingsIcon size={19} />
           </button>
@@ -227,10 +215,10 @@ function Shell() {
               </div>
             </div>
           ) : (
-            <div className="page-enter" key={page}>
+            <div className="page-enter" key={`${page}-${navSeq}`}>
               {page === 'dashboard' && <Dashboard onNavigate={navigate} />}
               {page === 'players' && <Players onNavigate={navigate} />}
-              {page === 'play' && <Play onNavigate={navigate} initialLegendId={navOptions.legendId} initialColor={navOptions.playAs} initialGameId={navOptions.gameId} initialBotId={navOptions.botId} />}
+              {page === 'play' && <Play onNavigate={navigate} initialLegendId={navOptions.legendId} initialColor={navOptions.playAs} initialGameId={navOptions.gameId} initialBotId={navOptions.botId} initialBlend={navOptions.blend} initialSelfPlay={navOptions.selfPlay} />}
               {page === 'games' && <ActiveGames onNavigate={navigate} />}
               {page === 'history' && <HistoryPage onNavigate={navigate} />}
               {page === 'playbot' && <PlayBot onNavigate={navigate} />}
@@ -257,7 +245,7 @@ function Shell() {
             aria-current={page === item.id ? 'page' : undefined}
           >
             {item.icon}
-            <span>{item.id === 'players' ? 'Players' : item.id === 'scout' ? 'Insights' : item.id === 'dashboard' ? 'Home' : item.id === 'board' ? 'Analysis' : item.id === 'playbot' ? 'Bots' : item.id === 'games' ? 'Games' : item.id === 'history' ? 'History' : 'Play'}</span>
+            <span>{item.mobileLabel ?? item.label}</span>
           </button>
         ))}
       </nav>

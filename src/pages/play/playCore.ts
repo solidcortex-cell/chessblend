@@ -59,17 +59,50 @@ export function makeInitialState(playerColor: Color, token: number): PlayState {
   };
 }
 
+function resultFor(outcome: Outcome, title: string, termination: Termination, reason: string): PlayResult {
+  return {
+    outcome,
+    title,
+    reason: termination === 'checkmate' ? 'Checkmate' : reason,
+    termination,
+  };
+}
+
+function outcomeFromWhite(whiteOutcome: 'win' | 'loss' | 'draw' | null, playerColor: Color): Outcome {
+  if (playerColor === 'w') return whiteOutcome ?? 'draw';
+  return whiteOutcome === 'win' ? 'loss' : whiteOutcome === 'loss' ? 'win' : 'draw';
+}
+
 export function outcomeForPlayer(chess: Chess, playerColor: Color): PlayResult | null {
   const info = describeGameOver(chess);
   if (!info.over) return null;
-  const whiteOutcome = info.result; // from White's point of view
-  const outcome: Outcome = playerColor === 'w' ? whiteOutcome ?? 'draw' : whiteOutcome === 'win' ? 'loss' : whiteOutcome === 'loss' ? 'win' : 'draw';
-  const reason = info.termination === 'checkmate' ? 'Checkmate' : info.reason;
-  return {
+  const outcome = outcomeFromWhite(info.result, playerColor);
+  return resultFor(
     outcome,
-    title: outcome === 'win' ? 'You win' : outcome === 'loss' ? 'You lose' : 'Draw',
-    reason,
-    termination: info.termination,
+    outcome === 'win' ? 'You win' : outcome === 'loss' ? 'You lose' : 'Draw',
+    info.termination,
+    info.reason,
+  );
+}
+
+/** Result for a local two-player game where the player controls both sides. */
+export function outcomeForSelf(chess: Chess, playerColor: Color): PlayResult | null {
+  const info = describeGameOver(chess);
+  if (!info.over) return null;
+  const title = info.result === 'win' ? 'White wins' : info.result === 'loss' ? 'Black wins' : 'Draw';
+  return resultFor(outcomeFromWhite(info.result, playerColor), title, info.termination, info.reason);
+}
+
+/** Result when the side to move resigns a local two-player game. */
+export function outcomeForSelfResignation(resigningColor: Color, boardSide: Color): PlayResult {
+  const winner: Color = resigningColor === 'w' ? 'b' : 'w';
+  const winnerName = winner === 'w' ? 'White' : 'Black';
+  const resigningName = resigningColor === 'w' ? 'White' : 'Black';
+  return {
+    outcome: winner === boardSide ? 'win' : 'loss',
+    title: `${winnerName} wins`,
+    reason: `${resigningName} resigned`,
+    termination: 'resignation',
   };
 }
 
@@ -78,9 +111,9 @@ export function playGameEndSound(outcome: Outcome, termination: Termination, ena
   else playSound(outcome === 'win' ? 'win' : outcome === 'loss' ? 'lose' : 'draw', enabled);
 }
 
-export function commitMoveState(base: PlayState, chess: Chess, move: Move): PlayState {
+export function commitMoveState(base: PlayState, chess: Chess, move: Move, selfPlay = false): PlayState {
   const uci = moveToUci(move);
-  const over = outcomeForPlayer(chess, base.playerColor);
+  const over = selfPlay ? outcomeForSelf(chess, base.playerColor) : outcomeForPlayer(chess, base.playerColor);
   return {
     ...base,
     fen: chess.fen(),
