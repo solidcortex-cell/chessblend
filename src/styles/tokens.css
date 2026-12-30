@@ -1,0 +1,69 @@
+/*
+ * White paper, black ink. Colour belongs to the icons, the faces and the board.
+ * The one interface colour is --mark, the yellow of a highlighted last move:
+ * it always means "you are here" or "this is the one you picked".
+ */
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --raised: #ffffff;
+  --wash: #f3f3f1;
+  --wash-strong: #e4e4e1;
+  --line: #e2e2df;
+  --ink: #1d1d1b;
+  --ink-2: #51514d;
+  --ink-3: #6c6c67;
+  --mark: #ffd84f;
+  --mark-soft: #fff3c4;
+  --on-mark: #1d1d1b;
+  --on-fill: #ffffff;
+  --good: #2f7d32;
+  --bad: #c0392b;
+  --warn: #8f6200;
+  --draw: #a5a5a0;
+  --chart: #2f7fe0;
+  --brilliant: #14816f;
+  --graph-white: #f4f4f0;
+  --graph-black: #3d3d3a;
+  --sq-light: #f4f4f2;
+  --sq-dark: #deded9;
+  --shadow: 0 12px 40px rgba(0, 0, 0, 0.16);
+
+  --font-display: 'Gabarito Variable', 'Trebuchet MS', sans-serif;
+  --font-body: 'Atkinson Hyperlegible Next Variable', 'Segoe UI', system-ui, sans-serif;
+
+  --t-xs: 0.8125rem;
+  --t-sm: 0.9375rem;
+  --t-md: 1.0625rem;
+  --t-lg: 1.375rem;
+  --t-xl: 2rem;
+  --t-2xl: clamp(2.25rem, 1.6rem + 2.4vw, 3.5rem);
+
+  --page: 76rem;
+  --gutter: clamp(1rem, 4vw, 2.5rem);
+  --side: 13.5rem;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #222221;
+  --raised: #2c2c2a;
+  --wash: #2f2f2d;
+  --wash-strong: #41413e;
+  --line: #3d3d3a;
+  --ink: #f7f7f5;
+  --ink-2: #c6c6c1;
+  --ink-3: #a2a29c;
+  --mark: #ffd84f;
+  --mark-soft: #4c4425;
+  --on-mark: #1d1d1b;
+  --good: #8ed06c;
+  --bad: #ff8d7e;
+  --warn: #f0be4f;
+  --draw: #83837d;
+  --chart: #5ea6f5;
+  --brilliant: #4fd0b8;
+  --sq-light: #3c3c39;
+  --sq-dark: #2b2b29;
+  --shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}

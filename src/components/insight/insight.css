@@ -1,0 +1,13 @@
+.answer { display: grid; gap: 1rem; }
+.answer h4 { margin-bottom: 0.375rem; }
+.plain { display: grid; gap: 0.5rem; }
+.keyed { display: grid; gap: 0.625rem; }
+.keyed li { display: flex; gap: 0.625rem; align-items: baseline; }
+.keyed i, .bestmoves i { flex: none; width: 0.75rem; height: 0.75rem; border-radius: 0.1875rem; }
+.bestmoves { display: grid; }
+.bestmoves li { display: flex; align-items: center; gap: 0.625rem; min-height: 2.25rem; }
+.bestmoves strong { min-width: 3.25rem; font-size: var(--t-md); }
+.bestmoves-line { flex: 1; min-width: 0; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.verdict { font-family: var(--font-display); font-size: var(--t-lg); }
+.factors li { display: flex; justify-content: space-between; padding: 0.3125rem 0; color: var(--ink-2); }
+.factors strong { color: var(--ink); font-weight: 500; }

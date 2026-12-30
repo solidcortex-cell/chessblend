@@ -170,6 +170,10 @@ function parseInfoLine(line: string): StockfishLine | null {
   };
 }
 
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new DOMException('Search cancelled.', 'AbortError');
+}
+
 export class StockfishClient extends UciWorkerBase {
   private cache = new Map<string, PositionEval>();
 
@@ -209,8 +213,10 @@ export class StockfishClient extends UciWorkerBase {
     }
   }
 
-  private async runAnalyze(fen: string, depth: number, multipv: number): Promise<StockfishResult> {
+  private async runAnalyze(fen: string, depth: number, multipv: number, signal?: AbortSignal): Promise<StockfishResult> {
+    throwIfAborted(signal);
     await this.ensureReady();
+    throwIfAborted(signal);
     const lines = new Map<number, StockfishLine>();
     let latestDepth = 0;
     this.send(`setoption name MultiPV value ${multipv}`);
@@ -226,7 +232,11 @@ export class StockfishClient extends UciWorkerBase {
       },
     });
     this.send(`go depth ${depth}`);
-    const bestLine = await bestLinePromise;
+    // "stop" makes the engine answer at once, so the queue moves on to the next search.
+    const stop = () => this.worker?.postMessage('stop');
+    signal?.addEventListener('abort', stop, { once: true });
+    const bestLine = await bestLinePromise.finally(() => signal?.removeEventListener('abort', stop));
+    throwIfAborted(signal);
     const bestMove = bestLine.split(/\s+/)[1] ?? '';
     const ordered = [...lines.values()].sort((a, b) => a.multipv - b.multipv);
     if (!ordered.length && bestMove && bestMove !== '(none)') {
@@ -235,18 +245,19 @@ export class StockfishClient extends UciWorkerBase {
     return { bestMove, lines: ordered };
   }
 
-  analyze(fen: string, options: { depth?: number; multipv?: number } = {}): Promise<StockfishResult> {
+  /** Search one position. Aborting drops a queued search or stops a running one. */
+  analyze(fen: string, options: { depth?: number; multipv?: number; signal?: AbortSignal } = {}): Promise<StockfishResult> {
     const depth = options.depth ?? 10;
     const multipv = options.multipv ?? 1;
-    return this.enqueue(() => this.runAnalyze(fen, depth, multipv));
+    return this.enqueue(() => this.runAnalyze(fen, depth, multipv, options.signal));
   }
 
   /** Position evaluation with a small in-memory cache (opening positions repeat a lot). */
-  async evaluate(fen: string, depth: number): Promise<PositionEval> {
+  async evaluate(fen: string, depth: number, signal?: AbortSignal): Promise<PositionEval> {
     const key = `${fen}|${depth}`;
     const cached = this.cache.get(key);
     if (cached) return cached;
-    const result = await this.analyze(fen, { depth, multipv: 1 });
+    const result = await this.analyze(fen, { depth, multipv: 1, signal });
     const first = result.lines[0];
     const value: PositionEval = {
       cp: first ? first.cp : 0,

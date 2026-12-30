@@ -1,9 +1,8 @@
 import { createRoot } from 'react-dom/client';
-import App from './App';
-import './styles.css';
-import './styles-pages.css';
-import './styles-scout.css';
-import './styles-legends.css';
-import './styles-responsive.css';
+import '@fontsource-variable/gabarito';
+import '@fontsource-variable/atkinson-hyperlegible-next';
+import './styles/tokens.css';
+import './styles/base.css';
+import { App } from './app/App';
 
 createRoot(document.getElementById('root')!).render(<App />);

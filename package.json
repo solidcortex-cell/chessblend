@@ -5,15 +5,18 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 3001",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && vite build --mode standalone && node scripts/make-standalone.mjs",
     "preview": "vite preview --host 0.0.0.0 --port 3001",
     "test": "vitest run --config vitest.config.ts",
+    "check": "tsc --noEmit && vitest run --config vitest.config.ts",
     "validate:accuracy": "vitest run --config vitest.config.ts tests/accuracy.test.ts",
     "openings": "node scripts/build-openings.mjs",
-    "standalone": "node scripts/make-standalone.mjs",
-    "verify:reckless": "vite-node scripts/verify-reckless.ts"
+    "verify:reckless": "vite-node scripts/verify-reckless.ts",
+    "build:web": "tsc --noEmit && vite build"
   },
   "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-next": "^6.0.0",
+    "@fontsource-variable/gabarito": "^6.0.0",
     "chess.js": "1.4.0",
     "lucide-react": "1.96.0",
     "react": "19.3.1",

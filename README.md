@@ -1,127 +1,66 @@
 # ChessBlend
 
-**Human chess, blended.** Import real games from Chess.com, Lichess or PGN files, scout a single player, blend up to six accounts and historical players into one human-like opponent, and play it with real Maia-3 and Stockfish running locally in your browser.
-
-Everything runs client-side. Imported profiles and games live in IndexedDB (with an in-memory fallback when IndexedDB is unavailable); no game data or analysis leaves your browser.
+Play chess against Tal, Fischer, your friends, or a mix of them all. Everything runs in the browser: there is no server, and games stay on the player's device.
 
 ## Run it
 
 ```bash
 npm install
-npm run dev        # http://localhost:3001
-npm run build      # type-check + production build in dist/
-npm run standalone # writes dist/chessblend-standalone.html (run after build)
-npm test           # unit + mocked-import + held-out validation tests (Vitest)
-npm run validate:accuracy  # held-out move-prediction test file only
+npm run dev      # http://localhost:3001
+npm test         # unit tests
+npm run build    # type-check, website and one-file version, all in dist/
 ```
 
-`npm run standalone` embeds the built app, CSS, Stockfish WASM, Maia-3 5M ONNX model, ONNX Runtime Web and the opening table into one HTML file. Engine payloads are gzip + base64 inside the file and unpacked into Blob workers on load. A copy is written to `public/chessblend-standalone.html` so the download link in **Settings → Take ChessBlend with you** works during development; the production copy is `dist/chessblend-standalone.html` (about 20 MB). Profiles imported while using the standalone file are stored in that browser's local database, not in the HTML file, so the file size does not grow.
+Upload the contents of `dist/` to any static host. Paths are relative, so a subfolder works too. `dist/chessblend-standalone.html` is the whole app in one file for offline use; Settings links to it. Use `npm run build:web` to skip it, but then remove that link or it will lead nowhere.
 
-## Features
+## What's in it
 
-- **Import & blend** — Chess.com username, Lichess username or PGN (multi-game, both sides or one side). Duplicate games are skipped by stable per-account game ID, invalid/variant games are reported with warnings, and archive/rate-limit/browser-check failures show actionable messages. Older games get the same weight as newer games.
-  - Up to six players in total: imported accounts and historical players (from Play the legends) share the same blend builder and percentage sliders (normalized to 100%). A historical player contributes their signature opening lines to the blend book and their strength target to the base Elo; time-control sliders apply only to imported accounts.
-  - Independent influence sliders for bullet, blitz, rapid, classical, correspondence and other.
-  - Per-time-control Exclude/Include buttons (plus a quick "Exclude bullet & blitz" action) in the blend builder. Excluded time controls (influence 0) do not affect the bot's estimated Elo, learned opening book or move choices. Saved bots keep the exclusions, and "Your blend" on Play now loads the current builder config. The Play page also has include/exclude chips for the bot's time controls for the current session.
-  - Save profiles, bots, Scout presets and settings locally; export/import a JSON backup from Settings.
-- **Human-like bot** — Real Maia-3 (5M ONNX, in a worker) predicts human moves at the blended estimated Elo; the player's learned opening and move book is followed more strongly in the opening, together with a learned aggression hint (captures, checks, advanced pawn pushes) that tilts move choice for attacking players. Stockfish 19 Lite checks move quality and caps centipawn loss according to the difficulty offset (−600, −400, −200, ±0, +200, +400, +600). Lower offsets widen the error allowance and flatten Maia's choices; higher offsets sharpen Maia and tighten the quality cap. If selected games have no engine analysis yet, the base Elo falls back to their listed player ratings instead of the 1500 baseline. Matches against bots have no clock. Thinking time is simulated from position complexity, historical clock use per phase and known book moves, with a maximum of 10 seconds in realistic mode.
-- **Play Bot (legends)** — A separate Play Bot page lists 20 famous players: Bobby Fischer, Mikhail Tal, Alexander Koblents, Tigran Petrosian, Anatoly Karpov, Garry Kasparov, Frank Marshall, Paul Morphy, Judit Polgar, Jose Raul Capablanca, Igor Smirnov, Marcus Kann, Napoleon Bonaparte, Alexander Alekhine, Emanuel Lasker, Mikhail Botvinnik, Wilhelm Steinitz, Vasily Smyslov, Boris Spassky and Jan Timman. Each legend bot follows a small book built from that player's signature opening lines (`src/data/legends.ts`); outside those lines, or when you leave the line, Maia-3 and Stockfish choose the moves at the legend's base strength plus the difficulty offset. Strength values are engine targets (Maia-3 Elo input, capped at 2600), not historical ratings. The bots are stylised: they do not replay career games or use career statistics. Start a game from a card (as White or Black) or pick a legend in the Opponent list on Play; the choice persists. Historical players use profile photos (from Wikimedia Commons where a free photo exists) on the Play Bot cards, Play page, post-game review, Active games list and blend builder; players without a free photo keep the initials avatar.
-- **Player Scout** — Five sections built only from the selected player's imported games and current filters (dates, color, time controls), with sample sizes and denominators next to every metric:
-  - Overview: predictability, repetitiveness/limited repertoire, style indices, strengths, weaknesses and advice. Playing style shows four indexes (Aggression, Tacticality, Consistency, Endgame frequency) with a plain-language explanation for each score and an overall style summary that names the closest archetype. How to beat them adds recommended responses, recommended openings and gambits to prepare for, each with sample sizes.
-  - Psychology: hexagonal radar (stability, tilt resistance, recovery, clock composure, fighting spirit, streak resistance) plus seven raw tiles (including time trouble, timeouts, resignations and losing streaks).
-  - Openings: families, ECO variations, gambits, trap-like lines, win rates and recommended counters.
-  - Tactics: forks, pins, skewers, sacrifices, mating patterns, engine-verified brilliant moves and tactical strengths/weaknesses.
-  - Rivals: frequent opponents, toughest matchups, head-to-head records, opening breakdowns and individual game replays.
-  - Presets save player + filters locally.
-- **Player archetype** — At the top of Player Scout, a card shows the selected player's closest archetype from the games in the current filter, with the model player, the short tagline, a longer description of the style, the measured evidence (for example Aggression, Tacticality, sacrifices and endgame results) and a warning when the sample has fewer than 5 games or no engine analysis. A round **?** button opens the guide that lists all six archetypes with their model player, tagline, description and style traits: The Relentless Aggressor (Mikhail Tal — sacrificial attacks, chaos over the board), The Boa Constrictor (Anatoly Karpov — slow positional squeezes), The Universal Genius (Bobby Fischer — no weaknesses in any position type), The Iron wall (Tigran Petrosian — prophylaxis and defense), The Endgame Surgeon (Jose Raul Capablanca — simple, clear endgames) and The Romantic Attacker (Paul Morphy — fast development, open-board attack). The result is a best fit from the Scout metrics, not a fixed rating.
-- **Chess Wrapped** — Player Scout has a **Create Chess Wrapped** button. It opens a story-style report with eight chapters built only from the games in the current filter: a cover with the player's record and date range; chess personality (the closest of the six archetypes, with its description and evidence and a portrait photo of the historical model player it resembles — Mikhail Tal, Anatoly Karpov, Bobby Fischer, Tigran Petrosian, Jose Raul Capablanca or Paul Morphy — embedded in the app from Wikimedia Commons); chess identity (a personalized title such as The Chaos Pilot or The Cold Finisher, plus a summary of the player's strongest signals and most played opening); greatest comeback (the biggest recovery from a losing position of at least 1.5 pawns in analyzed games, with the deficit and result); biggest upset (the best win over a higher-rated opponent, with the rating gap); nemesis (the opponent with the lowest score among repeated rivals, their usual openings, and the worst-scoring opening family); most expensive mistake (the costliest analyzed blunder, or the biggest loss when there is no blunder, with the evaluation drop); and a detailed performance metric out of 100 with a grade/title, separate average accuracy for White and for Black (with analyzed games, ACPL and blunders for each colour), key numbers (analyzed games, moves, overall accuracy, ACPL, best-move rate, estimated performance), a weighted breakdown of every part (with analysis: results 20%, move accuracy 20%, White accuracy 10%, Black accuracy 10%, consistency 12%, blunder control 12%, tacticality 8%, endgame frequency 8%; when only one colour has analyzed games, that colour carries the full 20% colour weight; without analysis: results 45%, consistency 25%, tacticality 15%, endgame frequency 15%), highlights, and an expandable explanation of the formula. Opening Chess Wrapped also starts the normal background Stockfish analysis at the current Analysis depth when games in the filter are not analyzed yet, shows progress in the modal, and fills the chapters as each game finishes. A chapter shows a clear empty message when the sample lacks the needed data (ratings, analysis, repeated rivals or repeated openings). Use Back/Next, the chapter dots, the arrow keys or Finish to move through the report.
-- **Estimated Elo** — Calculated only from Stockfish analysis of move quality: per-move centipawn loss is capped at 1000, averaged per game, mapped with `2900 * exp(-ACPL / 100)` and rounded to 50 (floor 400). Multi-game Elo is the equal average of each analyzed game's estimate. Account ratings, opponent ratings and game dates never enter the calculation.
-- **Board & play** — Complete chess rules via chess.js. The default piece set uses Staunty models from Lichess: glossy white pieces with dark outlines and warm dark charcoal pieces, matching the classic chess.com look. The other piece themes recolor the same shapes. Bot matches are untimed (no clock or time-control picker). Premoves, promotion picker, drag-and-drop and click-to-move, a toggleable Stockfish evaluation bar, drawing tools for arrows and square highlights (left-side tool buttons plus right-click and right-drag), last-move/check highlights, board flip, move list, a Resign button with an in-app confirmation, game-over summary and rematches.
-- **Active games** — The sidebar has an Active games button with a live count of ongoing games. Every game that has not ended is saved in this browser after each move, with its board, opponent and settings, so you can leave the Play page or reload. The Active games page lists them with the opponent, move count, last move and a label on the right that says whose turn it is ("Your turn" or the bot's turn). Click a game to open its board on Play and continue from the same position. A finished game leaves the list automatically. A game is listed after its first move, or at once when you take Black and the bot is already to move. If a bot move arrives while you are looking at an older move, the board returns to the live position and shows that move's explanation.
-- **Analysis board** — The sidebar has an "Analysis" item (the old background job page is now "Accuracy"). It is a free analysis board: play legal moves for either side, step through the line with first/previous/next/last, flip the board, reset, undo by playing from an earlier position, draw arrows and highlights, and load any position from a FEN. Stockfish 19 analyses the position on the board with three lines (depth 8, 10, 12 or 14; default 12), shows an evaluation bar from White's view, a best-move arrow, the SAN principal variations and a short note on what each move does. The **Refutation finder** button lists the top three Stockfish replies for the side to move; when the board has a last move, they are presented as candidate refutations of that move, with SAN lines, ideas and evaluations. The **Tactics planner** button combines an opening plan from the bundled opening table (for example Italian Game, Sicilian Defense, Caro-Kann or London System) with board ideas (material, king safety, development, passed pawns, open files, checks and winning captures) and the top engine candidate moves. Both tools always use the position shown on the board and the current engine lines; nothing is invented, and they say what is unknown or when the game is over. Every move list (Play, Analysis board and the game replay viewer) shows the opening name and ECO code at the top. The move list of the Analysis board sits at the top of the right column, beside the board. Right-click any move in that list to open an annotation menu with 23 symbols (!!, !, !?, ?!, ?, ??, □, +-, ±, ⩲, =, ⩱, ∓, -+, ∞, =/∞, N, ⊙, ⊕, ↑↑, ↑, →, ⇆). Pick a symbol to add it beside the move; pick the same symbol again to remove it. The menu can also remove a symbol, hide or show all annotations, and clear all annotations. The selected symbol also appears on the chess board itself as a round badge near the top-right corner of the move's destination square (for example a teal `!!` badge above the moved piece). It shows when the board is at or after that move and hides when "Hide all annotations" is on. The menu uses the chess.com dark gray palette and the symbols use the chess.com move colours (teal, green, yellow, orange, red and light gray). Symbols stay in memory for the current analysis session and are cleared when a new position or game is loaded.
-- **Brilliant move replay** — In Player Scout → Tactics, the Replay button in the "Engine-verified brilliant moves" table opens the game viewer at the move that was graded brilliant. The board shows the position after that move, the side to move, and a teal "!!" circle near the top-right corner of the destination square, above the piece that made the move. The badge is drawn by the board component, the move is marked with "!!" in the viewer move list, and the previous/next controls step through the game from there. When the viewer opens on a brilliant move, a card explains why the move is brilliant (the surface description, the material given by static exchange, and the Stockfish evaluation after the move). The same card shows the full sequence from the brilliant move to the end of the game and has a **Play full sequence** button that starts the replay from the position before the brilliant move.
-- **Repertoire and historical games** — The Analysis board has a **Save to repertoire** button under the board. It opens a small dialog where you name the position and optionally bookmark it. The saved position stores the board and its move line in this browser (`localStorage` key `chessblend.repertoire`). The Repertoire card lists saved positions and can sort them by newest first, oldest first, name A–Z or bookmarked first, and can filter to bookmarked positions only. Each entry can be loaded back onto the board to study, renamed, bookmarked or deleted; after loading, you can play new moves from it and save the new position. When a historical game is loaded, a banner above the board shows the White and Black player names, the game title, the event, the year and the result. The **Historical games** card lists seven famous games: Tal vs Koblents (1961), the Gold Coins Game (Levitsky–Marshall 1912), the Opera Game (Morphy 1858), Fatal Attraction (Edward Lasker–Thomas 1912), Nezhmetdinov's Immortal Game (Nezhmetdinov–Chernikov 1962), Steinitz's Immortal Game (Steinitz–von Bardeleben 1895) and the Game of the Century (Byrne–Fischer 1956). Selecting one loads its full legal move list onto the analysis board to step through and analyse.
-- **Move explanations** — Click any move in Move history to show it on the board and open a balloon above the board. Every move gets two short notes: a surface idea (what the move does: capture, check, development, centre space, and so on) and a deeper idea (the strategic purpose plus the Stockfish 19 check, including the engine's preferred move and the cost in pawns when a move is inaccurate, a mistake or a blunder). Every move played by the bot opens its balloon automatically as soon as it is played. Bot moves use grandmaster theory (centre control, development, initiative, king safety, endgame technique) and the bot's reckless, ruthless style (space grabs, forcing checks, sacrifices and pressure) to explain the decision. The wording comes from board features and the engine result, not from a language model. The latest move is prepared automatically; older moves are explained on click and cached for that game.
-- **Post-game review by the bot** — When a game ends, the bot you played (shown with its avatar and name) reviews the finished game with Stockfish 19 at depth 8. The review shows an overview, your accuracy, ACPL, best-move count, blunders and brilliancies; strengths; weaknesses; crucial moments (biggest swings by either side); your blunders; and your brilliancies. Click any listed move to jump to it on the board and open its explanation. The review appears in the result dialog and stays in a card on the Play page after the dialog is closed. Anything the review states comes from the engine analysis and counts; it does not invent history or statistics. Smooth CSS animations, sound effects (delivering checkmate plays the embedded "witty alien brilliant move" clip from MyInstants instead of the win jingle, when sound is on), five piece themes (Neo, Classic, Flat, Ocean, Royal), custom light/dark square colors and responsive desktop/mobile layouts.
-- **Background work** — Stockfish analysis runs in a Web Worker and is saved with each game. Imports are processed in the app and stored locally. Opening names come from a bundled CC0 opening table (3,865 positions) so classification works offline.
+| Screen | What people do there |
+| --- | --- |
+| **Play** | Pick one of 20 legends, a saved mix, an imported player or Average Joe. Choose a side and a strength. |
+| **Mix** | Combine up to six players into one opponent by dragging the seams of a shared portrait. |
+| **Game** | Play with hints, undo, premoves and drawings. The Coach tab answers questions about the position, and the Opponent tab shows what the bot is considering. A review follows every game. |
+| **Games** | Continue unfinished games, and look back over finished ones. |
+| **Study** | A free board for any game or position: engine lines, plans, move symbols, famous games and saved positions. |
+| **Players** | Import from Chess.com, Lichess or a PGN file. Each player gets a report: how to beat them, mindset, openings, tactics, rivals and a Chess Wrapped story. |
+| **Settings** | Theme, board, pieces, backups, and the engine's progress and prediction test. |
 
-## Accuracy and testing
+## How the opponent picks a move
 
-Move prediction is tested against held-out games. The held-out test takes the selected blend's games, holds out 20% (deterministic hash order, at least one game), builds the history book only from the remaining 80%, samples player-to-move positions and scores both raw Maia-3 and the history+Maia blend on top-1, top-3 and log loss. Run it in the app (Analysis page → Held-out test) with real Maia-3; the automated test in `tests/accuracy.test.ts` injects a deterministic fake predictor to verify the split, isolation, scoring and Elo-conditioning logic without a browser.
+1. While the position is in the opponent's opening lines, it plays from those.
+2. After that, Maia-3 predicts what a human of that strength would play, and the opponent's own past games tilt the choice.
+3. Stockfish removes moves that lose too much for the chosen strength.
 
-`npm test` covers:
+Strength comes only from move quality: average centipawn loss per game, through `2900 * exp(-ACPL / 100)`. Website ratings are never used.
 
-- ACPL→Elo mapping, move classification and equal-weight Elo averaging that ignores ratings/dates.
-- Blend weights (age independence, six-account cap, duplicates, per-time-control influence) and history book learning.
-- Bot blending: normalized probabilities, difficulty caps, blunder prevention, history mixing and thinking-time rules.
-- Opening classification and gambit naming.
-- PGN import, perspective handling, duplicate counting, invalid/variant warnings.
-- Lichess NDJSON streaming and Chess.com archive import against mocked API fixtures, including rate limits, browser-check pages, restricted archives and partial-month failures.
-- Scout statistics, denominators, filters, unanalyzed-game behavior and rival aggregation.
-- Held-out validation logic.
-- Legend bots: the 20 requested players, legal SAN signature lines, usable opening books (White first moves and a Black reply for every legend), book caching and search.
-- Move explanations (surface and deeper layers, opening context, castling, engine alternative and blunder cost, plus the bot theory and reckless-style reasoning) and post-game review generation (overview, strengths, weaknesses, crucial moments, blunders, brilliancies, and the no-moves case).
-- Active games: list ordering, update in place, the 30-game cap, removal, turn labels and validation of saved records.
-- Analysis board logic: SAN principal-variation formatting for White and Black, refutation reports (last move, no last move, finished game, White and Black point of view), candidate lines, and the tactics planner (opening plans, board ideas, mating tactic, generic fallback, finished game).
-- Repertoire: entry building, ordering, the 200-entry cap, bookmark updates, sorting by newest/oldest/name/bookmarked first, removal and validation of saved records.
-- Notation annotations: the 23-symbol palette and order, colour lookup, add/replace/remove toggling, pruning after a new branch, and board markers that appear only on destination squares of annotated moves already played (hidden annotations return no markers).
-- Player archetypes: the six requested names, model players, taglines and style descriptions; the best-fit choice for aggressive, squeezing, balanced, defensive, endgame and romantic synthetic profiles; sorted scores, evidence lines and small-sample/no-analysis notes.
-- Chess Wrapped: wrapped move labels, comeback/upset/nemesis/mistake detection from synthetic analyzed games, comeback priority (win over draw, then bigger deficit), the results-only performance fallback when there is no analysis, separate White and Black average accuracy, weighted performance parts that always add to 100 (10% per colour when both are analyzed, 20% for the one analyzed colour, and the overall accuracy fallback), empty chapters when ratings or repeated rivals are missing, and score/grade/title bounds.
-- Brilliant move explanation: the Fatal Attraction queen sacrifice text (surface, sacrifice size, "graded brilliant", engine sentence, move label), the fallback without engine values and bad-input handling.
-- Historical games: all seven requested games are present, every move list replays legally with chess.js and converts to UCI moves, results are correct, and the mating games end in checkmate.
-
-### Verified in a browser (dev/preview build)
-
-- PGN import of 16 games across 5 profiles, duplicate re-import, automatic Stockfish background analysis, estimated Elo and analysis summaries.
-- Held-out test with the real Maia-3 worker (top-1/top-3/log loss populated).
-- Live Play: real bot reply using Maia-3 + Stockfish + history; untimed game; premoves; evaluation bar toggle; arrow and highlight tools; resign confirmation modal; rematch.
-- Scout: all five tabs, date/color/time-control filters updating sample denominators, presets save/apply/delete, rival detail and replay viewer.
-- Settings: theme switch persisted across reload, square colors, backup download, standalone link.
-- Standalone HTML served over the preview HTTPS host: app loaded, embedded assets unpacked, and the bot replied with real Maia-3 + Stockfish decision data.
-- Play Bot: 20 legend cards in the requested list, search filtering ("hungary" → 2 players), choosing a legend starts a game as White or Black, a live legend bot reply (Mikhail Tal as White: book hit, Maia-3 + Stockfish + history, Elo 2580), the difficulty cap at +600 (Maia-3 Elo input 2600), switching back to "Your blend", and the persisted legend choice after reload.
-- Mobile viewport 390 px: no horizontal overflow on the main pages, including Play Bot and the legend Play view.
-
-### Not verified in this environment
-
-- Live Lichess and Chess.com network imports from the shared datacenter IP (both blocked requests; UI error paths were exercised). The import logic was verified with mocked fixtures.
-- Opening the standalone HTML directly from `file://` (the preview browser blocks local file URLs). It was verified through the local preview server; if a browser restricts Blob workers on `file://`, serve the file from any static server.
-- Every promotion/game-over variant in the UI; the underlying chess rules, analysis and bot pipeline are unit-tested.
-- The newest UI additions were not viewed in a browser in the turn that added them (the cloud browser was unavailable): time-control Exclude buttons in the blend builder and Play chips, the move explanation balloon, the post-game review panel, the "!!" badge and replay jump for brilliant moves, the Repertoire card and save dialog, and the Historical games card. Later additions were also not viewed in a browser (the cloud browser was unavailable): the brilliant move explanation card and "Play full sequence" playback, the historical game player-name banner, the redrawn Staunton-style pieces, the move list beside the board and the right-click annotation menu. They passed typecheck, production build, standalone build and the unit tests listed above; the live Stockfish explanation and review flows, the "!!" badge layout on the board, the Staunty piece shapes, the historical-player add control and portraits in the blend builder and Play page, the Scout style explanations and How to beat them recommendations, the analysis-board layout at desktop and laptop widths, the repertoire/historical loading flows, the Player Scout archetype card and "?" guide, and the Chess Wrapped button, chapters, portrait photos, analysis progress banner and detailed performance breakdown should be checked once in the browser.
-
-## Third-party assets and licenses
-
-All engine assets are stored locally in `public/` and embedded in the standalone file; nothing is fetched from a CDN.
-
-| Component | Version | License | Source / notes |
-| --- | --- | --- | --- |
-| Maia-3 (5M fp16 ONNX model + modified web worker) | 5M fp16 | **AGPL-3.0** (model weights and worker) | https://github.com/CSSLab/maia3 and https://github.com/Lorenchess/maia3-uci — license and modification notice in `public/maia/LICENSE` and `public/maia/NOTICE.txt`. Trained on Lichess games (CC0). The standalone HTML embeds this modified worker and model; the corresponding source is this repository and the upstream links above. |
-| Stockfish.js 19 (Lite single-thread WASM + NNUE) | 19.0.2 | **GPL-3.0** | https://github.com/nmrugg/stockfish.js , based on Stockfish; license in `public/engine/Copying.txt`. |
-| ONNX Runtime Web | 1.31.1 | MIT | https://github.com/microsoft/onnxruntime |
-| Opening table (`src/data/openings.json`) | 2026-12-28 build | CC0 1.0 | Derived from lichess-org/chess-openings. |
-| Staunty chess pieces (`src/assets/pieces/staunty/`) | Lichess master | **CC BY-NC-SA 4.0** | sadsnake1 via https://github.com/lichess-org/lila/tree/master/public/piece/staunty. Recoloured for the optional themes. |
-| Historical player portraits (`src/assets/legends/`) | Wikimedia Commons | Public domain / free licences | Downloaded from Wikimedia Commons and Wikipedia for the legend bots and Chess Wrapped model players. |
-| chess.js | 1.4.0 | BSD-2-Clause | https://github.com/jhlywa/chess.js |
-| React / React DOM | 19.3.1 | MIT | https://react.dev |
-| lucide-react | 1.96.0 | ISC | https://lucide.dev |
-| Vite / Vitest / TypeScript | 8.4.6 / 3.2.4 / 5.7.2 | MIT / MIT / Apache-2.0 | Build and test tooling only. |
-
-The app itself is a client-side project that incorporates AGPL-3.0 Maia-3 components; if you distribute a build publicly, review and comply with AGPL-3.0 and GPL-3.0 obligations for those embedded components.
-
-## Project structure
+## Code layout
 
 ```
 src/
-  lib/          importers, openings, blend weights/book, analysis, bot blending, Scout, validation, engine workers
-  pages/        Dashboard, Players, Play, PlayBot, Scout, Analysis, Settings
-  components/   Board, Pieces, Radar, GameViewer, shared UI
-  data/         bundled opening table, legend bot profiles (`legends.ts`) and their opening-book builder (`lib/legends.ts`)
-  styles*.css   design system, pages, Scout, responsive rules
-public/
-  engine/       Stockfish 19 Lite WASM + license
-  maia/         Maia-3 5M ONNX, ORT Web files, modified worker + license/notice
-  chessblend-standalone.html  (generated by npm run standalone)
-scripts/
-  make-standalone.mjs   single-file HTML generator
-  build-openings.mjs    opening table builder (development)
-tests/          Vitest suites + PGN fixture
+  app/          entry, routes, theme and the page frame
+  features/     one folder per screen: home, game, mix, games, study, players, report, wrapped, settings
+  components/   shared pieces: board/, icons/, insight/ (engine answers), ui/
+  state/        app data, split into small hooks
+  lib/          chess logic with no interface code; this is what the tests cover
+  data/         legends, famous games and the opening table
+  styles/       colours, type and base styles
+public/         Stockfish and Maia-3, loaded when first needed
+scripts/        the one-file build and the opening table builder
 ```
+
+The design and code rules are in [AGENTS.md](AGENTS.md). `npm run check` enforces the ones a machine can check.
+
+## Licences
+
+| Part | Licence |
+| --- | --- |
+| Maia-3 5M model and modified worker ([maia3](https://github.com/CSSLab/maia3), [maia3-uci](https://github.com/Lorenchess/maia3-uci)) | AGPL-3.0, see `public/maia/` |
+| [Stockfish.js 19](https://github.com/nmrugg/stockfish.js) | GPL-3.0, see `public/engine/Copying.txt` |
+| [Opening table](https://github.com/lichess-org/chess-openings) | CC0 |
+| Pieces, icons and logo | Drawn for ChessBlend |
+| Portraits | Wikimedia Commons, public domain or free licences |
+| Gabarito, Atkinson Hyperlegible Next | SIL Open Font License 1.1 |
+| ONNX Runtime Web, React | MIT |
+| chess.js / Lucide | BSD-2-Clause / ISC |
+
+If you publish a build, follow the AGPL-3.0 and GPL-3.0 terms for the engines it includes.

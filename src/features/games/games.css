@@ -1,0 +1,11 @@
+.game-row { display: grid; grid-template-columns: auto minmax(8rem, 1.2fr) minmax(7rem, 1fr) auto; align-items: center; gap: 0.5rem 1.25rem; padding: 0.75rem 0; border-top: 1px solid var(--line); }
+.game-row-who { display: grid; min-width: 0; }
+.game-row-who strong { font: 600 1.1875rem / 1.2 var(--font-display); overflow-wrap: anywhere; }
+.game-row-do { justify-content: flex-end; }
+.games-score { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem 1.5rem; align-items: baseline; margin-bottom: 1rem; }
+.games-score .wdl { grid-column: 1 / -1; }
+@media (max-width: 44rem) {
+  .game-row { grid-template-columns: auto 1fr auto; }
+  .game-row-do { grid-column: 1 / -1; }
+  .games-score { grid-template-columns: 1fr; }
+}

@@ -5,16 +5,18 @@
  * opening table. Engine payloads are gzip + base64 inside the HTML and unpacked
  * into Blob workers when the file opens.
  *
- * Usage: npm run build && npm run standalone
+ * Runs as the last step of "npm run build", after Vite has made the
+ * single-bundle build in dist-standalone/.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const dist = join(root, 'dist');
+const bundle = join(root, 'dist-standalone');
+const out = join(root, 'dist');
 const publicDir = join(root, 'public');
 const fmt = (n) => `${(n / 1024 / 1024).toFixed(2)} MB`;
 
@@ -23,24 +25,26 @@ function fail(message) {
   process.exit(1);
 }
 
-if (!existsSync(join(dist, 'index.html'))) fail('dist/index.html was not found. Run "npm run build" first.');
+if (!existsSync(join(bundle, 'index.html'))) fail('dist-standalone/index.html was not found. Use "npm run build", which builds it first.');
 
-const distIndex = readFileSync(join(dist, 'index.html'), 'utf8');
+const distIndex = readFileSync(join(bundle, 'index.html'), 'utf8');
 const jsMatch = /<script[^>]+src="([^"]+\.js)"/.exec(distIndex);
 const cssMatch = /<link[^>]+rel="stylesheet"[^>]+href="([^"]+\.css)"/.exec(distIndex) || /<link[^>]+href="([^"]+\.css)"[^>]+rel="stylesheet"/.exec(distIndex);
 if (!jsMatch || !cssMatch) fail('Could not find the built JS and CSS files in dist/index.html.');
-const assetPath = (href) => join(dist, href.replace(/^\//, ''));
+const assetPath = (href) => join(bundle, href.replace(/^\//, ''));
 const appJs = readFileSync(assetPath(jsMatch[1]), 'utf8');
 const appCss = readFileSync(assetPath(cssMatch[1]), 'utf8');
 if (/<\/script/i.test(appJs)) fail('The app bundle contains a closing script tag and cannot be inlined safely.');
 if (/\bimport\s+[^(]/.test(appJs.slice(0, 4000))) console.warn('Warning: app bundle may contain static imports; standalone output may need review.');
 
 const readPublic = (rel) => readFileSync(join(publicDir, rel));
-const sfJs = readPublic('engine/stockfish-19-lite-single.js').toString('utf8');
+// Git may check text files out with Windows line endings; the patches below expect \n.
+const readText = (rel) => readPublic(rel).toString('utf8').replace(/\r\n/g, '\n');
+const sfJs = readText('engine/stockfish-19-lite-single.js');
 const sfWasm = readPublic('engine/stockfish-19-lite-single.wasm');
-const maiaWorker = readPublic('maia/maia3-worker.js').toString('utf8');
+const maiaWorker = readText('maia/maia3-worker.js');
 const maiaModel = readPublic('maia/maia3-5m-fp16.onnx');
-const ortJs = readPublic('maia/ort.wasm.min.js').toString('utf8');
+const ortJs = readText('maia/ort.wasm.min.js');
 const ortMjs = readPublic('maia/ort-wasm-simd-threaded.mjs');
 const ortWasm = readPublic('maia/ort-wasm-simd-threaded.wasm');
 
@@ -161,15 +165,16 @@ const tags = Object.entries(payloads)
   .map(([id, value]) => `<script type="text/plain" id="${id}">${value}</script>`)
   .join('\n');
 
+// The page head comes from index.html, minus the links to the files embedded below.
+const head = /<head>([\s\S]*?)<\/head>/.exec(distIndex)[1]
+  .replace(/<script[^>]+src=[\s\S]*?<\/script>/g, '')
+  .replace(/<link[^>]+rel="(?:stylesheet|modulepreload)"[^>]*>/g, '')
+  .trim();
+
 const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<meta name="theme-color" content="#080b0a" />
-<meta name="description" content="ChessBlend standalone — import real chess games, scout players and play human-like bots with Maia-3 and Stockfish." />
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1210'/%3E%3Cpath d='M14 16h18v18H14z' fill='%238be36b'/%3E%3Cpath d='M32 16h18v18H32zM14 34h18v18H14z' fill='%23243a2e'/%3E%3Cpath d='M32 34h18v18H32z' fill='%238be36b'/%3E%3Ccircle cx='41' cy='43' r='5' fill='%230d1210'/%3E%3C/svg%3E" />
-<title>ChessBlend — Human chess, blended</title>
+${head}
 <style>
 ${appCss}
 </style>
@@ -194,11 +199,10 @@ ${appJs}
 </html>
 `;
 
-const outPath = join(dist, 'chessblend-standalone.html');
+mkdirSync(out, { recursive: true });
+const outPath = join(out, 'chessblend-standalone.html');
 writeFileSync(outPath, html, 'utf8');
-// Also place a copy in public/ so the Settings download link works in dev and in future builds.
-mkdirSync(publicDir, { recursive: true });
-writeFileSync(join(publicDir, 'chessblend-standalone.html'), html, 'utf8');
+rmSync(bundle, { recursive: true, force: true });
 
 const report = {
   generatedAt: new Date().toISOString(),
@@ -220,10 +224,9 @@ const report = {
     },
   },
 };
-writeFileSync(join(dist, 'standalone-manifest.json'), JSON.stringify(report, null, 2), 'utf8');
+writeFileSync(join(out, 'standalone-manifest.json'), JSON.stringify(report, null, 2), 'utf8');
 console.log(`Standalone HTML written: ${outPath} (${fmt(Buffer.byteLength(html))})`);
 console.log(`  app JS ${(appJs.length / 1024).toFixed(0)} KB, CSS ${(appCss.length / 1024).toFixed(0)} KB`);
 console.log(`  Stockfish wasm ${fmt(sfWasm.length)} raw / ${fmt(gzipSync(sfWasm, { level: 9 }).length)} gzip`);
 console.log(`  Maia model ${fmt(maiaModel.length)} raw / ${fmt(gzipSync(maiaModel, { level: 9 }).length)} gzip`);
 console.log(`  ORT wasm ${fmt(ortWasm.length)} raw / ${fmt(gzipSync(ortWasm, { level: 9 }).length)} gzip`);
-console.log('A copy was also written to public/chessblend-standalone.html for the Settings download link.');

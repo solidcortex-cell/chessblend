@@ -149,7 +149,12 @@ export interface BoardAppearance {
   darkSquare: string;
 }
 
+export type ThemeChoice = 'system' | 'light' | 'dark';
+
 export interface AppSettings extends BoardAppearance {
+  theme: ThemeChoice;
+  /** Show who is ahead next to the board during a game. */
+  showEval: boolean;
   sound: boolean;
   animations: boolean;
   coordinates: boolean;
@@ -184,9 +189,11 @@ export const DEFAULT_TC_INFLUENCE: Record<TimeClass, number> = {
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'system',
+  showEval: false,
   pieceTheme: 'neo',
-  lightSquare: '#eeeed2',
-  darkSquare: '#739552',
+  lightSquare: '#eceef0',
+  darkSquare: '#8798ad',
   sound: true,
   animations: true,
   coordinates: true,

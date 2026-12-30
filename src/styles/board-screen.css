@@ -1,0 +1,24 @@
+/* A large board with a side panel. Used by the game and study screens. */
+.game { --board: min(100%, calc(100dvh - 16rem)); display: grid; grid-template-columns: minmax(0, 1fr) minmax(19rem, 24rem); gap: clamp(1.5rem, 3vw, 3rem); max-width: 86rem; margin: 0 auto; padding: 1.25rem var(--gutter); }
+.game-main { width: var(--board); min-width: min(20rem, 100%); margin-inline: auto; display: grid; gap: 0.625rem; align-content: start; }
+.game-board.has-eval { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.5rem; }
+.player { display: flex; align-items: center; gap: 0.75rem; min-height: 4rem; }
+.player-who { display: flex; align-items: baseline; gap: 0.625rem; min-width: 0; }
+.player-who strong { font-family: var(--font-display); font-weight: 600; font-size: 1.1875rem; }
+.player-thinking { align-self: center; color: var(--ink-3); }
+.player-taken { margin-left: auto; display: flex; align-items: center; color: var(--ink-3); font-size: var(--t-sm); }
+.player-taken .piece-icon { margin-left: -0.4375rem; }
+[data-theme='dark'] .player-taken svg { filter: drop-shadow(0 0 1px var(--ink)); }
+.player-taken .num { margin-left: 0.375rem; }
+.controls { display: flex; flex-wrap: wrap; margin-inline: -0.625rem; }
+.game-note { min-height: 1.5rem; display: flex; flex-wrap: wrap; gap: 0.625rem; color: var(--ink-2); }
+.game-side { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; max-height: calc(100dvh - 2.5rem); position: sticky; top: 1.25rem; }
+.game-panel { flex: 1; min-height: 0; overflow: hidden auto; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 0.75rem; padding: 0.5rem 0.25rem 0.5rem 0; }
+.game-panel .moves { max-height: none; overflow: visible; }
+@media (max-width: 60rem) {
+  .game { --board: min(100%, 38rem); grid-template-columns: minmax(0, 1fr); padding: 0.75rem; }
+  .game-side { position: static; max-height: none; }
+  .game-panel .moves { max-height: 16rem; overflow-y: auto; }
+  .controls { justify-content: space-between; margin: 0; }
+  .controls .btn { padding-inline: 0.375rem; font-size: var(--t-sm); }
+}
