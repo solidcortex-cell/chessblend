@@ -1,40 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Move } from 'chess.js';
 import {
-  ArrowUpRight,
-  BarChart3,
-  Bot,
-  Brain,
-  Check,
-  ChevronRight,
-  Clock,
   Cpu,
-  Crown,
-  Crosshair,
-  Eraser,
-  FlipVertical2,
-  Flag,
-  Highlighter,
-  Info,
   Lightbulb,
   LoaderCircle,
   Maximize2,
   Minimize2,
-  Play as PlayIcon,
   RefreshCw,
   RotateCcw,
-  SlidersHorizontal,
   Sparkles,
-  Swords,
-  Target,
   TriangleAlert,
-  Trophy,
-  Undo2,
-  X,
 } from 'lucide-react';
 import {
   DEFAULT_TC_INFLUENCE,
-  DIFFICULTIES,
   TIME_CLASSES,
   defaultBlendConfig,
   type BlendConfig,
@@ -46,15 +24,7 @@ import {
 } from '../types';
 import { useApp } from '../state/AppContext';
 import type { NavOptions, PageId } from '../nav';
-import {
-  START_FEN,
-  describeGameOver,
-  formatDate,
-  formatEval,
-  moveToUci,
-  replayUcis,
-  uciToMove,
-} from '../lib/chess';
+import { START_FEN, formatEval, replayUcis, uciToMove } from '../lib/chess';
 import { getStockfish } from '../lib/engine';
 import { SELECTED_BOT_KEY, SELECTED_LEGEND_KEY, loadBuilderConfig } from '../lib/blendStorage';
 import {
@@ -64,156 +34,44 @@ import {
   summarizeBlendElo,
 } from '../lib/blend';
 import {
-  DIFFICULTY_INFO,
   chooseBotMove,
   effectiveMaiaElo,
-  formatDifficulty,
   isDifficulty,
   topBotMoves,
   type BotDecisionPreview,
-  type BotMoveResult,
 } from '../lib/bot';
-import { LEGENDS, getLegend } from '../data/legends';
+import { getLegend } from '../data/legends';
 import { legendPortrait } from '../lib/legendPortraits';
 import { buildLegendBook } from '../lib/legends';
-import { playCheckmate, playSound } from '../lib/sounds';
-import { GAME_PHASES, PHASE_LABEL, analyzeGame, evalBarWhitePercent, evalForWhite, moveAccuracy, summarizeWeightedElo } from '../lib/analysis';
+import { playSound } from '../lib/sounds';
+import { analyzeGame, evalBarWhitePercent, evalForWhite, moveAccuracy, summarizeWeightedElo } from '../lib/analysis';
 import { classifyOpening } from '../lib/openings';
-import { CHESS_PRINCIPLE_LABEL, MOVE_CLASS_LABEL, explainMove, moveLabel, type MoveExplanation } from '../lib/explain';
+import { explainMove, type MoveExplanation } from '../lib/explain';
 import { buildGameReview, type GameReview } from '../lib/review';
 import { qualityMarkerFor } from '../lib/moveQuality';
 import { buildHint, buildTopMoves, type TopHint, type TopMove } from '../lib/topMoves';
 import { buildThreatReport, type ThreatReport } from '../lib/threats';
-import { buildPositionFactors, type PositionFactor } from '../lib/positionFactors';
+import { buildPositionFactors } from '../lib/positionFactors';
 import { buildTacticsFinder, type TacticsFinderReport } from '../lib/tacticsFinder';
 import { newActiveGameId, type ActiveGame } from '../lib/activeGames';
 import { Board, type AnnotationTool, type BoardMarker } from '../components/Board';
 import { GameReviewPanel } from '../components/GameReviewPanel';
-import { LegendOpenings } from '../components/LegendOpenings';
-import { PieceIcon } from '../components/Pieces';
+import { Avatar, Badge, Button, Card, CardHeader, Notice } from '../components/ui';
+
 import {
-  Avatar,
-  Badge,
-  Button,
-  Card,
-  CardHeader,
-  Modal,
-  Notice,
-} from '../components/ui';
-
-const TC_LABEL: Record<TimeClass, string> = {
-  bullet: 'Bullet',
-  blitz: 'Blitz',
-  rapid: 'Rapid',
-  classical: 'Classical',
-  correspondence: 'Correspondence',
-  other: 'Other',
-};
-
-type Outcome = 'win' | 'loss' | 'draw';
-
-/** Position factor list shown beside the eval bar, or in the right column in fullscreen. */
-function PositionFactors({ factors, className }: { factors: PositionFactor[]; className?: string }) {
-  return (
-    <div className={className ? `position-factors ${className}` : 'position-factors'} aria-label="Position factors">
-      <span className="position-factors-title">Position factors</span>
-      {factors.map((factor, index) => (
-        <div
-          className="position-factor"
-          key={factor.key}
-          title={`${factor.label}: White ${factor.whiteScore}, Black ${factor.blackScore}`}
-        >
-          <span className="position-factor-label">
-            <i>{index + 1}</i>
-            {factor.label}
-          </span>
-          <span className={`position-factor-verdict is-${factor.verdict}`}>
-            {factor.verdict === 'white' ? 'White' : factor.verdict === 'black' ? 'Black' : 'Equal'}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-interface PlayMove {
-  san: string;
-  uci: string;
-  color: Color;
-}
-
-interface PlayResult {
-  outcome: Outcome;
-  title: string;
-  reason: string;
-  termination: Termination;
-}
-
-interface PlayState {
-  token: number;
-  fen: string;
-  moves: PlayMove[];
-  historyUcis: string[];
-  lastMove: { from: string; to: string } | null;
-  turn: Color;
-  status: 'playing' | 'over';
-  result: PlayResult | null;
-  playerColor: Color;
-  botColor: Color;
-  premove: { from: string; to: string } | null;
-}
-
-function makeInitialState(playerColor: Color, token: number): PlayState {
-  return {
-    token,
-    fen: START_FEN,
-    moves: [],
-    historyUcis: [],
-    lastMove: null,
-    turn: 'w',
-    status: 'playing',
-    result: null,
-    playerColor,
-    botColor: playerColor === 'w' ? 'b' : 'w',
-    premove: null,
-  };
-}
-
-function outcomeForPlayer(chess: Chess, playerColor: Color): PlayResult | null {
-  const info = describeGameOver(chess);
-  if (!info.over) return null;
-  const whiteOutcome = info.result; // from White's point of view
-  const outcome: Outcome = playerColor === 'w' ? whiteOutcome ?? 'draw' : whiteOutcome === 'win' ? 'loss' : whiteOutcome === 'loss' ? 'win' : 'draw';
-  const reason = info.termination === 'checkmate' ? 'Checkmate' : info.reason;
-  return {
-    outcome,
-    title: outcome === 'win' ? 'You win' : outcome === 'loss' ? 'You lose' : 'Draw',
-    reason,
-    termination: info.termination,
-  };
-}
-
-function playGameEndSound(outcome: Outcome, termination: Termination, enabled: boolean) {
-  if (outcome === 'win' && termination === 'checkmate') playCheckmate(enabled);
-  else playSound(outcome === 'win' ? 'win' : outcome === 'loss' ? 'lose' : 'draw', enabled);
-}
-
-function commitMoveState(base: PlayState, chess: Chess, move: Move): PlayState {
-  const uci = moveToUci(move);
-  const over = outcomeForPlayer(chess, base.playerColor);
-  return {
-    ...base,
-    fen: chess.fen(),
-    moves: [...base.moves, { san: move.san, uci, color: move.color }],
-    historyUcis: [...base.historyUcis, uci],
-    lastMove: { from: move.from, to: move.to },
-    turn: chess.turn(),
-    status: over ? 'over' : 'playing',
-    result: over,
-    premove: over ? null : base.premove,
-  };
-}
-
+  type BotInfo,
+  type Outcome,
+  type PlayState,
+  commitMoveState,
+  makeInitialState,
+  playGameEndSound,
+} from './play/playCore';
+import { PositionFactors } from './play/PositionFactors';
+import { MoveExplanationBalloon } from './play/MoveExplanationBalloon';
+import { PlayUnderboard } from './play/PlayUnderboard';
+import { PlayExtrasCards } from './play/PlayExtrasCards';
+import { PlaySidePanel } from './play/PlaySidePanel';
+import { PlayModals } from './play/PlayModals';
 export function Play({
   onNavigate,
   initialLegendId,
@@ -267,7 +125,7 @@ export function Play({
   const [thinking, setThinking] = useState(false);
   const [botStage, setBotStage] = useState('');
   const [engineError, setEngineError] = useState<string | null>(null);
-  const [botInfo, setBotInfo] = useState<(BotMoveResult & { warnings: string[] }) | null>(null);
+  const [botInfo, setBotInfo] = useState<BotInfo | null>(null);
   const [botPreview, setBotPreview] = useState<BotDecisionPreview | null>(null);
   const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string; custom?: boolean } | null>(null);
   const [viewPly, setViewPly] = useState<number | null>(null);
@@ -1602,6 +1460,11 @@ export function Play({
     : [];
   const reviewDimmedSquares = activeReviewBadge ? [activeReviewBadge.square] : [];
 
+  const clearPremove = () => {
+    const cur = stateRef.current;
+    if (cur) commit({ ...cur, premove: null });
+  };
+
   // For the result modal's material count.
   const result = state.result;
 
@@ -1679,156 +1542,25 @@ export function Play({
               </div>
 
               <div className="move-balloon-slot">
-              {explanationView ? (() => {
-                const { targetPly, targetMove, exp, pending, err, shownPly, shownExp, shownMove } = explanationView;
-                const tone = shownExp
-                  ? shownExp.cls === 'blunder' || shownExp.cls === 'mistake'
-                    ? 'red'
-                    : shownExp.cls === 'brilliant'
-                      ? 'purple'
-                      : shownExp.cls === 'inaccuracy'
-                        ? 'amber'
-                        : 'green'
-                  : 'neutral';
-                return (
-                  <div className="move-balloon" role="status" aria-live="polite">
-                    <div className="move-balloon-head">
-                      <span className="move-balloon-title">
-                        <Lightbulb size={15} />
-                        <span className="eyebrow">{shownMove.color === state.botColor ? `${botName} · explanation` : 'Move explanation'}</span>
-                        <strong>{moveLabel(shownPly, shownMove.san)}</strong>
-                        {shownExp && <Badge tone={tone}>{MOVE_CLASS_LABEL[shownExp.cls]}</Badge>}
-                        {shownExp && (
-                          <Badge tone="blue" title="Chess principle this move follows">
-                            Principle: {CHESS_PRINCIPLE_LABEL[shownExp.principle]}
-                          </Badge>
-                        )}
-                        {pending && !exp && (
-                          <span className="move-balloon-pending">
-                            <LoaderCircle size={12} className="spin" /> Checking {moveLabel(targetPly, targetMove.san)}…
-                          </span>
-                        )}
-                      </span>
-                      <span className="move-balloon-actions">
-                        {shownExp && (
-                          <button
-                            type="button"
-                            className={`balloon-threats-btn ${currentMovePly >= 1 && tacticsPly === currentMovePly ? 'is-active' : ''}`}
-                            onClick={() => {
-                              if (currentMovePly < 1) return;
-                              setTacticsPly((current) => (current === currentMovePly ? null : currentMovePly));
-                            }}
-                            aria-pressed={currentMovePly >= 1 && tacticsPly === currentMovePly}
-                            title="Show tactics and ideas for the position after this move"
-                          >
-                            <Crosshair size={13} /> Tactics
-                          </button>
-                        )}
-                        {shownExp && (
-                          <button
-                            type="button"
-                            className={`balloon-threats-btn ${threatsOpen ? 'is-active' : ''}`}
-                            onClick={() => setThreatsPly((current) => (current === threatPly ? null : threatPly))}
-                            aria-pressed={threatsOpen}
-                            title="Highlight the threats from this move and show the board dynamics"
-                          >
-                            <Target size={13} /> Threats
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          onClick={() => {
-                            setExplainPly(null);
-                            setThreatsPly(null);
-                          }}
-                          aria-label="Close move explanation"
-                        >
-                          <X size={15} />
-                        </button>
-                      </span>
-                    </div>
-                    {shownExp ? (
-                      threatsOpen ? (
-                        <div className="move-balloon-ideas threat-ideas">
-                          <div className="move-idea">
-                            <span>Threats{threatMove ? ` after ${moveLabel(threatPly, threatMove.san)}` : ''}</span>
-                            {threatReport ? (
-                              threatReport.threats.length > 0 ? (
-                                <ul className="threat-list">
-                                  {threatReport.threats.map((threat) => (
-                                    <li key={`${threat.from}-${threat.to}-${threat.kind}`} className={`threat-item is-${threat.kind}`}>
-                                      <i style={{ background: threat.color }} />
-                                      <span>{threat.label}</span>
-                                    </li>
-                                  ))}
-                                </ul>
-                              ) : (
-                                <p>
-                                  {threatReport.checkmate
-                                    ? 'Checkmate. The game ends here.'
-                                    : `${threatReport.givenCheck ? 'The move gives check. ' : ''}No new capture or mate threat.${threatReport.ongoingCount > 0 ? ` ${threatReport.ongoingCount} older threat${threatReport.ongoingCount === 1 ? '' : 's'} still on the board.` : ''}`}
-                                </p>
-                              )
-                            ) : (
-                              <p>No move to analyse for threats.</p>
-                            )}
-                          </div>
-                          <div className="move-idea">
-                            <span>Board dynamics</span>
-                            {threatReport ? (
-                              <ul className="dynamics-list">
-                                {threatReport.dynamics.map((line, index) => (
-                                  <li key={index}>{line}</li>
-                                ))}
-                              </ul>
-                            ) : (
-                              <p>Make a move to see the board dynamics.</p>
-                            )}
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="move-balloon-ideas">
-                          <div className="move-idea">
-                            <span>Surface idea</span>
-                            <p>{shownExp.surface}</p>
-                          </div>
-                          <div className="move-idea">
-                            <span>Deeper idea</span>
-                            <p>{shownExp.deeper}</p>
-                          </div>
-                        </div>
-                      )
-                    ) : err ? (
-                      <p className="move-balloon-error">{err}</p>
-                    ) : (
-                      <div className="move-balloon-loading">
-                        <LoaderCircle size={14} className="spin" />{' '}
-                        {pending ? 'Stockfish is checking the idea behind this move…' : 'Preparing explanation…'}
-                      </div>
-                    )}
-                  </div>
-                );
-              })() : (
-                <div className="move-balloon is-empty" role="status">
-                  <div className="move-balloon-head">
-                    <span className="move-balloon-title">
-                      <Lightbulb size={15} />
-                      <span className="eyebrow">Move explanation</span>
-                    </span>
-                  </div>
-                  <div className="move-balloon-ideas is-placeholder">
-                    <div className="move-idea">
-                      <span>Surface idea</span>
-                      <p>Make a move to see what it does on the board.</p>
-                    </div>
-                    <div className="move-idea">
-                      <span>Deeper idea</span>
-                      <p>The plan and the Stockfish check will appear here.</p>
-                    </div>
-                  </div>
-                </div>
-              )}
+                <MoveExplanationBalloon
+                  explanationView={explanationView}
+                  botColor={state.botColor}
+                  botName={botName}
+                  tacticsOpen={currentMovePly >= 1 && tacticsPly === currentMovePly}
+                  onToggleTactics={() => {
+                    if (currentMovePly < 1) return;
+                    setTacticsPly((current) => (current === currentMovePly ? null : currentMovePly));
+                  }}
+                  threatsOpen={threatsOpen}
+                  threatPly={threatPly}
+                  onToggleThreats={() => setThreatsPly((current) => (current === threatPly ? null : threatPly))}
+                  threatMove={threatMove}
+                  threatReport={threatReport}
+                  onClose={() => {
+                    setExplainPly(null);
+                    setThreatsPly(null);
+                  }}
+                />
               </div>
 
               <div className="play-board-holder">
@@ -1920,311 +1652,60 @@ export function Play({
             </div>
 
             <div className="play-extras-group">
-            <div className="play-underboard">
-              <div className="play-tools">
-                <Button variant="ghost" size="sm" onClick={() => setFlipped((f) => !f)}>
-                  <FlipVertical2 size={15} /> Flip board
-                </Button>
-                <Button
-                  variant={showEval ? 'secondary' : 'ghost'}
-                  size="sm"
-                  aria-pressed={showEval}
-                  onClick={() => setShowEval((v) => !v)}
-                  title="Show or hide the Stockfish evaluation bar"
-                >
-                  <BarChart3 size={15} /> Eval bar
-                </Button>
-                {legend && (
-                  <Button
-                    variant={showTopMoves ? 'secondary' : 'ghost'}
-                    size="sm"
-                    aria-pressed={showTopMoves}
-                    onClick={() => setShowTopMoves((v) => !v)}
-                    title="Show the top 3 recommended moves and their evaluations"
-                  >
-                    <Lightbulb size={15} /> Top 3 moves
-                  </Button>
-                )}
-                <Button
-                  variant={hintForFen ? 'secondary' : 'ghost'}
-                  size="sm"
-                  aria-pressed={!!hintForFen}
-                  aria-busy={hintLoading}
-                  onClick={() => {
-                    if (hintForFen) clearHint();
-                    else void requestHint();
-                  }}
-                  disabled={!canHint && !hintForFen}
-                  title={canHint ? 'Highlight the piece for Stockfish’s top move' : 'Hint is available on your turn'}
-                >
-                  {hintLoading ? <LoaderCircle size={15} className="spin" /> : <Lightbulb size={15} />} {hintLoading ? 'Finding hint…' : 'Hint'}
-                </Button>
-                <Button
-                  variant={customBotMove ? 'secondary' : 'ghost'}
-                  size="sm"
-                  aria-pressed={customBotMove}
-                  onClick={toggleCustomBotMove}
-                  disabled={state.status !== 'playing' || activeViewPly !== null}
-                  title="Make the bot's next move yourself"
-                >
-                  <Bot size={15} /> Custom bot move
-                </Button>
-                <Button
-                  variant={annotationTool === 'arrow' ? 'secondary' : 'ghost'}
-                  size="sm"
-                  aria-pressed={annotationTool === 'arrow'}
-                  onClick={() => setAnnotationTool((t) => (t === 'arrow' ? 'move' : 'arrow'))}
-                  title="Drag from one square to another to draw an arrow"
-                >
-                  <ArrowUpRight size={15} /> Arrow
-                </Button>
-                <Button
-                  variant={annotationTool === 'highlight' ? 'secondary' : 'ghost'}
-                  size="sm"
-                  aria-pressed={annotationTool === 'highlight'}
-                  onClick={() => setAnnotationTool((t) => (t === 'highlight' ? 'move' : 'highlight'))}
-                  title="Click a square to highlight it"
-                >
-                  <Highlighter size={15} /> Highlight
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => setClearMarksKey((k) => k + 1)} title="Remove your arrows and highlights">
-                  <Eraser size={15} /> Clear marks
-                </Button>
-              </div>
-              <div className="flex-spacer" />
-              <Button variant="danger" size="sm" className="resign-btn" onClick={resign} disabled={state.status !== 'playing'}>
-                <Flag size={15} /> Resign
-              </Button>
-              <span className="play-underboard-hint">
-                <Info size={14} />{' '}
-                {annotationTool === 'arrow'
-                  ? 'Arrow tool is on. Drag from one square to another to draw an arrow. Click Arrow again to move pieces.'
-                  : annotationTool === 'highlight'
-                    ? 'Highlight tool is on. Click a square to highlight it. Click Highlight again to move pieces.'
-                    : 'Drag or tap to move. On the bot\u2019s turn, drag your piece to queue a premove. Right-click a square to highlight; right-drag to draw an arrow. You can also use the Arrow and Highlight tools.'}
-              </span>
-              {hintForFen && canHint && (
-                <span className="hint-note" role="status">
-                  <Lightbulb size={14} /> Hint: move the {hintForFen.piece} on {hintForFen.from}.
-                </span>
-              )}
-              {hintError && <span className="hint-error" role="alert">{hintError}</span>}
-              {customBotMove && state.status === 'playing' && (
-                <span className="custom-move-note" role="status">
-                  <Bot size={14} />{' '}
-                  {live && state.turn === state.botColor
-                    ? `Custom bot move is on. Move a ${botName} piece on the board.`
-                    : 'Custom bot move is on. Make your move, then move the bot piece.'}
-                  <button type="button" className="link-btn" onClick={() => setCustomBotMove(false)}>
-                    Cancel
-                  </button>
-                </span>
-              )}
-            </div>
+            <PlayUnderboard
+              setFlipped={setFlipped}
+              showEval={showEval}
+              setShowEval={setShowEval}
+              legend={legend}
+              showTopMoves={showTopMoves}
+              setShowTopMoves={setShowTopMoves}
+              hintForFen={hintForFen}
+              hintLoading={hintLoading}
+              clearHint={clearHint}
+              requestHint={requestHint}
+              canHint={canHint}
+              customBotMove={customBotMove}
+              toggleCustomBotMove={toggleCustomBotMove}
+              state={state}
+              activeViewPly={activeViewPly}
+              annotationTool={annotationTool}
+              setAnnotationTool={setAnnotationTool}
+              setClearMarksKey={setClearMarksKey}
+              resign={resign}
+              botName={botName}
+              live={live}
+              hintError={hintError}
+              setCustomBotMove={setCustomBotMove}
+            />
 
             <PositionFactors factors={positionFactors.factors} className="play-fs-factors" />
 
-            {tacticsPly !== null && (
-              <Card className="tactics-finder-card">
-                <CardHeader
-                  icon={<Crosshair size={18} />}
-                  title="Tactics finder"
-                  subtitle={
-                    tacticsMove && tacticsPly !== null
-                      ? `Position after ${moveLabel(tacticsPly, tacticsMove.san)} · Stockfish 19 · depth 12`
-                      : 'Position tactics and ideas · Stockfish 19 · depth 12'
-                  }
-                  action={
-                    <Button variant="ghost" size="sm" onClick={() => setTacticsPly(null)}>
-                      <X size={14} /> Close
-                    </Button>
-                  }
-                />
-                {tacticsLoading || (!tacticsForPly && !tacticsError) ? (
-                  <div className="top-moves-state">
-                    <LoaderCircle size={15} className="spin" /> Stockfish is finding tactics and ideas…
-                  </div>
-                ) : tacticsError ? (
-                  <p className="top-moves-error">{tacticsError}</p>
-                ) : tacticsForPly ? (
-                  <div className="tactics-finder-body">
-                    <p className="tactics-summary">{tacticsForPly.summary}</p>
-                    {tacticsForPly.motifs.length > 0 && (
-                      <section className="analysis-plan-section">
-                        <h5>Tactical chances for {tacticsForPly.sideName}</h5>
-                        <ul className="analysis-plan-list">
-                          {tacticsForPly.motifs.map((motif, index) => (
-                            <li key={`${motif.kind}-${index}`} className={`tactics-motif is-${motif.kind}`}>
-                              <strong>{motif.title}:</strong> {motif.detail}
-                            </li>
-                          ))}
-                        </ul>
-                      </section>
-                    )}
-                    {tacticsForPly.candidates.length > 0 && (
-                      <section className="analysis-plan-section">
-                        <h5>Best moves and detailed explanation</h5>
-                        <ol className="tactics-candidates">
-                          {tacticsForPly.candidates.map((candidate, index) => (
-                            <li className="tactics-candidate" key={`${candidate.rank}-${candidate.uci}`}>
-                              <div className="tactics-candidate-head">
-                                <span
-                                  className="tactics-candidate-dot"
-                                  style={{ background: tacticsForPly.arrows[index]?.color ?? '#8be36b' }}
-                                />
-                                <strong>{candidate.label}</strong>
-                                <span className="tactics-candidate-eval">{candidate.evalText}</span>
-                              </div>
-                              <div className="tactics-tags">
-                                {candidate.tags.map((tag) => (
-                                  <span key={tag}>{tag}</span>
-                                ))}
-                              </div>
-                              <p>{candidate.explanation}</p>
-                            </li>
-                          ))}
-                        </ol>
-                        <p className="tactics-note">Arrows on the board show these candidate moves. Evaluation is from White&apos;s view.</p>
-                      </section>
-                    )}
-                    {tacticsForPly.ideas.length > 0 && (
-                      <section className="analysis-plan-section">
-                        <h5>Ideas on this board</h5>
-                        <ul className="analysis-plan-list">
-                          {tacticsForPly.ideas.map((idea, index) => (
-                            <li key={index}>
-                              <strong>{idea.title}:</strong> {idea.detail}
-                            </li>
-                          ))}
-                        </ul>
-                      </section>
-                    )}
-                    <section className="analysis-plan-section">
-                      <h5>
-                        Opening plan
-                        {tacticsForPly.opening.eco ? ` · ${tacticsForPly.opening.eco}` : ''}
-                      </h5>
-                      <p className="analysis-plan-variation">{tacticsForPly.opening.name}</p>
-                      <ul className="analysis-plan-list">
-                        {tacticsForPly.opening.plans.map((text, index) => (
-                          <li key={index}>{text}</li>
-                        ))}
-                      </ul>
-                    </section>
-                  </div>
-                ) : null}
-              </Card>
-            )}
-
-            {legend && showTopMoves && (
-              <Card className="top-moves-card">
-                <CardHeader
-                  icon={<Lightbulb size={18} />}
-                  title="Top 3 recommended moves"
-                  subtitle={
-                    topMovesForFen
-                      ? `Stockfish 19 · depth ${topMovesForFen.depth} · ${topMovesForFen.side === 'w' ? 'White' : 'Black'} to move`
-                      : 'Stockfish 19 · depth 12'
-                  }
-                  action={
-                    <Button variant="ghost" size="sm" onClick={() => setShowTopMoves(false)}>
-                      <X size={14} /> Hide
-                    </Button>
-                  }
-                />
-                {topMovesLoading && !topMovesForFen ? (
-                  <div className="top-moves-state"><LoaderCircle size={15} className="spin" /> Stockfish is finding the top 3 moves…</div>
-                ) : topMovesError ? (
-                  <p className="top-moves-error">{topMovesError}</p>
-                ) : topMovesForFen && topMovesForFen.moves.length > 0 ? (
-                  <ol className="top-moves-list">
-                    {topMovesForFen.moves.map((move) => (
-                      <li className="top-move-row" key={`${move.rank}-${move.uci}`}>
-                        <span className="top-move-rank">{move.rank}</span>
-                        <strong className="top-move-san">{move.san}</strong>
-                        <span
-                          className={`top-move-eval ${move.whiteCp >= 0 ? 'is-white' : 'is-black'}`}
-                          title={`Evaluation: ${move.evalLabel} (from White's view)`}
-                        >
-                          {move.evalLabel}
-                        </span>
-                        <span className="top-move-line">
-                          {move.continuation.length ? move.continuation.join(' ') : 'Best move'}
-                        </span>
-                      </li>
-                    ))}
-                  </ol>
-                ) : (
-                  <p className="top-moves-state">No legal moves in this position.</p>
-                )}
-                <p className="top-moves-note">Evaluation is from White&apos;s view. A positive number favours White; a negative number favours Black. M means mate in that many moves.</p>
-              </Card>
-            )}
-
-            <Card className="bot-top-card">
-              <CardHeader
-                icon={<Bot size={18} />}
-                title={`${botName} top 3 moves`}
-                subtitle={botTopSubtitle}
-              />
-              <div className="bot-top-body">
-              {botThinkingNow && !botInfo ? (
-                <div className="top-moves-state">
-                  <LoaderCircle size={15} className="spin" /> {botName} is choosing its move. The top 3 chances will appear here in a moment.
-                </div>
-              ) : customBotMove && state.turn === state.botColor ? (
-                <p className="bot-top-empty">
-                  Custom bot move is on. Turn it off to let {botName} choose its move and show its top 3 chances.
-                </p>
-              ) : botTopChoices.length > 0 ? (
-                <>
-                  <ol className="bot-top-list">
-                    {botTopChoices.map((choice) => (
-                      <li className={`bot-top-row ${choice.chosen ? 'is-chosen' : ''}`} key={choice.uci}>
-                        <span className="bot-top-rank">{choice.rank}</span>
-                        <div className="bot-top-move">
-                          <div className="bot-top-move-head">
-                            <strong className="bot-top-san">{choice.san}</strong>
-                            {choice.chosen && (
-                              <span className="bot-top-badge">{botPreviewLive ? 'Bot’s pick' : 'Played'}</span>
-                            )}
-                          </div>
-                          {!botTopUsedBook && (
-                            <span className="bot-top-meta">
-                              Maia {Math.round(choice.maiaShare * 100)}% · history {Math.round(choice.historyShare * 100)}% ·{' '}
-                              {choice.cpl > 0 ? `−${Math.round(choice.cpl)} cp` : 'best'}
-                            </span>
-                          )}
-                        </div>
-                        <div className="bot-top-bar" aria-hidden="true">
-                          <i style={{ width: `${Math.max(2, choice.probability * 100)}%` }} />
-                        </div>
-                        <span className="bot-top-pct">{(choice.probability * 100).toFixed(1)}%</span>
-                      </li>
-                    ))}
-                  </ol>
-                  {botTopChosen && !botTopChosenInList && (
-                    <p className="bot-top-extra">
-                      The bot chose <strong>{botTopChosen.san}</strong> ({(botTopChosen.probability * 100).toFixed(1)}%), outside its top 3.
-                    </p>
-                  )}
-                  <p className="bot-top-note">
-                    {botTopUsedBook
-                      ? `Percentages are this bot’s opening-book weights. A move that occurs more often in its lines gets a higher chance. Only legal book moves are shown.`
-                      : botTopMode === 'maia+stockfish+history'
-                        ? `Percentages are this bot’s real pick chances, blended from Maia-3 policy, learned history, Stockfish move quality and the current difficulty. They sum to 100% over all legal moves.`
-                        : botTopMode === 'maia+history'
-                          ? `Percentages are this bot’s real pick chances, blended from Maia-3 policy, learned history and the current difficulty. Stockfish is unavailable, so quality filtering is off. They sum to 100% over all legal moves.`
-                          : `Percentages are this bot’s real pick chances, blended from Stockfish move quality, learned history and the current difficulty. Maia-3 is unavailable. They sum to 100% over all legal moves.`}
-                  </p>
-                </>
-              ) : (
-                <p className="bot-top-empty">
-                  Make a move and {botName}’s top 3 replies will appear here with the chance of each move. While {botName} thinks, the percentages update live.
-                </p>
-              )}
-              </div>
-            </Card>
+            <PlayExtrasCards
+              tacticsPly={tacticsPly}
+              setTacticsPly={setTacticsPly}
+              tacticsMove={tacticsMove}
+              tacticsLoading={tacticsLoading}
+              tacticsForPly={tacticsForPly}
+              tacticsError={tacticsError}
+              legend={legend}
+              showTopMoves={showTopMoves}
+              setShowTopMoves={setShowTopMoves}
+              topMovesForFen={topMovesForFen}
+              topMovesLoading={topMovesLoading}
+              topMovesError={topMovesError}
+              botName={botName}
+              botTopSubtitle={botTopSubtitle}
+              botThinkingNow={botThinkingNow}
+              botInfo={botInfo}
+              customBotMove={customBotMove}
+              state={state}
+              botTopChoices={botTopChoices}
+              botPreviewLive={botPreviewLive !== null}
+              botTopUsedBook={botTopUsedBook}
+              botTopChosen={botTopChosen}
+              botTopChosenInList={botTopChosenInList}
+              botTopMode={botTopMode}
+            />
 
             {thinking && (
               <div className="thinking-bar" role="status">
@@ -2286,524 +1767,89 @@ export function Play({
             </div>
           </div>
 
-          <aside className="play-side">
-            <Card className="opponent-card">
-              <div className="opponent-head">
-                <Avatar name={botName} size={52} tone={botAccent} image={botPortrait} />
-                <div className="opponent-id">
-                  <span className="eyebrow">Your opponent</span>
-                  <div className="opponent-name-row">
-                    <h2>{botName}</h2>
-                    {customBlendName && blendMembers.length > 0 && (
-                      <button
-                        type="button"
-                        className="blend-help-btn"
-                        onClick={() => setBlendInfoOpen(true)}
-                        aria-label={`Show what ${customBlendName} is made of`}
-                        title="What is this blend made of?"
-                      >
-                        ?
-                      </button>
-                    )}
-                  </div>
-                  <div className="opponent-badges">
-                    {legend ? (
-                      <Badge tone="green"><Crown size={12} /> Legend bot</Badge>
-                    ) : (
-                      <Badge tone="green">Maia-3 + Stockfish</Badge>
-                    )}
-                    <Badge tone="neutral">{formatDifficulty(difficulty)} offset</Badge>
-                  </div>
-                </div>
-              </div>
-              {legend ? (
-                <>
-                  <span className="legend-signature">{legend.signature}</span>
-                  <p className="legend-bio">{legend.blurb}</p>
-                  <LegendOpenings legend={legend} />
-                  <div className="legend-tags" aria-label="Play style">
-                    {legend.style.map((trait) => (
-                      <span className="legend-tag" key={trait}>{trait}</span>
-                    ))}
-                  </div>
-                  <div className="elo-pair">
-                    <div>
-                      <span>Bot strength target</span>
-                      <strong>{legend.strength}</strong>
-                      <small>engine setting, not a historical rating</small>
-                    </div>
-                    <ChevronRight size={18} className="elo-arrow" />
-                    <div>
-                      <span>Maia-3 Elo input</span>
-                      <strong>{effectiveElo}</strong>
-                      <small>base {legend.strength} {difficulty === 0 ? '±0' : formatDifficulty(difficulty)} · Maia cap 2600</small>
-                    </div>
-                  </div>
-                  <div className="opponent-mix">
-                    <div className="mix-row">
-                      <span>Era</span>
-                      <strong>{legend.years} · {legend.country}</strong>
-                    </div>
-                    <div className="mix-row">
-                      <span>Achievement</span>
-                      <strong>{legend.title}</strong>
-                    </div>
-                    <div className="mix-row">
-                      <span>Signature lines</span>
-                      <strong>{legend.lines.length} lines · {(legendBook?.positionsCount ?? 0).toLocaleString()} book positions</strong>
-                    </div>
-                  </div>
-                  <div className="legend-note">
-                    Stylised legend bot. The opening book follows this player&apos;s signature lines, and the style tags tilt move choice toward attacking or quiet play. Other moves come from Maia-3 and Stockfish at the strength above. It does not replay career games or use real career statistics.
-                  </div>
-                  <div className="legend-note">
-                    Time-control exclusions apply to blend and saved bots, which use your imported games. This legend bot uses fixed signature lines and the strength above, so it has no imported time controls to exclude.
-                  </div>
-                  <div className="opponent-actions" style={{ marginTop: 12 }}>
-                    <Button variant="secondary" size="sm" onClick={() => onNavigate('playbot')}>
-                      <Crown size={14} /> All legend bots
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={() => onNavigate('analysis')}>
-                      How Elo is estimated
-                    </Button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="combined-style" aria-label="Combined playing style">
-                    <span className="legend-openings-label">Combined playing style</span>
-                    <div className="legend-tags">
-                      {blend.style.traits.length > 0 ? (
-                        blend.style.traits.map((trait) => (
-                          <span className="legend-tag" key={trait}>{trait}</span>
-                        ))
-                      ) : (
-                        <span className="legend-tag">No move data yet</span>
-                      )}
-                    </div>
-                    {blend.style.aggression !== null && (
-                      <small>
-                        Aggression {blend.style.aggression}/100
-                        {blend.style.endgame !== null ? ` · Endgame frequency ${blend.style.endgame}/100` : ''}
-                      </small>
-                    )}
-                  </div>
-                  <div className="elo-pair">
-                    <div>
-                      <span>Blended base Elo</span>
-                      <strong>{baseElo ? Math.round(baseElo) : '—'}</strong>
-                      <small>{baseSummary ? (baseSummary.games > 0 ? `${baseSummary.games} analyzed of ${blend.rawSelectedGames} selected games` : 'historical player strength targets') : 'no analyzed games: Maia baseline 1500 used'}</small>
-                    </div>
-                    <ChevronRight size={18} className="elo-arrow" />
-                    <div>
-                      <span>Maia-3 Elo input</span>
-                      <strong>{effectiveElo}</strong>
-                      <small>base {Math.round(baseUsed)} {difficulty === 0 ? '±0' : formatDifficulty(difficulty)}</small>
-                    </div>
-                  </div>
-                  {baseSummary && GAME_PHASES.some((phase) => baseSummary.phases[phase].elo !== null) && (
-                    <div className="phase-elo-grid play-phase-grid" aria-label="Estimated Elo by game phase">
-                      {GAME_PHASES.map((phase) => {
-                        const data = baseSummary.phases[phase];
-                        return (
-                          <div className="phase-elo-item" key={phase}>
-                            <span>{PHASE_LABEL[phase]}</span>
-                            <strong>{data.elo !== null ? Math.round(data.elo) : '—'}</strong>
-                            <small>{data.elo !== null ? `${data.moves} moves` : 'No data'}</small>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                  <div className="opponent-mix">
-                    <div className="mix-row">
-                      <span>Accounts</span>
-                      <strong>{activeShares.length ? activeShares.map((a) => `${a.name.split(' ')[0]} ${(a.share * 100).toFixed(0)}%`).join(' · ') : activeLegendShares.length ? 'None' : 'None — pure Maia + Stockfish'}</strong>
-                    </div>
-                    <div className="mix-row">
-                      <span>Historical players</span>
-                      <strong>{activeLegendShares.length ? activeLegendShares.map((l) => `${l.name} ${(l.share * 100).toFixed(0)}%`).join(' · ') : 'None'}</strong>
-                    </div>
-                    <div className="mix-row">
-                      <span>Time-control sliders</span>
-                      <strong>{selectedTcCount} active · {TIME_CLASSES.filter((tc) => (playConfig.tcInfluence[tc] ?? 0) > 0).map((tc) => TC_LABEL[tc]).join(', ') || 'none'}</strong>
-                    </div>
-                    <div className="mix-row">
-                      <span>Learned history</span>
-                      <strong>{blend.book.positionsCount.toLocaleString()} positions · {blend.book.sampleGames.toLocaleString()} games</strong>
-                    </div>
-                    {blend.style.aggression !== null && (
-                      <div className="mix-row">
-                        <span>Measured style</span>
-                        <strong>
-                          Aggression {blend.style.aggression}/100
-                          {blend.style.endgame !== null ? ` · Endgame ${blend.style.endgame}/100` : ''}
-                          {blend.book.thinkMedians.opening !== null ? ` · ~${Math.round(blend.book.thinkMedians.opening)}s opening moves` : ''}
-                        </strong>
-                      </div>
-                    )}
-                  </div>
-                  <div className="play-tc-filter">
-                    <span className="play-tc-filter-label">Time controls in this bot (click to include or exclude)</span>
-                    <div className="play-tc-chips" role="group" aria-label="Time controls included in this bot">
-                      {TIME_CLASSES.map((tc) => {
-                        const included = (playConfig.tcInfluence[tc] ?? 0) > 0;
-                        return (
-                          <button
-                            key={tc}
-                            type="button"
-                            className={`play-tc-chip ${included ? 'is-on' : ''}`}
-                            aria-pressed={included}
-                            onClick={() => toggleTcInPlay(tc)}
-                            title={included ? `Exclude ${TC_LABEL[tc]} games from this bot` : `Include ${TC_LABEL[tc]} games in this bot`}
-                          >
-                            {included ? <Check size={12} /> : <X size={12} />} {TC_LABEL[tc]}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <small>Excluded time controls stay out of this bot: they do not change its Elo, opening book or move choices. Exclude fast games to keep the bot strong.</small>
-                  </div>
-                  <div className="opponent-actions">
-                    <Button variant="secondary" size="sm" onClick={() => onNavigate('players')}>
-                      <SlidersHorizontal size={14} /> Edit blend on Players
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={() => onNavigate('analysis')}>
-                      How Elo is estimated
-                    </Button>
-                  </div>
-                </>
-              )}
-            </Card>
-
-            <Card className="moves-card">
-              <CardHeader
-                icon={<Clock size={18} />}
-                title="Move history"
-                subtitle={`${state.moves.length} plies · ${formatDate(Date.now())}`}
-                action={
-                  <Button variant="ghost" size="sm" onClick={() => setMovesOpen((o) => !o)}>
-                    {movesOpen ? 'Hide' : 'Show'}
-                  </Button>
-                }
-              />
-              {movesOpen && (
-                <>
-                  <div className="moves-opening">
-                    <span className="moves-opening-label">Opening</span>
-                    <strong>
-                      {moveOpening
-                        ? moveOpening.name
-                        : state.moves.length
-                          ? 'Opening not in the table yet'
-                          : 'Waiting for the first move'}
-                    </strong>
-                    {moveOpening && <span className="eco-code">{moveOpening.eco}</span>}
-                  </div>
-                  {pairs.length === 0 ? (
-                    <p className="moves-empty">No moves yet. White starts.</p>
-                  ) : (
-                    <div className="moves-list">
-                      {pairs.map((pair) => (
-                        <div className="move-row" key={pair.no}>
-                          <span className="move-no">{pair.no}.</span>
-                          {pair.white ? (
-                            <button
-                              type="button"
-                              className={`move-san ${(activeViewPly ?? totalPlies) === pair.white.idx ? 'is-active' : ''}`}
-                              onClick={() => jumpToPly(pair.white!.idx)}
-                            >
-                              {pair.white.san}
-                            </button>
-                          ) : (
-                            <span className="move-san is-empty">…</span>
-                          )}
-                          {pair.black ? (
-                            <button
-                              type="button"
-                              className={`move-san ${(activeViewPly ?? totalPlies) === pair.black.idx ? 'is-active' : ''}`}
-                              onClick={() => jumpToPly(pair.black!.idx)}
-                            >
-                              {pair.black.san}
-                            </button>
-                          ) : (
-                            <span className="move-san is-empty" />
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  {activeViewPly !== null && (
-                    <Button variant="secondary" size="sm" className="moves-live-btn" onClick={returnToLive}>
-                      Back to live position
-                    </Button>
-                  )}
-                </>
-              )}
-              <div className="moves-takeback-row">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={takeback}
-                  disabled={!canTakeback}
-                  title="Roll back 1 move. Click again to roll back the next move."
-                >
-                  <Undo2 size={14} /> Takeback
-                </Button>
-                <span className="moves-takeback-note">Rolls back 1 move per click. Two clicks undo both players&apos; last moves.</span>
-              </div>
-              {botHold && !customBotMove && state.status === 'playing' && state.turn === state.botColor && (
-                <div className="bot-hold-note" role="status">
-                  <span>The bot is paused after takeback. Click Takeback again to undo one more move, or let the bot move.</span>
-                  <Button variant="secondary" size="sm" onClick={playHeldBotMove}>
-                    Play bot move
-                  </Button>
-                </div>
-              )}
-              {state.premove && (
-                <div className="premove-note">
-                  <Badge tone="amber">Premove</Badge> {state.premove.from}–{state.premove.to} will play automatically after the bot moves, if legal.
-                  <button type="button" className="link-btn" onClick={() => { const cur = stateRef.current; if (cur) commit({ ...cur, premove: null }); }}>
-                    Clear
-                  </button>
-                </div>
-              )}
-            </Card>
-
-            <Card className="difficulty-card">
-              <CardHeader icon={<Brain size={18} />} title="Difficulty" subtitle={`Maia-3 plays at Elo ${effectiveElo}; Stockfish filters unrealistic moves.`} />
-              <div className="difficulty-grid" role="group" aria-label="Difficulty offset">
-                {DIFFICULTIES.map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    className={`difficulty-btn ${difficulty === d ? 'is-active' : ''}`}
-                    onClick={() => setDifficulty(d)}
-                    aria-pressed={difficulty === d}
-                  >
-                    {formatDifficulty(d)}
-                    <span>Elo</span>
-                  </button>
-                ))}
-              </div>
-              <p className="difficulty-desc">
-                <strong>{DIFFICULTY_INFO[difficulty].title}.</strong> {DIFFICULTY_INFO[difficulty].description}
-              </p>
-              <div className="difficulty-scale" aria-hidden="true">
-                <span>More inaccuracies</span>
-                <div><i style={{ width: `${((difficulty + 600) / 1200) * 100}%` }} /></div>
-                <span>Sharper play</span>
-              </div>
-            </Card>
-
-            <Card className="newgame-card">
-              <CardHeader icon={<Swords size={18} />} title="New game" subtitle="Settings apply when you start. Difficulty can change at any time." />
-              <label className="field">
-                <span>Opponent</span>
-                <select
-                  value={legendId ? `legend:${legendId}` : selectedBotId ? `bot:${selectedBotId}` : ''}
-                  onChange={(e) => selectOpponent(e.target.value)}
-                >
-                  <option value="">{customBlendName ? `${customBlendName} (current blend)` : 'Your blend (not a saved bot)'}</option>
-                  {bots.length > 0 && (
-                    <optgroup label="Saved bots">
-                      {bots.map((b) => (
-                        <option key={b.id} value={`bot:${b.id}`}>{b.name} · {formatDifficulty(b.difficulty)}</option>
-                      ))}
-                    </optgroup>
-                  )}
-                  <optgroup label="Legend bots">
-                    {LEGENDS.map((l) => (
-                      <option key={l.id} value={`legend:${l.id}`}>{l.name} · ≈{l.strength} Elo</option>
-                    ))}
-                  </optgroup>
-                </select>
-              </label>
-              <div className="field">
-                <span>Your side</span>
-                <div className="segmented">
-                  <button type="button" className={sideChoice === 'w' ? 'is-active' : ''} onClick={() => setSideChoice('w')}>White</button>
-                  <button type="button" className={sideChoice === 'b' ? 'is-active' : ''} onClick={() => setSideChoice('b')}>Black</button>
-                  <button type="button" className={sideChoice === 'random' ? 'is-active' : ''} onClick={() => setSideChoice('random')}>Random</button>
-                </div>
-              </div>
-              <Button variant="primary" className="newgame-start" onClick={() => startNewGame(sideChoice)}>
-                <PlayIcon size={16} /> Start new game
-              </Button>
-              {state.status === 'over' && (
-                <Button variant="secondary" className="newgame-start" onClick={rematch}>
-                  <RefreshCw size={16} /> Rematch · swap colors
-                </Button>
-              )}
-            </Card>
-
-            <Card className="bot-decision-card">
-              <CardHeader icon={<Bot size={18} />} title="Last bot decision" subtitle="Visible so you can see why the bot chose its move." />
-              {!botInfo ? (
-                <p className="moves-empty">No bot move yet. Maia-3 and Stockfish run locally in Web Workers; the first bot move may wait a few seconds while Maia loads its model.</p>
-              ) : (
-                <div className="decision-body">
-                  <div className="decision-main">
-                    <div className="decision-san">{botInfo.san}</div>
-                    <div>
-                      <strong>{botInfo.uci.slice(0, 2)} → {botInfo.uci.slice(2, 4)}{botInfo.uci[4] ? `=${botInfo.uci[4].toUpperCase()}` : ''}</strong>
-                      <span>{botInfo.mode === 'maia+stockfish+history' ? 'Maia-3 + Stockfish + history' : botInfo.mode === 'maia+history' ? 'Maia-3 + history (Stockfish unavailable)' : 'Stockfish + history (Maia unavailable)'}</span>
-                    </div>
-                  </div>
-                  <div className="decision-grid">
-                    <div><span>Maia policy for move</span><strong>{(botInfo.decision.chosen.maiaProb * 100).toFixed(1)}%</strong></div>
-                    <div><span>Stockfish loss vs best</span><strong>{botInfo.decision.chosen.cpl} cp</strong></div>
-                    <div><span>Final blended weight</span><strong>{(botInfo.decision.chosen.probability * 100).toFixed(1)}%</strong></div>
-                    <div><span>History mix λ</span><strong>{(botInfo.decision.lambda * 100).toFixed(0)}%</strong></div>
-                    <div><span>Quality cap / temp</span><strong>{botInfo.decision.cplCap} cp / {botInfo.decision.temperature}</strong></div>
-                    <div><span>Think target / actual</span><strong>{(botInfo.targetMs / 1000).toFixed(1)}s / {(botInfo.elapsedMs / 1000).toFixed(1)}s</strong></div>
-                    <div><span>Book hit</span><strong>{botInfo.usedBook ? `Yes · top ${(botInfo.decision.bookTopProb * 100).toFixed(0)}%` : 'No'}</strong></div>
-                    <div><span>Stockfish lines / Maia Elo</span><strong>{botInfo.sfLines} / {botInfo.maiaElo}</strong></div>
-                  </div>
-                  <div className="decision-candidates">
-                    {botInfo.decision.candidates
-                      .filter((c) => c.allowed)
-                      .sort((a, b) => b.probability - a.probability)
-                      .slice(0, 3)
-                      .map((c) => (
-                        <div className={`candidate-row ${c.uci === botInfo.uci ? 'is-chosen' : ''}`} key={c.uci}>
-                          <span className="candidate-san">{c.san}</span>
-                          <div className="candidate-bar"><i style={{ width: `${Math.max(2, c.probability * 100)}%` }} /></div>
-                          <span className="candidate-pct">{(c.probability * 100).toFixed(1)}%</span>
-                          <span className="candidate-meta">Maia {(c.maiaShare * 100).toFixed(0)}% · hist {(c.historyShare * 100).toFixed(0)}% · −{Math.round(c.cpl)} cp</span>
-                        </div>
-                      ))}
-                  </div>
-                </div>
-              )}
-            </Card>
-          </aside>
+          <PlaySidePanel
+            botName={botName}
+            botAccent={botAccent}
+            botPortrait={botPortrait}
+            customBlendName={customBlendName}
+            blendMembers={blendMembers}
+            setBlendInfoOpen={setBlendInfoOpen}
+            legend={legend}
+            legendBook={legendBook}
+            difficulty={difficulty}
+            setDifficulty={setDifficulty}
+            effectiveElo={effectiveElo}
+            baseElo={baseElo}
+            baseUsed={baseUsed}
+            baseSummary={baseSummary}
+            blend={blend}
+            activeShares={activeShares}
+            activeLegendShares={activeLegendShares}
+            selectedTcCount={selectedTcCount}
+            playConfig={playConfig}
+            toggleTcInPlay={toggleTcInPlay}
+            onNavigate={onNavigate}
+            state={state}
+            movesOpen={movesOpen}
+            setMovesOpen={setMovesOpen}
+            moveOpening={moveOpening}
+            pairs={pairs}
+            activeViewPly={activeViewPly}
+            totalPlies={totalPlies}
+            jumpToPly={jumpToPly}
+            returnToLive={returnToLive}
+            takeback={takeback}
+            canTakeback={canTakeback}
+            botHold={botHold}
+            playHeldBotMove={playHeldBotMove}
+            customBotMove={customBotMove}
+            clearPremove={clearPremove}
+            botInfo={botInfo}
+            bots={bots}
+            legendId={legendId}
+            selectedBotId={selectedBotId}
+            selectOpponent={selectOpponent}
+            sideChoice={sideChoice}
+            setSideChoice={setSideChoice}
+            startNewGame={startNewGame}
+            rematch={rematch}
+          />
         </div>
       )}
 
-      {/* Custom blend breakdown */}
-      <Modal
-        open={blendInfoOpen}
-        onClose={() => setBlendInfoOpen(false)}
-        title={customBlendName || botName}
-        subtitle="What this custom blend is made of"
-        size="md"
-      >
-        {blendMembers.length === 0 ? (
-          <p className="blend-breakdown-note">This blend has no active players right now.</p>
-        ) : (
-          <div className="blend-breakdown">
-            {blendMembers.map((m) => (
-              <div className="blend-breakdown-row" key={m.key}>
-                <div className="blend-breakdown-who">
-                  <strong>{m.name}</strong>
-                  <span>{m.kind} · {m.detail}</span>
-                </div>
-                <div className="blend-breakdown-stat">
-                  <span>Elo</span>
-                  <strong>{m.elo !== null ? `${m.approx ? '≈ ' : ''}${Math.round(m.elo)}` : '—'}</strong>
-                </div>
-                <div className="blend-breakdown-stat">
-                  <span>Weight</span>
-                  <strong>{(m.weight * 100).toFixed(1)}%</strong>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-        <p className="blend-breakdown-note">
-          Weight is the share each player gives to the blend&apos;s games and opening book. Account Elo comes from analyzed games. Historical player Elo is a strength target.
-        </p>
-      </Modal>
-
-      {/* Promotion */}
-      <Modal
-        open={!!pendingPromotion}
-        onClose={() => setPendingPromotion(null)}
-        title="Promote your pawn"
-        subtitle="Choose the piece. The move is not played until you pick one."
-        size="sm"
-      >
-        <div className="promotion-grid">
-          {(['q', 'r', 'b', 'n'] as const).map((p) => (
-            <button type="button" key={p} className="promotion-choice" onClick={() => choosePromotion(p)}>
-              <PieceIcon type={p} color={state.playerColor} size={64} />
-              <span>{p === 'q' ? 'Queen' : p === 'r' ? 'Rook' : p === 'b' ? 'Bishop' : 'Knight'}</span>
-            </button>
-          ))}
-        </div>
-      </Modal>
-
-      {/* Resign confirmation */}
-      <Modal
-        open={resignOpen}
-        onClose={() => setResignOpen(false)}
-        title="Resign this game?"
-        subtitle="This ends the game as a loss for you."
-        size="sm"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setResignOpen(false)}>Keep playing</Button>
-            <Button variant="danger" onClick={confirmResign}>
-              <Flag size={15} /> Resign game
-            </Button>
-          </>
-        }
-      >
-        <p className="resign-modal-text">
-          {botName} wins the game. You can review the moves afterward and start a rematch with the colors swapped.
-        </p>
-      </Modal>
-
-      {/* Result */}
-      <Modal
-        open={showResult && !!result}
-        onClose={() => setShowResult(false)}
-        title={result?.title ?? 'Game over'}
-        subtitle={result?.reason}
-        size="lg"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setShowResult(false)}>Review board</Button>
-            <Button variant="secondary" onClick={() => { setShowResult(false); startNewGame(sideChoice); }}>
-              New game
-            </Button>
-            <Button variant="primary" onClick={() => { setShowResult(false); rematch(); }}>
-              <RefreshCw size={16} /> Rematch · swap colors
-            </Button>
-          </>
-        }
-      >
-        {result && (
-          <div className={`result-modal-body result-${result.outcome}`}>
-            <div className="result-emblem">
-              {result.outcome === 'win' ? <Trophy size={30} /> : result.outcome === 'loss' ? <Swords size={30} /> : <RefreshCw size={30} />}
-            </div>
-            <h3>{result.title}</h3>
-            <p>{result.reason} · {state.moves.length} plies · {state.playerColor === 'w' ? 'You were White' : 'You were Black'} · opponent: {botName} ({formatDifficulty(difficulty)} offset, Maia-3 Elo input {effectiveElo}).</p>
-            <div className="result-summary">
-              <div><span>{legend ? 'Bot strength target' : 'Base Elo used'}</span><strong>{Math.round(baseUsed)}</strong><small>{legend ? 'engine setting, not a historical rating' : baseSummary ? (baseSummary.games > 0 ? 'estimated from analyzed games and legend targets' : 'historical player strength targets') : 'baseline; no analyzed games'}</small></div>
-              <div><span>Difficulty</span><strong>{formatDifficulty(difficulty)}</strong><small>{DIFFICULTY_INFO[difficulty].title}</small></div>
-              <div><span>Last bot move</span><strong>{botInfo?.san ?? '—'}</strong><small>{botInfo ? `${botInfo.mode} · ${(botInfo.elapsedMs / 1000).toFixed(1)}s` : 'No bot move recorded'}</small></div>
-            </div>
-            <div className="result-review-wrap">
-              <GameReviewPanel
-                review={review}
-                running={reviewRunning}
-                error={reviewError}
-                progress={reviewProgress}
-                botName={botName}
-                accent={botAccent}
-                image={botPortrait}
-                onSelectPly={(ply) => { setShowResult(false); jumpToPly(ply); }}
-              />
-            </div>
-            {state.moves.length > 0 && (
-              <p className="result-review-hint">Tip: close this dialog or choose “Review board”, then click any move in Move history, or in the review, to see the board and its explanation.</p>
-            )}
-          </div>
-        )}
-      </Modal>
+      <PlayModals
+        blendInfoOpen={blendInfoOpen}
+        setBlendInfoOpen={setBlendInfoOpen}
+        customBlendName={customBlendName}
+        botName={botName}
+        blendMembers={blendMembers}
+        pendingPromotion={pendingPromotion}
+        setPendingPromotion={setPendingPromotion}
+        choosePromotion={choosePromotion}
+        playerColor={state.playerColor}
+        movesCount={state.moves.length}
+        resignOpen={resignOpen}
+        setResignOpen={setResignOpen}
+        confirmResign={confirmResign}
+        showResult={showResult}
+        setShowResult={setShowResult}
+        result={result}
+        onNewGame={() => { setShowResult(false); startNewGame(sideChoice); }}
+        onRematch={() => { setShowResult(false); rematch(); }}
+        onResultReviewPly={(ply) => { setShowResult(false); jumpToPly(ply); }}
+        difficulty={difficulty}
+        effectiveElo={effectiveElo}
+        legend={legend}
+        baseUsed={baseUsed}
+        baseSummary={baseSummary}
+        botInfo={botInfo}
+        review={review}
+        reviewRunning={reviewRunning}
+        reviewError={reviewError}
+        reviewProgress={reviewProgress}
+        botAccent={botAccent}
+        botPortrait={botPortrait}
+      />
     </div>
   );
 }

@@ -116,11 +116,11 @@ The app itself is a client-side project that incorporates AGPL-3.0 Maia-3 compon
 
 ```
 src/
-  lib/          importers, openings, blend weights/book, analysis, bot blending, Scout, validation, engine workers
-  pages/        Dashboard, Players, Play, PlayBot, AiVsAi, Scout, Analysis, Settings
-  components/   Board, Pieces, Radar, GameViewer, shared UI
+  lib/          importers/ (Chess.com, Lichess, PGN), scout/ (Scout engine), openings, blend weights/book, analysis, bot blending, validation, engine workers
+  pages/        Dashboard, Players + players/, Play + play/ panels, PlayBot, AiVsAi, Scout + scout/, Analysis, AnalysisBoard + analysis-board/, History, ActiveGames, Settings, Welcome
+  components/   Board, Pieces, Radar, GameViewer, GameReviewPanel, LegendOpenings, shared UI
   data/         bundled opening table, legend bot profiles (`legends.ts`) and their opening-book builder (`lib/legends.ts`)
-  styles*.css   design system, pages, Scout, responsive rules
+  styles/       base, board, page sections, analysis board, Scout, legends, responsive rules (import order in `main.tsx`)
 public/
   engine/       Stockfish 19 Lite WASM + license
   maia/         Maia-3 5M ONNX, ORT Web files, modified worker + license/notice

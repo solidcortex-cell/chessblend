@@ -1,0 +1,37 @@
+/* Deep Review modal */
+.deep-review { display: flex; flex-direction: column; gap: 14px; }
+.deep-review-intro { display: flex; align-items: flex-start; gap: 7px; font-size: 12.5px; line-height: 1.6; color: var(--text-soft); }
+.deep-review-intro svg { flex: none; margin-top: 3px; color: var(--accent); }
+.deep-review-running { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 11px; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(139, 227, 107, 0.2); background: rgba(139, 227, 107, 0.05); }
+.deep-review-running > div { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 160px; }
+.deep-review-running strong { font-size: 12.5px; }
+.deep-review-running span { font-size: 11px; color: var(--muted); }
+.deep-review-running .progress { flex-basis: 100%; }
+.deep-review-phases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+.deep-review-phase { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 14px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.022); min-width: 0; }
+.deep-review-phase-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.deep-review-phase-head h3 { font-size: 15px; font-weight: 720; color: var(--text); }
+.deep-review-phase-head span { font-size: 10.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.deep-review-elo { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: rgba(0, 0, 0, 0.18); }
+.deep-review-elo strong { font-size: 27px; font-weight: 780; letter-spacing: -0.02em; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
+.deep-review-elo > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.deep-review-elo span { font-size: 9px; text-transform: uppercase; letter-spacing: 0.07em; font-weight: 650; color: var(--muted); }
+.deep-review-elo small { font-size: 10.5px; color: var(--muted); line-height: 1.4; }
+.deep-review-block { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.deep-review-block h4 { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: var(--text); }
+.deep-review-block h4 svg { color: var(--accent); flex: none; }
+.deep-review-block.is-mistakes h4 svg { color: #f0a96b; }
+.deep-review-block h4 em { font-style: normal; font-family: var(--mono); font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); color: var(--text-soft); }
+.deep-review-mistakes { display: flex; flex-direction: column; gap: 5px; }
+.deep-review-mistake { display: flex; flex-direction: column; gap: 3px; padding: 7px 9px; border-radius: 10px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.022); }
+.deep-review-mistake-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.deep-review-mistake-head strong { font-family: var(--mono); font-size: 11.5px; font-weight: 700; }
+.deep-review-mistake-note { font-size: 11px; line-height: 1.5; color: var(--text-soft); }
+.deep-review-points { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.deep-review-points li { display: flex; align-items: flex-start; gap: 6px; font-size: 11px; line-height: 1.5; color: var(--text-soft); }
+.deep-review-points li svg { flex: none; margin-top: 2px; color: var(--muted); }
+.deep-review-points.is-good li svg { color: var(--accent); }
+@media (max-width: 900px) {
+  .deep-review-phases { grid-template-columns: 1fr; }
+}
+
