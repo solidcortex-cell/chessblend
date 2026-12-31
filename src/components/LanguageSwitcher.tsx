@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { LANGUAGES, useLanguage, type Language } from '../i18n';
 
 const FLAG_ART: Record<Language, ReactNode> = {
@@ -78,23 +78,74 @@ function Flag({ code }: { code: Language }) {
 
 export function LanguageSwitcher() {
   const { language, setLanguage } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  const current = LANGUAGES.find((item) => item.code === language);
 
   return (
-    <div className="language-switcher" role="group" aria-label="Language" translate="no" dir="ltr">
-      {LANGUAGES.map((item) => (
-        <button
-          key={item.code}
-          type="button"
-          className={`language-flag ${language === item.code ? 'is-active' : ''}`}
-          onClick={() => setLanguage(item.code)}
-          title={item.label}
-          aria-label={item.label}
-          aria-pressed={language === item.code}
-        >
-          <Flag code={item.code} />
-          <span>{item.code.toUpperCase()}</span>
-        </button>
-      ))}
+    <div
+      ref={rootRef}
+      className={`language-switcher${open ? ' is-open' : ''}`}
+      role="group"
+      aria-label="Language"
+      translate="no"
+      dir="ltr"
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        ref={triggerRef}
+        type="button"
+        className="language-trigger"
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-label={`Language: ${current?.label ?? language}`}
+        title={current?.label ?? language}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <Flag code={language} />
+      </button>
+      <div className="language-menu">
+        <div className="language-menu-panel">
+          {LANGUAGES.map((item) => (
+            <button
+              key={item.code}
+              type="button"
+              className={`language-flag ${language === item.code ? 'is-active' : ''}`}
+              onClick={() => {
+                setLanguage(item.code);
+                setOpen(false);
+              }}
+              title={item.label}
+              aria-label={item.label}
+              aria-pressed={language === item.code}
+            >
+              <Flag code={item.code} />
+              <span>{item.code.toUpperCase()}</span>
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
