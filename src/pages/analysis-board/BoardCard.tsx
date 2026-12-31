@@ -250,10 +250,10 @@ export function BoardCard({
         </div>
         <span className="play-underboard-hint">
           <Info size={14} />{' '}
-          Drag or tap to play a move for the side to move. Drag from an empty square (or right-drag) to draw an arrow.
-          Click an empty square to highlight it. Right-click the board to clear arrows and highlights. Right-click a
-          move in the move list to add an annotation symbol; the symbol also shows on the board at that move&apos;s
-          square. The board shows the best engine move as an arrow.
+          Drag or tap to play a move for the side to move. Hold right-click and drag to draw an arrow. Click an
+          empty square to highlight it. Right-click the board to clear arrows and highlights. Right-click a move in
+          the move list to add an annotation symbol; the symbol also shows on the board at that move&apos;s square.
+          The board shows the best engine move as an arrow.
         </span>
       </div>
 

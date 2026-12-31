@@ -176,7 +176,7 @@ export function Board({
   const dragRef = useRef<{ square: string; x: number; y: number; dragging: boolean; pointerId: number } | null>(null);
   const rightRef = useRef<{ square: string; pointerId: number } | null>(null);
   const annotRef = useRef<{ square: string; pointerId: number; mode: 'arrow' | 'highlight' } | null>(null);
-  const freeAnnotRef = useRef<{ square: string; pointerId: number } | null>(null);
+  const highlightRef = useRef<{ square: string; pointerId: number } | null>(null);
   const [rightPreview, setRightPreview] = useState<{ from: string; to: string } | null>(null);
   const [userArrows, setUserArrows] = useState<BoardArrow[]>([]);
   const [highlights, setHighlights] = useState<Record<string, true>>({});
@@ -386,27 +386,17 @@ export function Board({
         return;
       }
     }
-    // Arrows and highlights work by default on every board: click a square to
-    // highlight it, or drag from one square to another to draw an arrow.
+    // Left-click an empty square to highlight it. Arrows need a right-button drag.
     e.preventDefault();
     try {
       rootRef.current?.setPointerCapture(e.pointerId);
     } catch {
       /* synthetic or already-released pointer */
     }
-    freeAnnotRef.current = { square, pointerId: e.pointerId };
+    highlightRef.current = { square, pointerId: e.pointerId };
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (freeAnnotRef.current) {
-      const target = findSquareAt(e.clientX, e.clientY);
-      setRightPreview(
-        target && target !== freeAnnotRef.current.square
-          ? { from: freeAnnotRef.current.square, to: target }
-          : null,
-      );
-      return;
-    }
     if (annotRef.current) {
       if (annotRef.current.mode === 'arrow') {
         const target = findSquareAt(e.clientX, e.clientY);
@@ -437,13 +427,12 @@ export function Board({
   };
 
   const finishPointer = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (freeAnnotRef.current) {
-      const { square: from } = freeAnnotRef.current;
-      freeAnnotRef.current = null;
-      setRightPreview(null);
+    if (highlightRef.current) {
+      const { square, pointerId } = highlightRef.current;
+      highlightRef.current = null;
+      if (e.pointerId !== pointerId) return;
       const to = findSquareAt(e.clientX, e.clientY);
-      if (to && to !== from) toggleArrow(from, to);
-      else if (to === from) toggleHighlight(from);
+      if (to === square) toggleHighlight(square);
       return;
     }
     if (annotRef.current) {
@@ -487,7 +476,7 @@ export function Board({
   const cancelPointer = () => {
     rightRef.current = null;
     annotRef.current = null;
-    freeAnnotRef.current = null;
+    highlightRef.current = null;
     setRightPreview(null);
     dragRef.current = null;
     setGhost(null);

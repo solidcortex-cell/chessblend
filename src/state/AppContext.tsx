@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import {
@@ -35,7 +36,14 @@ import {
   writeGameHistory,
   type HistoryGame,
 } from '../lib/gameHistory';
-import { cancelArenaMatch, configureArenaMatch, isArenaMatchViewed } from '../lib/arenaMatch';
+import {
+  buildArenaActiveGame,
+  cancelArenaMatch,
+  configureArenaMatch,
+  getArenaMatchState,
+  isArenaMatchViewed,
+  subscribeArenaMatch,
+} from '../lib/arenaMatch';
 import {
   readRepertoire,
   removeRepertoireFromList,
@@ -87,7 +95,7 @@ interface AppContextValue {
   presets: ScoutPreset[];
   settings: AppSettings;
   analysis: AnalysisState;
-  /** Ongoing games that the user can resume from the Active games page. */
+  /** Ongoing Play games plus a live AI vs AI match, shown on the Active games page. */
   activeGames: ActiveGame[];
   /** Finished games against bots, shown on the History page. */
   historyGames: HistoryGame[];
@@ -154,6 +162,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [historyGames, setHistoryGames] = useState<HistoryGame[]>([]);
   const [repertoire, setRepertoire] = useState<RepertoireEntry[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
+
+  // A live AI vs AI match is listed in Active games while it runs. It comes
+  // straight from the runner, so it is never saved and cannot go stale.
+  const arenaState = useSyncExternalStore(subscribeArenaMatch, getArenaMatchState);
+  const arenaActiveGame = useMemo(() => buildArenaActiveGame(arenaState), [arenaState]);
+  const shownActiveGames = useMemo(
+    () => (arenaActiveGame ? [arenaActiveGame, ...activeGames] : activeGames),
+    [activeGames, arenaActiveGame],
+  );
 
   const accountsRef = useRef<PlayerAccount[]>([]);
   const settingsRef = useRef<AppSettings>(DEFAULT_SETTINGS);
@@ -496,6 +513,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const removeActiveGame = useCallback((id: string) => {
+    const arena = getArenaMatchState();
+    if (arena.matchId === id && (arena.status === 'playing' || arena.status === 'paused')) {
+      cancelArenaMatch();
+      return;
+    }
     setActiveGames((prev) => {
       if (!prev.some((g) => g.id === id)) return prev;
       const next = removeActiveGameFromList(prev, id);
@@ -612,7 +634,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       presets,
       settings,
       analysis,
-      activeGames,
+      activeGames: shownActiveGames,
       historyGames,
       repertoire,
       toasts,
@@ -647,7 +669,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       presets,
       settings,
       analysis,
-      activeGames,
+      shownActiveGames,
       historyGames,
       repertoire,
       toasts,

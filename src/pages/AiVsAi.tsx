@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowLeftRight, Bot, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Cpu, Crown, Flag, FlipVertical2, Pause, Play as PlayIcon, RotateCcw, Sparkles, Swords, Trophy } from 'lucide-react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { ArrowLeftRight, Bot, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Cpu, Crown, FastForward, Flag, FlipVertical2, Pause, Play as PlayIcon, RotateCcw, Sparkles, Swords, Trophy } from 'lucide-react';
 import type { PageId } from '../nav';
 import type { BlendConfig, Color } from '../types';
 import { useApp } from '../state/AppContext';
@@ -8,9 +8,12 @@ import { loadBuilderConfig } from '../lib/blendStorage';
 import { blendEntryCount, buildBlendData, normalizeBlendConfig, summarizeBlendElo } from '../lib/blend';
 import { LEGENDS, getLegend, type LegendBot } from '../data/legends';
 import {
+  arenaAccuracy,
   getArenaMatchState,
   pauseArenaMatch,
+  registerArenaMatchView,
   resumeArenaMatch,
+  simulateArenaMatchToEnd,
   startArenaMatch,
   subscribeArenaMatch,
   type ArenaSide,
@@ -19,11 +22,6 @@ import { legendPortrait } from '../lib/legendPortraits';
 import { Board, type BoardMarker } from '../components/Board';
 import { EvalBar, EvalSymbolsToggle, EvalToggle, PositionFactors, PositionFactorsToggle, useBoardEval } from '../components/BoardEval';
 import { buildPositionFactors } from '../lib/positionFactors';
-import { getStockfish } from '../lib/engine';
-import { explainMove } from '../lib/explain';
-import { liveQualityClass, qualityMarkerFor, type ReviewMarkerClass } from '../lib/moveQuality';
-import { isKnownOpeningPosition } from '../lib/openings';
-import { moveAccuracy } from '../lib/analysis';
 import { unlockSounds } from '../lib/sounds';
 import { AccuracyMeter, AccuracyToggle } from '../components/AccuracyMeter';
 import { Avatar, Badge, Button, Card, CardHeader, Notice } from '../components/ui';
@@ -47,13 +45,6 @@ interface LegendOption {
 }
 
 type ArenaBot = CustomOption | LegendOption;
-
-interface MoveGrade {
-  color: Color;
-  accuracy: number;
-  cls: ReviewMarkerClass;
-  badge: { label: string; color: string } | null;
-}
 
 function sideLabel(color: Color): string {
   return color === 'w' ? 'White' : 'Black';
@@ -172,12 +163,13 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
   const [flipped, setFlipped] = useState(false);
   const [showEval, setShowEval] = useState(true);
   const [viewPly, setViewPly] = useState<number | null>(null);
-  const [moveGrades, setMoveGrades] = useState<Record<number, MoveGrade>>({});
   // The match state lives in the app-level runner, so it keeps running when
   // this page closes and a later visit shows the same live match.
   const state = useSyncExternalStore(subscribeArenaMatch, getArenaMatchState);
-  const matchSeqRef = useRef(0);
-  const gradedPendingRef = useRef<Set<number>>(new Set());
+
+  // Sounds and the thinking view belong to this page only. The runner itself
+  // stays alive when the page closes.
+  useEffect(() => registerArenaMatchView(), []);
 
   // Saved bots plus the blend currently built on the Create custom opponent page.
   const customBots = useMemo<CustomOption[]>(() => {
@@ -264,13 +256,6 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
   const evalView = useBoardEval(displayFen, showEval);
   const positionFactors = useMemo(() => buildPositionFactors(displayFen).factors, [displayFen]);
 
-  // A new match starts with fresh move grades. Pause and resume keep them.
-  useEffect(() => {
-    matchSeqRef.current += 1;
-    gradedPendingRef.current = new Set();
-    setMoveGrades({});
-  }, [state.matchId]);
-
   const beginMatch = () => {
     if (!selectedWhite || !selectedBlack) return;
     unlockSounds();
@@ -281,13 +266,11 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
 
   const pauseMatch = () => pauseArenaMatch();
   const resumeMatch = () => resumeArenaMatch();
-
-  useEffect(() => {
-    return () => {
-      // Only the move grading stops with this page. The match keeps playing.
-      matchSeqRef.current += 1;
-    };
-  }, []);
+  const simulateMatch = () => {
+    unlockSounds();
+    setViewPly(null);
+    simulateArenaMatchToEnd();
+  };
 
   const movePairs = useMemo(() => {
     const pairs: { no: number; white?: { san: string }; black?: { san: string } }[] = [];
@@ -307,79 +290,11 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
     return bot?.name ?? `${sideLabel(color)} bot`;
   };
 
-  const accuracyByColor = useMemo(() => {
-    const totals: Record<Color, { sum: number; count: number }> = {
-      w: { sum: 0, count: 0 },
-      b: { sum: 0, count: 0 },
-    };
-    for (const grade of Object.values(moveGrades)) {
-      totals[grade.color].sum += grade.accuracy;
-      totals[grade.color].count += 1;
-    }
-    return {
-      w: totals.w.count ? totals.w.sum / totals.w.count : null,
-      b: totals.b.count ? totals.b.sum / totals.b.count : null,
-    } as Record<Color, number | null>;
-  }, [moveGrades]);
+  // Accuracy and move quality come from the background runner, so the meters
+  // match the numbers shown in Active games and keep updating on other pages.
+  const accuracyByColor = useMemo(() => arenaAccuracy(state.grades), [state.grades]);
 
-  // Grade each move so both bots show live accuracy and the latest move can show its quality icon.
-  useEffect(() => {
-    if ((!settings.accuracyMeters && !settings.evalSymbols) || state.moves.length === 0) return;
-    const matchSeq = matchSeqRef.current;
-    let positions: string[];
-    try {
-      positions = replayUcis(state.moves.map((item) => item.uci), START_FEN).positions;
-    } catch {
-      return;
-    }
-    const whiteName = sideToBot(state.white)?.name ?? 'White bot';
-    const blackName = sideToBot(state.black)?.name ?? 'Black bot';
-    for (let ply = 1; ply <= state.moves.length; ply++) {
-      if (gradedPendingRef.current.has(ply) || moveGrades[ply]) continue;
-      const move = state.moves[ply - 1];
-      const fenBefore = positions[ply - 1];
-      const fenAfter = positions[ply];
-      if (!move || !fenBefore || !fenAfter) continue;
-      gradedPendingRef.current.add(ply);
-      const moverName = move.color === 'w' ? whiteName : blackName;
-      explainMove({
-        fenBefore,
-        san: move.san,
-        uci: move.uci,
-        ply,
-        mover: 'bot',
-        moverName,
-        evaluate: (fen, depth) => getStockfish().evaluate(fen, depth),
-        depth: 8,
-      })
-        .then((exp) => {
-          if (matchSeqRef.current !== matchSeq) return;
-          gradedPendingRef.current.delete(ply);
-          const cls = liveQualityClass({
-            cls: exp.cls,
-            cpl: exp.cpl,
-            evalBefore: exp.evalBefore,
-            evalAfter: exp.evalAfter,
-            knownOpening: isKnownOpeningPosition(fenAfter),
-          });
-          const marker = qualityMarkerFor(cls);
-          setMoveGrades((prev) => ({
-            ...prev,
-            [ply]: {
-              color: move.color,
-              accuracy: moveAccuracy(exp.evalBefore, exp.evalAfter),
-              cls,
-              badge: marker ? { label: marker.label, color: marker.color } : null,
-            },
-          }));
-        })
-        .catch(() => {
-          if (matchSeqRef.current === matchSeq) gradedPendingRef.current.delete(ply);
-        });
-    }
-  }, [state.moves, state.token, state.white, state.black, settings.accuracyMeters, settings.evalSymbols, moveGrades]);
-
-  const viewedGrade = viewingPly > 0 ? moveGrades[viewingPly] : null;
+  const viewedGrade = viewingPly > 0 ? state.grades[viewingPly] ?? null : null;
   const viewedMove = viewingPly > 0 ? state.moves[viewingPly - 1] : null;
   const symbolMarkers: BoardMarker[] =
     settings.evalSymbols && viewedGrade?.badge && viewedMove
@@ -397,7 +312,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
     const bot = color === 'w' ? shownWhite : shownBlack;
     if (!bot) return null;
     const custom = isCustomBot(bot);
-    const thinking = state.status === 'playing' && state.thinkingSide === color;
+    const thinking = state.status === 'playing' && !state.simulating && state.thinkingSide === color;
     return (
       <div className={`player-bar ${thinking ? 'is-active' : ''}`}>
         {custom ? (
@@ -473,7 +388,9 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
             <strong>How AI vs AI works.</strong> Custom bots use your blend: their learned opening book, playing style and blended
             Elo. Legend bots follow that player&apos;s signature opening lines and play at the legend&apos;s engine
             strength. Both bots use the local Maia-3 and Stockfish engines. Each side takes at least 3 seconds per move so you can follow the game, and a full game can take a few minutes.
-            A match keeps playing when you go to another page. When it ends, the game is saved to History, where you can open it in Analysis.
+            Press Simulate until the end to play all remaining moves at once; the match is concluded and saved to History. A live match
+            also appears in Active games with its move number, whose turn it is and both accuracy scores. A match keeps playing when you go
+            to another page.
           </Notice>
 
           <div className="arena-layout">
@@ -534,7 +451,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
                 )}
 
                 <div className="arena-controls">
-                  {state.status === 'playing' && (
+                  {state.status === 'playing' && !state.simulating && (
                     <Button variant="secondary" onClick={pauseMatch}>
                       <Pause size={15} /> Pause
                     </Button>
@@ -548,6 +465,15 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
                         <RotateCcw size={15} /> Restart
                       </Button>
                     </>
+                  )}
+                  {isActive && !state.simulating && (
+                    <Button
+                      variant="secondary"
+                      onClick={simulateMatch}
+                      title="Play every remaining move now, conclude the match and save it to History"
+                    >
+                      <FastForward size={15} /> Simulate until the end
+                    </Button>
                   )}
                   <Button variant="ghost" size="sm" onClick={() => setFlipped((value) => !value)} aria-pressed={flipped} title="Flip the board">
                     <FlipVertical2 size={15} /> Flip board
@@ -565,7 +491,12 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
                     show={settings.accuracyMeters}
                     onToggle={() => updateSettings({ accuracyMeters: !settings.accuracyMeters })}
                   />
-                  {state.status === 'playing' && state.thinkingSide && (
+                  {state.simulating && (
+                    <span className="arena-status">
+                      <span className="thinking-dots"><i /><i /><i /></span> Simulating to the end…
+                    </span>
+                  )}
+                  {state.status === 'playing' && !state.simulating && state.thinkingSide && (
                     <span className="arena-status">
                       <span className="thinking-dots"><i /><i /><i /></span> {nameFor(state.thinkingSide)} is thinking…
                     </span>

@@ -15,6 +15,16 @@ export interface ActiveGameMove {
 
 export type ActiveGameBotInfo = BotMoveResult & { warnings: string[] };
 
+export interface ActiveArenaSide {
+  name: string;
+  legendId: string | null;
+}
+
+export interface ActiveArenaAccuracy {
+  w: number | null;
+  b: number | null;
+}
+
 /**
  * One ongoing game. It holds the board state plus the bot setup, so the Play
  * page can rebuild the exact game and continue it after a reload.
@@ -42,6 +52,16 @@ export interface ActiveGame {
   botInfo: ActiveGameBotInfo | null;
   /** True for a local two-player game where the player moves both sides. */
   selfPlay?: boolean;
+  /**
+   * True for a live AI vs AI arena match. These records come from the arena
+   * runner and stay in memory while the match runs; they are never saved.
+   */
+  arena?: boolean;
+  arenaWhite?: ActiveArenaSide;
+  arenaBlack?: ActiveArenaSide;
+  /** Live accuracy for each side, or null until that side has a graded move. */
+  arenaAccuracy?: ActiveArenaAccuracy;
+  arenaStatus?: 'playing' | 'paused' | 'simulating';
 }
 
 export const ACTIVE_GAMES_KEY = 'chessblend.activeGames';
@@ -66,6 +86,8 @@ export function newActiveGameId(): string {
 export function sanitizeActiveGame(raw: unknown): ActiveGame | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
+  // Arena matches are live only; a stored arena record cannot be resumed on Play.
+  if (r.arena === true) return null;
   if (typeof r.id !== 'string' || !r.id) return null;
   if (typeof r.fen !== 'string' || !r.fen) return null;
   if (!Array.isArray(r.moves)) return null;

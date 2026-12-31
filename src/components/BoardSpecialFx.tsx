@@ -5,7 +5,7 @@ import type { SpecialAnimation } from '../lib/specialAnimations';
 import { Piece } from './Pieces';
 
 const TITLE: Record<SpecialAnimation['kind'], { title: string; sub: string }> = {
-  brilliant: { title: 'BRILLIANT!!', sub: 'Sound sacrifice' },
+  brilliant: { title: 'BRILLIANT!!', sub: '' },
   'queen-capture': { title: 'QUEEN TAKEN!', sub: 'The queen falls' },
   'fork-great': { title: 'FORK!!', sub: 'Great move' },
 };
@@ -106,7 +106,11 @@ export function BoardSpecialFx({
   return (
     <div key={animation.id} className={`board-special is-${kind}`} aria-hidden="true">
       <span className="special-vignette" />
+      {kind === 'brilliant' && <span className="special-warmth" />}
       <span className="special-flash" />
+      {kind === 'brilliant' && (
+        <span className="special-bloom" style={{ left: `${to.x}%`, top: `${to.y}%` }} />
+      )}
       <span className="special-spotlight" style={{ left: `${from.x}%`, top: `${from.y}%` }} />
       <span className="special-spotlight is-target" style={{ left: `${to.x}%`, top: `${to.y}%` }} />
       {targets.map((target, index) => (
@@ -170,14 +174,31 @@ export function BoardSpecialFx({
         ))}
       </span>
 
+      {kind === 'brilliant' && (
+        <span className="special-square-glow" style={{ left: `${to.x}%`, top: `${to.y}%` }} />
+      )}
+
       <PointerHand
         className={`special-hand is-${kind}`}
         style={{ left: `${to.x + 4.5}%`, top: `${to.y + 4.5}%` }}
       />
 
       <span className="special-title-wrap">
-        <strong className="special-title">{copy.title}</strong>
-        <span className="special-sub">{copy.sub}</span>
+        {kind === 'brilliant' ? (
+          <>
+            <span className="special-eyebrow">CHESS BRILLIANCY</span>
+            <strong className="special-title">{copy.title}</strong>
+            <span className="special-underline" />
+            {Array.from({ length: 6 }, (_, index) => (
+              <i key={index} className={`special-star s${index + 1}`} />
+            ))}
+          </>
+        ) : (
+          <>
+            <strong className="special-title">{copy.title}</strong>
+            <span className="special-sub">{copy.sub}</span>
+          </>
+        )}
       </span>
     </div>
   );

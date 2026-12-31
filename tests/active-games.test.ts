@@ -82,5 +82,7 @@ describe('active games list', () => {
     expect(sanitizeActiveGame({ ...game, turn: 'x' })).toBeNull();
     expect(sanitizeActiveGame({ ...game, moves: [{ san: 'e4' }] })).toBeNull();
     expect(sanitizeActiveGame({ ...game, difficulty: 999 })).not.toHaveProperty('difficulty');
+    // A live arena record cannot be resumed on Play, so it is never restored from storage.
+    expect(sanitizeActiveGame({ ...game, arena: true })).toBeNull();
   });
 });

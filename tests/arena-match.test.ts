@@ -2,13 +2,18 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
 import { LEGENDS } from '../src/data/legends';
 import {
+  arenaAccuracy,
+  buildArenaActiveGame,
   buildArenaHistoryGame,
   cancelArenaMatch,
   configureArenaMatch,
   getArenaMatchState,
   pauseArenaMatch,
   resumeArenaMatch,
+  simulateArenaMatchToEnd,
   startArenaMatch,
+  type ArenaGradeInput,
+  type ArenaMoveGrade,
   type ArenaSide,
 } from '../src/lib/arenaMatch';
 import { sanitizeHistoryGame, type HistoryGame } from '../src/lib/gameHistory';
@@ -43,15 +48,27 @@ async function until(check: () => boolean, timeoutMs = 3000): Promise<void> {
   }
 }
 
-function runConfigure(finished: HistoryGame[], chooseMove: (request: BotMoveRequest) => Promise<{ uci: string }>) {
+type Grader = (input: ArenaGradeInput) => Promise<Omit<ArenaMoveGrade, 'color'>>;
+
+function runConfigure(
+  finished: HistoryGame[],
+  chooseMove: (request: BotMoveRequest) => Promise<{ uci: string }>,
+  options: {
+    gradeMove?: Grader;
+    minMoveIntervalMs?: number;
+    betweenMoveMs?: number;
+    wait?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  } = {},
+) {
   configureArenaMatch({
     getAccounts: () => [],
     getSoundEnabled: () => false,
     onFinished: (game) => finished.push(game),
     chooseMove,
-    minMoveIntervalMs: 0,
-    betweenMoveMs: 0,
-    wait: async () => {},
+    gradeMove: options.gradeMove ?? (async () => ({ accuracy: 90, cls: 'best', badge: null })),
+    minMoveIntervalMs: options.minMoveIntervalMs ?? 0,
+    betweenMoveMs: options.betweenMoveMs ?? 0,
+    wait: options.wait ?? (async () => {}),
   });
 }
 
@@ -163,6 +180,127 @@ describe('AI vs AI match runner', () => {
     expect(getArenaMatchState().moves).toHaveLength(0);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(finished).toHaveLength(0);
+  });
+
+  it('lists a live match with its move number, turn and both accuracy scores', async () => {
+    const finished: HistoryGame[] = [];
+    runConfigure(
+      finished,
+      async (request) => {
+        const uci = FOOLS_MATE.script.get(request.chess.fen());
+        if (!uci) throw new Error(`No scripted move for ${request.chess.fen()}`);
+        if (request.chess.fen() === FOOLS_MATE.fens[2]) {
+          await new Promise<void>((_, reject) => {
+            request.signal?.addEventListener(
+              'abort',
+              () => reject(Object.assign(new Error('Bot move cancelled.'), { name: 'AbortError' })),
+              { once: true },
+            );
+          });
+        }
+        return { uci };
+      },
+      { gradeMove: async (input) => ({ accuracy: input.color === 'w' ? 82 : 64, cls: 'best', badge: null }) },
+    );
+
+    startArenaMatch({ white: WHITE_SIDE, black: BLACK_SIDE });
+    // A live match is listed as soon as it starts, even before its first move.
+    expect(buildArenaActiveGame(getArenaMatchState())).toMatchObject({ arena: true, arenaStatus: 'playing' });
+    await until(() => getArenaMatchState().moves.length === 2 && getArenaMatchState().thinkingSide === 'w');
+    await until(() => Object.keys(getArenaMatchState().grades).length === 2);
+    const match = getArenaMatchState();
+    const active = buildArenaActiveGame(match);
+    expect(active).not.toBeNull();
+    expect(active).toMatchObject({
+      id: match.matchId,
+      arena: true,
+      arenaStatus: 'playing',
+      botName: `${whiteLegend.name} vs ${blackLegend.name}`,
+      arenaWhite: { name: whiteLegend.name, legendId: whiteLegend.id },
+      arenaBlack: { name: blackLegend.name, legendId: blackLegend.id },
+      turn: 'w',
+      fen: match.fen,
+    });
+    expect(active!.moves.map((move) => move.san)).toEqual(['f3', 'e5']);
+    // Two plies mean move 2 with White to move.
+    expect(Math.floor(active!.moves.length / 2) + 1).toBe(2);
+    expect(active!.arenaAccuracy).toEqual({ w: 82, b: 64 });
+    expect(finished).toHaveLength(0);
+
+    pauseArenaMatch();
+    expect(buildArenaActiveGame(getArenaMatchState())?.arenaStatus).toBe('paused');
+    cancelArenaMatch();
+    expect(buildArenaActiveGame(getArenaMatchState())).toBeNull();
+  });
+
+  it('simulates a running match to the end at once and saves it to History', async () => {
+    const finished: HistoryGame[] = [];
+    const stalledWait = (_ms: number, signal?: AbortSignal) =>
+      new Promise<void>((resolve) => {
+        if (signal?.aborted) {
+          resolve();
+          return;
+        }
+        signal?.addEventListener('abort', () => resolve(), { once: true });
+      });
+    runConfigure(
+      finished,
+      async (request) => {
+        const uci = FOOLS_MATE.script.get(request.chess.fen());
+        if (!uci) throw new Error(`No scripted move for ${request.chess.fen()}`);
+        return { uci };
+      },
+      { minMoveIntervalMs: 0, betweenMoveMs: 60_000, wait: stalledWait },
+    );
+
+    startArenaMatch({ white: WHITE_SIDE, black: BLACK_SIDE });
+    // The normal loop is now stuck in its 60 s pause after the first move.
+    await until(() => getArenaMatchState().moves.length === 1);
+    const started = Date.now();
+    simulateArenaMatchToEnd();
+    expect(getArenaMatchState().simulating).toBe(true);
+    expect(buildArenaActiveGame(getArenaMatchState())?.arenaStatus).toBe('simulating');
+    await until(() => getArenaMatchState().status === 'over', 1000);
+    expect(Date.now() - started).toBeLessThan(1000);
+    const match = getArenaMatchState();
+    expect(match.simulating).toBe(false);
+    expect(match.moves.map((move) => move.san)).toEqual(['f3', 'e5', 'g4', 'Qh4#']);
+    expect(finished).toHaveLength(1);
+    expect(finished[0]).toMatchObject({ arena: true, title: `${blackLegend.name} wins`, termination: 'checkmate' });
+    expect(buildArenaActiveGame(match)).toBeNull();
+    await until(() => Object.keys(getArenaMatchState().grades).length === 4);
+    expect(arenaAccuracy(getArenaMatchState().grades)).toEqual({ w: 90, b: 90 });
+  });
+
+  it('simulates a paused match from its current position to the end', async () => {
+    const finished: HistoryGame[] = [];
+    let blockOnBlack = true;
+    runConfigure(finished, async (request) => {
+      const uci = FOOLS_MATE.script.get(request.chess.fen());
+      if (!uci) throw new Error(`No scripted move for ${request.chess.fen()}`);
+      if (blockOnBlack && request.chess.fen() === FOOLS_MATE.fens[1]) {
+        await new Promise<void>((_, reject) => {
+          request.signal?.addEventListener(
+            'abort',
+            () => reject(Object.assign(new Error('Bot move cancelled.'), { name: 'AbortError' })),
+            { once: true },
+          );
+        });
+      }
+      return { uci };
+    });
+
+    startArenaMatch({ white: WHITE_SIDE, black: BLACK_SIDE });
+    await until(() => getArenaMatchState().moves.length === 1 && getArenaMatchState().thinkingSide === 'b');
+    pauseArenaMatch();
+    expect(getArenaMatchState().status).toBe('paused');
+    blockOnBlack = false;
+    simulateArenaMatchToEnd();
+    expect(getArenaMatchState().simulating).toBe(true);
+    await until(() => getArenaMatchState().status === 'over');
+    expect(getArenaMatchState().moves.map((move) => move.san)).toEqual(['f3', 'e5', 'g4', 'Qh4#']);
+    expect(finished).toHaveLength(1);
+    expect(finished[0].arena).toBe(true);
   });
 
   it('filters AI vs AI games out of the personal win, draw and loss filters', () => {

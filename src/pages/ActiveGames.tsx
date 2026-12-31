@@ -20,6 +20,10 @@ function timeAgo(ts: number): string {
   return `${days} day${days === 1 ? '' : 's'} ago`;
 }
 
+function accuracyText(value: number | null | undefined): string {
+  return typeof value === 'number' && Number.isFinite(value) ? `${Math.round(value)}%` : '—';
+}
+
 function ActiveGameRow({
   game,
   confirming,
@@ -36,14 +40,28 @@ function ActiveGameRow({
   onDiscard: () => void;
 }) {
   const isSelfPlay = game.selfPlay === true;
-  const legend = isSelfPlay ? null : getLegend(game.legendId);
+  const isArena = game.arena === true;
+  const legend = isSelfPlay || isArena ? null : getLegend(game.legendId);
+  const arenaLegend = isArena ? getLegend(game.arenaWhite?.legendId ?? null) : null;
   const activeBlendLegend = game.config.legends?.find((l) => l.percent > 0);
-  const blendLegend = legend || isSelfPlay ? null : getLegend(activeBlendLegend?.legendId);
-  const portrait = legendPortrait(legend?.id ?? blendLegend?.id);
-  const accent = legend?.accent ?? blendLegend?.accent;
-  const yourTurn = !isSelfPlay && isPlayersTurn(game);
+  const blendLegend = legend || isSelfPlay || isArena ? null : getLegend(activeBlendLegend?.legendId);
+  const portrait = legendPortrait(legend?.id ?? arenaLegend?.id ?? blendLegend?.id);
+  const accent = legend?.accent ?? arenaLegend?.accent ?? blendLegend?.accent;
+  const yourTurn = !isSelfPlay && !isArena && isPlayersTurn(game);
   const last = game.moves[game.moves.length - 1];
   const moveCount = Math.ceil(game.moves.length / 2);
+  // Arena matches start from the first move, so plies pair into full moves.
+  const arenaMoveNumber = Math.floor(game.moves.length / 2) + 1;
+  const arenaStatus = game.arenaStatus ?? 'playing';
+  const turnClass = isArena
+    ? arenaStatus === 'playing'
+      ? 'is-bot'
+      : 'is-self'
+    : isSelfPlay
+      ? 'is-self'
+      : yourTurn
+        ? 'is-you'
+        : 'is-bot';
 
   return (
     <div className="active-game-row">
@@ -51,29 +69,52 @@ function ActiveGameRow({
         type="button"
         className="active-game-main"
         onClick={onOpen}
-        title="Open this board and continue the game"
+        title={isArena ? 'Open the AI vs AI page' : 'Open this board and continue the game'}
       >
         <Avatar name={game.botName} size={44} tone={accent} image={portrait} />
         <span className="active-game-info">
           <span className="active-game-name">
             <strong>{game.botName}</strong>
-            {!isSelfPlay && <Badge tone="neutral">You: {game.playerColor === 'w' ? 'White' : 'Black'}</Badge>}
-            {legend && <Badge tone="green">Legend bot</Badge>}
-            {isSelfPlay && <Badge tone="neutral">Self-play</Badge>}
+            {isArena ? (
+              <>
+                <Badge tone="green">AI vs AI</Badge>
+                {arenaStatus === 'paused' && <Badge tone="neutral">Paused</Badge>}
+                {arenaStatus === 'simulating' && <Badge tone="blue">Simulating…</Badge>}
+              </>
+            ) : (
+              <>
+                {!isSelfPlay && <Badge tone="neutral">You: {game.playerColor === 'w' ? 'White' : 'Black'}</Badge>}
+                {legend && <Badge tone="green">Legend bot</Badge>}
+                {isSelfPlay && <Badge tone="neutral">Self-play</Badge>}
+              </>
+            )}
           </span>
-          <span className="active-game-meta">
-            {moveCount ? `${moveCount} move${moveCount === 1 ? '' : 's'}` : 'No moves yet'} ·{' '}
-            {last ? `last move ${last.san}` : 'White starts'} · saved {timeAgo(game.updatedAt)}
-          </span>
+          {isArena ? (
+            <>
+              <span className="active-game-meta">
+                {last ? `last move ${last.san}` : 'White starts'} · updated {timeAgo(game.updatedAt)}
+              </span>
+              <span className="active-game-meta active-game-accuracy">
+                Accuracy: {game.arenaWhite?.name ?? 'White'} {accuracyText(game.arenaAccuracy?.w)} ·{' '}
+                {game.arenaBlack?.name ?? 'Black'} {accuracyText(game.arenaAccuracy?.b)}
+              </span>
+            </>
+          ) : (
+            <span className="active-game-meta">
+              {moveCount ? `${moveCount} move${moveCount === 1 ? '' : 's'}` : 'No moves yet'} ·{' '}
+              {last ? `last move ${last.san}` : 'White starts'} · saved {timeAgo(game.updatedAt)}
+            </span>
+          )}
         </span>
         <span
-          className={`active-game-turn ${isSelfPlay ? 'is-self' : yourTurn ? 'is-you' : 'is-bot'}`}
-          title={`${turnColorLabel(game.turn)}`}
+          className={`active-game-turn ${turnClass}`}
+          title={isArena ? `Move ${arenaMoveNumber}, ${turnColorLabel(game.turn)}` : `${turnColorLabel(game.turn)}`}
         >
-          <i aria-hidden="true" /> {turnLabel(game)}
+          <i aria-hidden="true" />{' '}
+          {isArena ? `Move ${arenaMoveNumber} · ${turnColorLabel(game.turn)}` : turnLabel(game)}
         </span>
         <span className="active-game-cta">
-          <PlayIcon size={15} /> Continue
+          <PlayIcon size={15} /> {isArena ? 'Watch' : 'Continue'}
         </span>
       </button>
       {confirming ? (
@@ -86,8 +127,14 @@ function ActiveGameRow({
           type="button"
           className="icon-btn active-game-discard"
           onClick={onAskDiscard}
-          aria-label={isSelfPlay ? 'Discard this game' : `Discard game against ${game.botName}`}
-          title="Discard this game"
+          aria-label={
+            isArena
+              ? 'Discard this AI vs AI match'
+              : isSelfPlay
+                ? 'Discard this game'
+                : `Discard game against ${game.botName}`
+          }
+          title={isArena ? 'Stop and discard this AI vs AI match' : 'Discard this game'}
         >
           <Trash2 size={15} />
         </button>
@@ -116,8 +163,9 @@ export function ActiveGames({ onNavigate }: { onNavigate: (page: PageId, opts?: 
           <div className="eyebrow">Active games</div>
           <h1 className="page-title">Continue a game</h1>
           <p className="page-subtitle">
-            Every game that has not ended is saved here, even after you leave the Play page or reload. Click a game to
-            open its board and play on. The label on the right shows whose turn it is.
+            Your ongoing games are saved here, even after you leave the Play page or reload. Click a game to open its
+            board and play on. Live AI vs AI matches also show here while they run, with the move number, whose turn it
+            is and the accuracy of both bots. The label on the right shows whose turn it is.
           </p>
         </div>
         <div className="page-actions">
@@ -177,7 +225,9 @@ export function ActiveGames({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                   key={game.id}
                   game={game}
                   confirming={confirmId === game.id}
-                  onOpen={() => onNavigate('play', { gameId: game.id })}
+                  onOpen={() =>
+                    game.arena ? onNavigate('aivai') : onNavigate('play', { gameId: game.id })
+                  }
                   onAskDiscard={() => setConfirmId(game.id)}
                   onCancelDiscard={() => setConfirmId(null)}
                   onDiscard={() => {

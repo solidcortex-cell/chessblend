@@ -44,7 +44,7 @@ import {
 import { legendPortrait } from '../lib/legendPortraits';
 import { buildLegendBook } from '../lib/legends';
 import { buildCoachBook, coachUpdateFor } from '../lib/coachFen';
-import { playGameEndSound, playHikaruCastle, playMoveSound, playSound } from '../lib/sounds';
+import { playBrilliantMove, playGameEndSound, playHikaruCastle, playMoveSound, playSound } from '../lib/sounds';
 import { pickSpecialAnimation, type SpecialAnimation, type SpecialAnimationTrigger } from '../lib/specialAnimations';
 import { analyzeGame, moveAccuracy, summarizeWeightedElo } from '../lib/analysis';
 import { classifyOpening, isKnownOpeningPosition } from '../lib/openings';
@@ -83,6 +83,13 @@ import { NewGameSetup, type NewGameStartInput } from './play/NewGameSetup';
 const ARROW_VOICE_LIMIT = 5;
 /** Keep in step with the special overlay animation length in board.css. */
 const SPECIAL_ANIMATION_MS = 2800;
+
+/** Sample moves for the "Show example" preview. Only the overlay is drawn. */
+const SPECIAL_EXAMPLES: { label: string; trigger: SpecialAnimationTrigger }[] = [
+  { label: 'Brilliant move', trigger: { kind: 'brilliant', from: 'e2', to: 'e4', color: 'w', targets: [] } },
+  { label: 'Queen capture', trigger: { kind: 'queen-capture', from: 'd1', to: 'd5', color: 'w', targets: [] } },
+  { label: 'Great fork', trigger: { kind: 'fork-great', from: 'f5', to: 'd6', color: 'w', targets: ['c8', 'e8'] } },
+];
 
 export function Play({
   onNavigate,
@@ -159,13 +166,17 @@ export function Play({
   const viewPlyRef = useRef<number | null>(null);
   viewPlyRef.current = viewPly;
   const [showResult, setShowResult] = useState(false);
+  const [resultPending, setResultPending] = useState(false);
   const [movesOpen, setMovesOpen] = useState(true);
   const [showEval, setShowEval] = useState(true);
   const [specialAnimations, setSpecialAnimations] = useState(true);
   const [specialAnimation, setSpecialAnimation] = useState<SpecialAnimation | null>(null);
+  const [exampleIndex, setExampleIndex] = useState<number | null>(null);
   const specialTimerRef = useRef<number | null>(null);
+  const exampleTimerRef = useRef<number | null>(null);
   const specialSeqRef = useRef(0);
   const specialPlyRef = useRef<string | null>(null);
+  const specialActiveRef = useRef(false);
   const arrowCountRef = useRef(0);
   const [showTopMoves, setShowTopMoves] = useState(false);
   const [topMoves, setTopMoves] = useState<{ fen: string; depth: number; side: Color; moves: TopMove[] } | null>(null);
@@ -199,34 +210,26 @@ export function Play({
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewProgress, setReviewProgress] = useState({ done: 0, total: 0 });
   const reviewAbortRef = useRef<AbortController | null>(null);
-  const resultTimerRef = useRef<number | null>(null);
+  const resultDelayRef = useRef(false);
+  const resultReadyAtRef = useRef(0);
 
-  useEffect(() => {
-    return () => {
-      if (resultTimerRef.current !== null) window.clearTimeout(resultTimerRef.current);
-    };
-  }, []);
-
-  const clearResultTimer = () => {
-    if (resultTimerRef.current !== null) {
-      window.clearTimeout(resultTimerRef.current);
-      resultTimerRef.current = null;
-    }
-  };
-
-  /** Open the post-game review dialog at once, or after 2 seconds for checkmate so the board badge is visible. */
-  const openResultAfterGameEnd = (termination: Termination) => {
-    clearResultTimer();
-    if (termination !== 'checkmate') {
+  /**
+   * Open the post-game review dialog at once for a resignation or other
+   * non-move ending. A move that ends the game waits until it is graded and
+   * any special animation has finished, with a 2 second minimum for checkmate
+   * so the board badge is visible.
+   */
+  const openResultAfterGameEnd = (termination: Termination, afterMove = false) => {
+    const minimumDelay = termination === 'checkmate' ? 2000 : 0;
+    resultDelayRef.current = afterMove;
+    resultReadyAtRef.current = Date.now() + minimumDelay;
+    if (!afterMove && minimumDelay === 0) {
+      setResultPending(false);
       setShowResult(true);
       return;
     }
     setShowResult(false);
-    const token = tokenRef.current;
-    resultTimerRef.current = window.setTimeout(() => {
-      resultTimerRef.current = null;
-      if (tokenRef.current === token && stateRef.current?.status === 'over') setShowResult(true);
-    }, 2000);
+    setResultPending(true);
   };
 
   const commit = (next: PlayState) => {
@@ -235,20 +238,32 @@ export function Play({
     return next;
   };
 
+  const cancelExamplePreview = useCallback(() => {
+    if (exampleTimerRef.current !== null) {
+      window.clearTimeout(exampleTimerRef.current);
+      exampleTimerRef.current = null;
+    }
+    setExampleIndex(null);
+  }, []);
+
   const clearSpecialAnimation = useCallback(() => {
     if (specialTimerRef.current !== null) {
       window.clearTimeout(specialTimerRef.current);
       specialTimerRef.current = null;
     }
+    cancelExamplePreview();
+    specialActiveRef.current = false;
     setSpecialAnimation(null);
-  }, []);
+  }, [cancelExamplePreview]);
 
   const triggerSpecialAnimation = useCallback((next: SpecialAnimationTrigger) => {
     const id = ++specialSeqRef.current;
+    specialActiveRef.current = true;
     setSpecialAnimation({ ...next, id });
     if (specialTimerRef.current !== null) window.clearTimeout(specialTimerRef.current);
     specialTimerRef.current = window.setTimeout(() => {
       specialTimerRef.current = null;
+      specialActiveRef.current = false;
       setSpecialAnimation(null);
     }, SPECIAL_ANIMATION_MS);
   }, []);
@@ -266,6 +281,30 @@ export function Play({
   const toggleSpecialAnimations = () => {
     if (specialAnimations) clearSpecialAnimation();
     setSpecialAnimations((value) => !value);
+  };
+
+  /** Preview all three special animations one after another on the board. */
+  const toggleExample = () => {
+    if (exampleIndex !== null) {
+      clearSpecialAnimation();
+      return;
+    }
+    if (!specialAnimations) setSpecialAnimations(true);
+    let index = 0;
+    const playStep = () => {
+      if (index >= SPECIAL_EXAMPLES.length) {
+        exampleTimerRef.current = null;
+        setExampleIndex(null);
+        return;
+      }
+      const example = SPECIAL_EXAMPLES[index];
+      setExampleIndex(index);
+      triggerSpecialAnimation(example.trigger);
+      if (example.trigger.kind === 'brilliant') playBrilliantMove(settings.sound);
+      index += 1;
+      exampleTimerRef.current = window.setTimeout(playStep, SPECIAL_ANIMATION_MS + 150);
+    };
+    playStep();
   };
 
   /** Rebuild a saved ongoing game so the board and the bot continue where they stopped. */
@@ -304,8 +343,8 @@ export function Play({
     setBotPreview(null);
     setPendingPromotion(null);
     setViewPly(null);
-    clearResultTimer();
     setShowResult(false);
+    setResultPending(false);
     setMovesOpen(true);
     setFlipped(false);
     setResignOpen(false);
@@ -426,7 +465,7 @@ export function Play({
     }
     if (initialGameId) {
       const saved = activeGames.find((g) => g.id === initialGameId);
-      if (saved && resumeActiveGame(saved)) {
+      if (saved && !saved.arena && resumeActiveGame(saved)) {
         setConfigReady(true);
         return;
       }
@@ -640,8 +679,8 @@ export function Play({
     setBotPreview(null);
     setPendingPromotion(null);
     setViewPly(null);
-    clearResultTimer();
     setShowResult(false);
+    setResultPending(false);
     clearSpecialAnimation();
     setMovesOpen(true);
     setFlipped(false);
@@ -801,6 +840,7 @@ export function Play({
         delete n[ply];
         return n;
       });
+      setExplainErrors((p) => ({ ...p, [ply]: 'Could not rebuild the position before this move.' }));
       return;
     }
     const openingName = classifyOpening(cur.moves.slice(0, Math.min(ply, 24)).map((m) => m.san))?.name ?? null;
@@ -1090,7 +1130,7 @@ export function Play({
       commit(overState);
       setExplainPly(playedPly);
       requestExplanation(playedPly);
-      openResultAfterGameEnd(next.result.termination);
+      openResultAfterGameEnd(next.result.termination, true);
       playGameEndSound(next.result.outcome, next.result.termination, settings.sound);
       return;
     }
@@ -1188,7 +1228,7 @@ export function Play({
         commit(overState);
         setTacticsPly(null);
         showBotExplanation();
-        openResultAfterGameEnd(finalState.result.termination);
+        openResultAfterGameEnd(finalState.result.termination, true);
         setBotStage('');
         setThinking(false);
         playGameEndSound(finalState.result.outcome, finalState.result.termination, settings.sound);
@@ -1232,6 +1272,7 @@ export function Play({
       tacticsRequestRef.current++;
       botBusyRef.current = false;
       if (specialTimerRef.current !== null) window.clearTimeout(specialTimerRef.current);
+      if (exampleTimerRef.current !== null) window.clearTimeout(exampleTimerRef.current);
     };
   }, []);
 
@@ -1323,9 +1364,9 @@ export function Play({
   }, []);
 
   const jumpToPly = (ply: number) => {
-    clearResultTimer();
     clearSpecialAnimation();
     setShowResult(false);
+    setResultPending(false);
     setExplainPly(ply);
     requestExplanation(ply);
     setTacticsPly(ply);
@@ -1393,8 +1434,8 @@ export function Play({
     setEngineError(null);
     setPendingPromotion(null);
     setResignOpen(false);
-    clearResultTimer();
     setShowResult(false);
+    setResultPending(false);
     clearSpecialAnimation();
     setBotInfo(null);
     setCustomBotMove(false);
@@ -1668,9 +1709,7 @@ export function Play({
   // Trigger the 3D special moment when the latest live move is graded.
   // A game-ending move still gets its moment while the result dialog waits.
   const latestGradedPly =
-    activeViewPly === null && totalPlies > 0 && explainPly === totalPlies && explanations[totalPlies]
-      ? totalPlies
-      : null;
+    activeViewPly === null && totalPlies > 0 && explanations[totalPlies] ? totalPlies : null;
   useEffect(() => {
     if (latestGradedPly === null) return;
     const key = `${state.token}:${latestGradedPly}`;
@@ -1689,8 +1728,34 @@ export function Play({
       knownOpening: isKnownOpeningPosition(replay.positions[latestGradedPly] ?? ''),
     });
     const next = pickSpecialAnimation({ cls, fenBefore, uci: move.uci });
-    if (next) triggerSpecialAnimation(next);
-  }, [specialAnimations, latestGradedPly, state.token, state.moves, explanations, replay.positions, triggerSpecialAnimation]);
+    if (!next) return;
+    cancelExamplePreview();
+    triggerSpecialAnimation(next);
+    if (next.kind === 'brilliant') playBrilliantMove(settings.sound);
+  }, [specialAnimations, latestGradedPly, state.token, state.moves, explanations, replay.positions, triggerSpecialAnimation, cancelExamplePreview, settings.sound]);
+
+  // Hold the result dialog while a game-ending move is graded and any special
+  // animation plays, so the dialog never covers that moment.
+  useEffect(() => {
+    if (!resultPending || state.status !== 'over') return;
+    const finalPly = state.moves.length;
+    if (resultDelayRef.current) {
+      const graded = finalPly > 0 && (!!explanations[finalPly] || !!explainErrors[finalPly]);
+      if (!graded || specialActiveRef.current) return;
+    }
+    const open = () => {
+      setResultPending(false);
+      if (stateRef.current?.status === 'over') setShowResult(true);
+    };
+    const wait = resultReadyAtRef.current - Date.now();
+    if (wait <= 0) {
+      open();
+      return;
+    }
+    const timer = window.setTimeout(open, wait);
+    return () => window.clearTimeout(timer);
+    // specialAnimation is a dependency so the effect runs again when it ends.
+  }, [resultPending, state.status, state.moves.length, explanations, explainErrors, specialAnimation]);
 
   const clearPremove = () => {
     const cur = stateRef.current;
@@ -1862,7 +1927,7 @@ export function Play({
                         variant="secondary"
                         size="sm"
                         onClick={() => {
-                          clearResultTimer();
+                          setResultPending(false);
                           setShowResult(true);
                         }}
                       >
@@ -1913,6 +1978,12 @@ export function Play({
               onToggleAccuracyMeters={() => updateSettings({ accuracyMeters: !settings.accuracyMeters })}
               specialAnimations={specialAnimations}
               onToggleSpecialAnimations={toggleSpecialAnimations}
+              exampleStatus={
+                exampleIndex === null
+                  ? null
+                  : `Example ${exampleIndex + 1} of ${SPECIAL_EXAMPLES.length}: ${SPECIAL_EXAMPLES[exampleIndex].label}`
+              }
+              onShowExample={toggleExample}
               legend={legend}
               showTopMoves={showTopMoves}
               setShowTopMoves={setShowTopMoves}

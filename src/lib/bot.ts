@@ -283,6 +283,8 @@ export interface BotMoveRequest {
   startFen?: string;
   /** Seconds remaining on the bot's clock, or null when there is no clock. */
   remainingSec: number | null;
+  /** Skip the simulated thinking pause when the caller needs the move at once. */
+  skipThinkDelay?: boolean;
   thinkMode?: 'realistic' | 'quick';
   rng?: () => number;
   signal?: AbortSignal;
@@ -459,7 +461,7 @@ export async function chooseBotMove(req: BotMoveRequest): Promise<BotMoveResult>
   // Simulated human pace: let the engine work happen inside the think time.
   // If engines took longer than the target, play immediately.
   const elapsedBeforeWait = Date.now() - started;
-  if (targetMs > elapsedBeforeWait) {
+  if (!req.skipThinkDelay && targetMs > elapsedBeforeWait) {
     req.onStage?.('Thinking like a human');
     await sleepAbortable(targetMs - elapsedBeforeWait, req.signal);
   }

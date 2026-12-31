@@ -93,6 +93,24 @@ describe('list filters', () => {
     expect(filterActiveGames([self], '', 'bot')).toHaveLength(0);
   });
 
+  it('shows live AI vs AI matches only under all turns', () => {
+    const arena = activeGame({
+      id: 'arena',
+      arena: true,
+      botName: 'Fischer vs Tal',
+      arenaWhite: { name: 'Fischer', legendId: 'fischer' },
+      arenaBlack: { name: 'Tal', legendId: 'tal' },
+      playerColor: 'w',
+      turn: 'w',
+      moves: [{ san: 'e4', uci: 'e2e4', color: 'w' }],
+    });
+    expect(filterActiveGames([arena], '', 'all').map((g) => g.id)).toEqual(['arena']);
+    expect(filterActiveGames([arena], '', 'you')).toHaveLength(0);
+    expect(filterActiveGames([arena], '', 'bot')).toHaveLength(0);
+    expect(filterActiveGames([arena], 'tal', 'all').map((g) => g.id)).toEqual(['arena']);
+    expect(filterActiveGames([arena], 'e4', 'all').map((g) => g.id)).toEqual(['arena']);
+  });
+
   it('filters history games by result and search text', () => {
     const games = [
       historyGame({ id: 'a', botName: 'Kasparov', result: 'win' }),

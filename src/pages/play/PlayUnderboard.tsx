@@ -7,7 +7,9 @@ import {
   Info,
   Lightbulb,
   LoaderCircle,
+  Play,
   Sparkles,
+  Square,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -35,6 +37,8 @@ export interface PlayUnderboardProps {
   onToggleAccuracyMeters: () => void;
   specialAnimations: boolean;
   onToggleSpecialAnimations: () => void;
+  exampleStatus: string | null;
+  onShowExample: () => void;
   legend: LegendBot | null;
   showTopMoves: boolean;
   setShowTopMoves: Dispatch<SetStateAction<boolean>>;
@@ -73,6 +77,8 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
     onToggleAccuracyMeters,
     specialAnimations,
     onToggleSpecialAnimations,
+    exampleStatus,
+    onShowExample,
     legend,
     showTopMoves,
     setShowTopMoves,
@@ -149,6 +155,16 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
                 >
                   <Sparkles size={15} /> Special animations
                 </Button>
+                <Button
+                  variant={exampleStatus ? 'secondary' : 'ghost'}
+                  size="sm"
+                  aria-pressed={!!exampleStatus}
+                  onClick={onShowExample}
+                  title="Preview the brilliant move, queen capture and fork animations"
+                >
+                  {exampleStatus ? <Square size={15} /> : <Play size={15} />}{' '}
+                  {exampleStatus ? 'Stop example' : 'Show example'}
+                </Button>
                 {legend && (
                   <Button
                     variant={showTopMoves ? 'secondary' : 'ghost'}
@@ -197,8 +213,8 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
               <span className="play-underboard-hint">
                 <Info size={14} />{' '}
                 {selfPlay
-                  ? 'Drag or tap to move either side. Drag from an empty square (or right-drag) to draw an arrow. Click an empty square to highlight it. Right-click the board to clear arrows and highlights.'
-                  : 'Drag or tap to move. On the bot’s turn, drag your piece to queue a premove. Drag from an empty square (or right-drag) to draw an arrow. Click an empty square to highlight it. Right-click the board to clear arrows and highlights.'}
+                  ? 'Drag or tap to move either side. Hold right-click and drag to draw an arrow. Click an empty square to highlight it. Right-click the board to clear arrows and highlights.'
+                  : 'Drag or tap to move. On the bot’s turn, drag your piece to queue a premove. Hold right-click and drag to draw an arrow. Click an empty square to highlight it. Right-click the board to clear arrows and highlights.'}
               </span>
               {hintForFen && canHint && (
                 <span className="hint-note" role="status">
@@ -206,6 +222,11 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
                 </span>
               )}
               {hintError && <span className="hint-error" role="alert">{hintError}</span>}
+              {exampleStatus && (
+                <span className="special-example-note" role="status">
+                  <Sparkles size={14} /> {exampleStatus}
+                </span>
+              )}
               {!selfPlay && customBotMove && state.status === 'playing' && (
                 <span className="custom-move-note" role="status">
                   <Bot size={14} />{' '}

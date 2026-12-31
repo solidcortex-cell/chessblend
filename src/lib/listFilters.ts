@@ -23,8 +23,9 @@ export function matchesQuery(query: string, ...fields: (string | number | null |
 
 export function filterActiveGames(games: ActiveGame[], query: string, turn: TurnFilter): ActiveGame[] {
   return games.filter((game) => {
-    if (game.selfPlay) {
-      // Local two-player games have no bot side, so they only match "all turns".
+    if (game.selfPlay || game.arena) {
+      // Local two-player games and live AI vs AI matches have no "your" side,
+      // so they only match "all turns".
       if (turn !== 'all') return false;
     } else {
       const yourTurn = game.turn === game.playerColor;

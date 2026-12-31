@@ -1,4 +1,5 @@
 import type { Chess, Move } from 'chess.js';
+import brilliantMoveClipUrl from '../assets/sounds/brilliant-move.mp3';
 import checkmateClipUrl from '../assets/sounds/witty-alien-brilliant-move.mp3';
 import hikaruCastleClipUrl from '../assets/sounds/hikaru-castle.mp3';
 import type { Termination } from '../types';
@@ -6,6 +7,7 @@ import type { Termination } from '../types';
 export type SoundName = 'move' | 'capture' | 'check' | 'castle' | 'promote' | 'win' | 'lose' | 'draw' | 'illegal' | 'notify';
 
 let audioCtx: AudioContext | null = null;
+let brilliantMoveClip: HTMLAudioElement | null = null;
 let checkmateClip: HTMLAudioElement | null = null;
 let hikaruCastleClip: HTMLAudioElement | null = null;
 
@@ -68,6 +70,11 @@ function playClip(clip: HTMLAudioElement | null, url: string, enabled: boolean):
     // Sound is a bonus; ignore autoplay or decode errors.
     return clip;
   }
+}
+
+/** Play the brilliant-move sting from the reference short. */
+export function playBrilliantMove(enabled = true): void {
+  brilliantMoveClip = playClip(brilliantMoveClip, brilliantMoveClipUrl, enabled);
 }
 
 /** Play the cheeky clip when the player delivers checkmate. */
