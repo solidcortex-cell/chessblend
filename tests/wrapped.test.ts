@@ -195,7 +195,7 @@ describe('Chess Wrapped report', () => {
     expect(report.performance.score).toBeLessThanOrEqual(100);
     expect(report.performance.grade.length).toBeGreaterThan(0);
     expect(report.performance.title.length).toBeGreaterThan(0);
-    expect(report.performance.summary).toMatch(/weighted score from 7 parts/);
+    expect(report.performance.summary).toMatch(/weighted score from 6 parts/);
     // White/Black accuracy splits: only the White game is analyzed in this sample.
     expect(report.performance.white.accuracy).toBe(82);
     expect(report.performance.white.analyzedGames).toBe(1);
@@ -210,7 +210,7 @@ describe('Chess Wrapped report', () => {
     expect(report.performance.bestMoveRate).toBe(50);
     expect(report.performance.estElo).toBe(1500);
     // Detailed breakdown: only White is analyzed, so White carries the full 20% colour weight.
-    expect(report.performance.components).toHaveLength(7);
+    expect(report.performance.components).toHaveLength(6);
     expect(report.performance.components.reduce((sum, c) => sum + c.weightPct, 0)).toBe(100);
     const whitePart = report.performance.components.find((c) => c.key === 'white-accuracy');
     expect(whitePart?.value).toBe('82%');
@@ -253,7 +253,7 @@ describe('Chess Wrapped report', () => {
     expect(p.black.games).toBe(1);
     expect(p.white.scorePct).toBe(100);
     expect(p.black.scorePct).toBe(0);
-    expect(p.components).toHaveLength(8);
+    expect(p.components).toHaveLength(7);
     expect(p.components.reduce((sum, c) => sum + c.weightPct, 0)).toBe(100);
     expect(p.components.find((c) => c.key === 'white-accuracy')?.value).toBe('80%');
     expect(p.components.find((c) => c.key === 'black-accuracy')?.value).toBe('60%');
@@ -309,7 +309,7 @@ describe('Chess Wrapped report', () => {
     expect(report.upset).toBeNull();
     expect(report.performance.usedAnalysis).toBe(false);
     expect(report.performance.summary).toMatch(/results-only/i);
-    expect(report.performance.components).toHaveLength(4);
+    expect(report.performance.components).toHaveLength(3);
     expect(report.performance.components.reduce((sum, c) => sum + c.weightPct, 0)).toBe(100);
     expect(report.performance.components.some((c) => c.key === 'accuracy')).toBe(false);
     expect(report.performance.accuracy).toBeNull();

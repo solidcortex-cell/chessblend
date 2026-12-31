@@ -454,3 +454,96 @@
 .about-list li { position: relative; padding-left: 12px; font-size: 11.5px; color: var(--muted); line-height: 1.65; }
 .about-list li::before { content: ""; position: absolute; left: 0; top: 7px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
 .about-list strong { color: var(--text-soft); }
+
+/* ============================== Phase report ============================== */
+.phases-tab { gap: 20px; }
+.phases-method-list { display: flex; flex-direction: column; gap: 7px; margin: 2px 0 13px; padding: 0 0 0 17px; list-style: disc; }
+.phases-method-list li { font-size: 11.5px; color: var(--muted); line-height: 1.6; }
+.phases-method-list strong { color: var(--text-soft); font-weight: 650; }
+.move-guide { margin-top: 4px; padding: 11px 13px; border: 1px solid var(--border); border-radius: 12px; background: rgba(255, 255, 255, 0.022); }
+.move-guide summary { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--text-soft); }
+.move-guide summary small { font-size: 10.5px; color: var(--muted); font-weight: 500; }
+.move-guide-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 12px; }
+.move-guide-item { padding: 10px 11px; border: 1px solid var(--border); border-radius: 11px; background: rgba(0, 0, 0, 0.16); min-width: 0; }
+.move-guide-item header strong { font-size: 12.5px; font-weight: 720; color: var(--text); }
+.move-guide-item header em { font-family: var(--mono); font-style: normal; font-size: 11px; color: var(--accent); margin-left: 4px; }
+.move-guide-item p { margin-top: 4px; font-size: 11.5px; color: var(--text-soft); line-height: 1.55; }
+.move-guide-item ul { margin: 5px 0 0; padding-left: 16px; list-style: disc; }
+.move-guide-item li { font-size: 10.5px; color: var(--muted); line-height: 1.5; }
+.move-guide-item > small { display: block; margin-top: 5px; font-size: 10.5px; color: var(--faint); line-height: 1.5; font-style: italic; }
+.move-guide-brilliant { border-color: rgba(43, 220, 208, 0.32); }
+.move-guide-great { border-color: rgba(108, 158, 255, 0.3); }
+.move-guide-inaccuracy, .move-guide-mistake { border-color: rgba(230, 178, 60, 0.26); }
+.move-guide-blunder { border-color: rgba(224, 82, 77, 0.28); }
+
+.endgame-conversion-card { display: flex; flex-direction: column; gap: 13px; }
+.conversion-hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.conversion-hero > div { padding: 12px 13px; border: 1px solid var(--border); border-radius: 12px; background: rgba(255, 255, 255, 0.022); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.conversion-hero span, .conversion-stats span { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; line-height: 1.4; }
+.conversion-hero strong { font-size: 30px; font-weight: 800; letter-spacing: -0.04em; line-height: 1.1; }
+.conversion-hero > div:first-child strong { color: var(--accent); }
+.conversion-hero small, .conversion-stats small { font-size: 10.5px; color: var(--faint); line-height: 1.48; }
+.conversion-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.conversion-stats > div { padding: 10px 11px; border: 1px solid var(--border); border-radius: 11px; background: rgba(255, 255, 255, 0.018); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.conversion-stats strong { font-size: 20px; font-weight: 760; letter-spacing: -0.03em; line-height: 1.2; }
+.conversion-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 16px; align-items: start; }
+.conversion-grid h4, .phase-example-block h4, .phase-subgrid h5, .phase-example-block h5, .phase-metric-block h4, .phase-findings h4 { font-size: 11.5px; font-weight: 700; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+.conversion-failure-list, .phase-blind-list { display: flex; flex-direction: column; gap: 8px; }
+.conversion-failure, .phase-blind-item { padding: 9px 10px; border: 1px solid var(--border); border-radius: 10px; background: rgba(255, 255, 255, 0.018); min-width: 0; }
+.conversion-failure > strong, .phase-blind-item > strong { font-size: 12px; font-weight: 650; color: var(--text-soft); }
+.phase-blind-item > p { margin: 3px 0 0; font-size: 11px; color: var(--muted); line-height: 1.5; }
+.phase-blind-item .phase-evidence-list { margin-top: 7px; }
+
+.phase-card, .endgame-conversion-card, .phases-intro-card { scroll-margin-top: 84px; }
+.phase-card { display: flex; flex-direction: column; gap: 14px; }
+.phase-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+.phase-kpis > div { padding: 10px 11px; border: 1px solid var(--border); border-radius: 11px; background: rgba(255, 255, 255, 0.022); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.phase-kpis span { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; line-height: 1.4; }
+.phase-kpis strong { font-size: 18px; font-weight: 760; letter-spacing: -0.025em; line-height: 1.25; }
+.phase-kpis small { font-size: 10px; color: var(--faint); line-height: 1.45; }
+.phase-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.phase-notes p { padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; background: rgba(255, 255, 255, 0.018); font-size: 11px; color: var(--muted); line-height: 1.55; }
+.phase-notes strong { color: var(--text-soft); font-weight: 650; }
+.phase-findings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.phase-findings-positive h4 { color: var(--accent); }
+.phase-findings-negative h4 { color: #ffb3a6; }
+.phase-finding-list { display: flex; flex-direction: column; gap: 8px; }
+.phase-finding { padding: 10px 11px; border: 1px solid var(--border); border-radius: 11px; background: rgba(255, 255, 255, 0.02); min-width: 0; }
+.phase-finding > strong { display: block; font-size: 12.5px; font-weight: 660; line-height: 1.4; }
+.phase-finding > p { margin-top: 3px; font-size: 11.5px; color: var(--muted); line-height: 1.58; overflow-wrap: anywhere; }
+.phase-evidence-list { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; }
+.phase-evidence { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 9px; border: 1px solid var(--border); border-radius: 9px; background: rgba(5, 9, 7, 0.38); text-align: left; color: var(--text-soft); transition: 0.14s; }
+.phase-evidence:hover { border-color: var(--accent-border); background: rgba(139, 227, 107, 0.06); }
+.phase-evidence-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.phase-evidence-head strong { font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: var(--text); }
+.phase-evidence-meta { font-size: 10px; color: var(--muted); line-height: 1.42; overflow-wrap: anywhere; }
+.phase-evidence small { font-size: 10.5px; color: var(--text-soft); line-height: 1.48; overflow-wrap: anywhere; }
+.phase-evidence em { font-style: normal; font-size: 9.5px; font-weight: 650; color: var(--accent); margin-top: 2px; }
+.phase-metric-block { padding-top: 13px; border-top: 1px solid var(--border); }
+.phase-metric-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.phase-metric-grid > div { padding: 10px 11px; border: 1px solid var(--border); border-radius: 11px; background: rgba(255, 255, 255, 0.02); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.phase-metric-grid span { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; line-height: 1.4; }
+.phase-metric-grid strong { font-size: 18px; font-weight: 760; letter-spacing: -0.025em; line-height: 1.2; }
+.phase-metric-grid small { font-size: 10.5px; color: var(--faint); line-height: 1.48; }
+.phase-subgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 12px; align-items: start; }
+.phase-table { font-size: 11px; }
+.phase-table th, .phase-table td { padding: 7px 8px; }
+.phase-definition-note { margin-top: 7px; font-size: 10.5px; color: var(--faint); line-height: 1.5; }
+.phase-example-block { margin-top: 12px; }
+.phase-guide-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.phase-guide-grid > div { padding: 10px 11px; border: 1px solid var(--border); border-radius: 11px; background: rgba(255, 255, 255, 0.02); }
+.phase-guide-grid strong { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 650; color: var(--text-soft); }
+.phase-guide-grid p { margin-top: 4px; font-size: 11px; color: var(--muted); line-height: 1.55; }
+
+@media (max-width: 900px) {
+  .conversion-hero { grid-template-columns: 1fr 1fr; }
+  .conversion-hero > div:first-child { grid-column: 1 / -1; }
+  .conversion-grid, .phase-findings-grid, .phase-notes, .phase-subgrid, .phase-guide-grid { grid-template-columns: 1fr; }
+  .phase-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 720px) {
+  .conversion-hero, .conversion-stats, .phase-metric-grid, .move-guide-grid { grid-template-columns: 1fr; }
+  .conversion-hero > div:first-child { grid-column: auto; }
+  .move-guide summary { align-items: flex-start; flex-direction: column; gap: 2px; }
+}

@@ -7,8 +7,7 @@ interface Metrics {
   analyzedMoves?: number;
   aggression?: number;
   tactics?: number;
-  consistency?: number;
-  endgameFreq?: number;
+  endgameConversion?: number;
   predictability?: number;
   sacrifices?: number;
   briliants?: number;
@@ -32,9 +31,7 @@ function makeData(metrics: Metrics = {}): ScoutData {
       style: [
         { key: 'aggression', value: metrics.aggression ?? 50 },
         { key: 'tactics', value: metrics.tactics ?? 50 },
-        { key: 'consistency', value: metrics.consistency ?? 50 },
-        { key: 'clock', value: 60 },
-        { key: 'endgame', value: metrics.endgameFreq ?? 50 },
+        { key: 'endgame', value: metrics.endgameConversion ?? 50 },
       ],
     },
     tactics: {
@@ -97,7 +94,7 @@ describe('player archetypes', () => {
 
   it('picks the Relentless Aggressor for a high-aggression, sacrifice-heavy profile', () => {
     const result = classifyArchetype(
-      makeData({ aggression: 92, tactics: 88, consistency: 60, endgameFreq: 40, sacrifices: 12, briliants: 3, analyzedMoves: 200 }),
+      makeData({ aggression: 92, tactics: 88, endgameConversion: 40, sacrifices: 12, briliants: 3, analyzedMoves: 200 }),
     );
     expect(result.archetype.id).toBe('aggressor');
     expect(result.evidence.join(' ')).toMatch(/Aggression 92\/100/);
@@ -106,7 +103,7 @@ describe('player archetypes', () => {
 
   it('picks the Boa Constrictor for a patient, predictable squeezer', () => {
     const result = classifyArchetype(
-      makeData({ aggression: 18, tactics: 30, consistency: 88, endgameFreq: 72, predictability: 0.92 }),
+      makeData({ aggression: 18, tactics: 30, endgameConversion: 72, predictability: 0.92 }),
     );
     expect(result.archetype.id).toBe('boa');
     expect(result.evidence.join(' ')).toMatch(/Aggression 18\/100/);
@@ -114,9 +111,9 @@ describe('player archetypes', () => {
     expect(result.evidence.join(' ')).toMatch(/Predictability 92%/);
   });
 
-  it('picks the Universal Genius for an even, consistent profile', () => {
+  it('picks the Universal Genius for a balanced profile', () => {
     const result = classifyArchetype(
-      makeData({ aggression: 78, tactics: 78, consistency: 88, endgameFreq: 78 }),
+      makeData({ aggression: 78, tactics: 78, endgameConversion: 78 }),
     );
     expect(result.archetype.id).toBe('universal');
     expect(result.evidence.join(' ')).toMatch(/Balanced profile/);
@@ -124,7 +121,7 @@ describe('player archetypes', () => {
 
   it('picks the Iron Wall for a low-aggression defender who saves worse endgames', () => {
     const result = classifyArchetype(
-      makeData({ aggression: 12, tactics: 14, consistency: 90, endgameFreq: 30, savePct: 85, downGames: 6 }),
+      makeData({ aggression: 12, tactics: 14, endgameConversion: 30, savePct: 85, downGames: 6 }),
     );
     expect(result.archetype.id).toBe('iron-wall');
     expect(result.evidence.join(' ')).toMatch(/Aggression 12\/100/);
@@ -135,16 +132,16 @@ describe('player archetypes', () => {
 
   it('picks the Endgame Surgeon for a clean endgame converter', () => {
     const result = classifyArchetype(
-      makeData({ aggression: 42, tactics: 45, consistency: 82, endgameFreq: 92, conversionPct: 82, upGames: 8, acpl: 14 }),
+      makeData({ aggression: 42, tactics: 45, endgameConversion: 92, conversionPct: 82, upGames: 8, acpl: 14 }),
     );
     expect(result.archetype.id).toBe('endgame');
-    expect(result.evidence.join(' ')).toMatch(/Converted 82% of endgames entered at least two pawns up/);
+    expect(result.evidence.join(' ')).toMatch(/Converted 82% of analyzed games after reaching \+2\.00/);
     expect(result.evidence.join(' ')).toMatch(/Average loss in late endgames: 0\.14 pawns per move/);
   });
 
   it('picks the Romantic Attacker for fast, gambit-heavy play', () => {
     const result = classifyArchetype(
-      makeData({ aggression: 84, tactics: 70, consistency: 64, endgameFreq: 24, gambitGames: 6, earlyQueenPct: 10 }),
+      makeData({ aggression: 84, tactics: 70, endgameConversion: 24, gambitGames: 6, earlyQueenPct: 10 }),
     );
     expect(result.archetype.id).toBe('romantic');
     expect(result.evidence.join(' ')).toMatch(/6 of 10 games used a gambit/);

@@ -73,7 +73,9 @@ export function PuzzleTrainerModal({
   useEffect(() => {
     if (!open || !puzzle) return;
     const wasSolved =
-      puzzle.source === 'personal' ? solvedPersonal.includes(puzzle.id) : solvedDaily.includes(puzzle.id);
+      puzzle.source === 'personal' || puzzle.source === 'breakthrough'
+        ? solvedPersonal.includes(puzzle.id)
+        : solvedDaily.includes(puzzle.id);
     setSolvedAtOpen(wasSolved);
     setSolver(initialSolverState(puzzle));
     setShowHint(false);
@@ -85,8 +87,9 @@ export function PuzzleTrainerModal({
   const userColor = puzzle.side;
   const expected = puzzle.source === 'personal' ? puzzle.solution[0] : puzzle.solution[step];
   const canMove = status === 'solving' || status === 'wrong';
-  const isDaily = puzzle.source !== 'personal';
-  const deckLabel = isDaily ? 'Daily queue' : 'Your mistake drills';
+  const isBreakthrough = puzzle.source === 'breakthrough';
+  const isDaily = puzzle.source === 'open-pgn' || puzzle.source === 'lichess-daily';
+  const deckLabel = isBreakthrough ? 'Breakthrough Puzzles' : isDaily ? 'Daily queue' : 'Your mistake drills';
 
   const reset = () => {
     setSolver(initialSolverState(puzzle));
@@ -120,7 +123,11 @@ export function PuzzleTrainerModal({
   const statusTitle =
     status === 'solved' ? 'Solved' : status === 'revealed' ? 'Answer' : status === 'wrong' ? 'Not quite' : 'Your turn';
   const metaTags: string[] = [];
-  if (puzzle.personal) {
+  if (puzzle.breakthrough) {
+    metaTags.push(puzzle.breakthrough.kind === 'stalemate' ? 'Stalemate position' : 'Slippage point');
+    for (const pattern of puzzle.breakthrough.patterns) metaTags.push(pattern);
+    metaTags.push(`${sideName(puzzle.side)} to move`);
+  } else if (puzzle.personal) {
     metaTags.push(CLASS_LABEL[puzzle.personal.cls] ?? puzzle.personal.cls);
     if (puzzle.personal.missedWin) metaTags.push('Missed win');
   } else {
@@ -191,13 +198,43 @@ export function PuzzleTrainerModal({
             size="viewer"
           />
           <p className="pt-board-note">
-            {isDaily
-              ? 'Play the move on the board. The opponent answers automatically.'
-              : 'Play the engine’s best move for your side. Other engine top moves count too.'}
+            {isBreakthrough
+              ? puzzle.solution.length > 1
+                ? 'Find the best continuation for your side. The opponent answers automatically with the engine line.'
+                : 'Play the engine’s best move for your side.'
+              : isDaily
+                ? 'Play the move on the board. The opponent answers automatically.'
+                : 'Play the engine’s best move for your side. Other engine top moves count too.'}
           </p>
         </div>
 
         <aside className="pt-side">
+          {puzzle.breakthrough && (
+            <div className="pt-context">
+              <div className="pt-context-head">
+                <strong>From your game vs {puzzle.breakthrough.opponent}</strong>
+                {solvedAtOpen && <Badge tone="green">Solved before</Badge>}
+              </div>
+              <p>
+                {puzzle.breakthrough.accountName} · {puzzle.breakthrough.moveLabel}
+              </p>
+              <p>
+                You played <strong>{puzzle.breakthrough.playedSan}</strong>. This move lost{' '}
+                <strong>{(puzzle.breakthrough.cpl / 100).toFixed(1)} pawns</strong>.
+              </p>
+              <p>{puzzle.breakthrough.explanation}</p>
+              <p>
+                Seen <strong>{puzzle.breakthrough.frequency}×</strong> · severity{' '}
+                <strong>{puzzle.breakthrough.severity.toFixed(1)} pawns</strong>.
+              </p>
+              {(status === 'solved' || status === 'revealed') && (
+                <p>
+                  <strong>Correct line:</strong> {puzzle.san.join(' ')}
+                </p>
+              )}
+            </div>
+          )}
+
           {puzzle.personal && (
             <div className="pt-context">
               <div className="pt-context-head">
@@ -215,7 +252,7 @@ export function PuzzleTrainerModal({
             </div>
           )}
 
-          {!puzzle.personal && solvedAtOpen && (
+          {!puzzle.personal && !isBreakthrough && solvedAtOpen && (
             <div className="pt-context">
               <div className="pt-context-head">
                 <strong>Solved earlier</strong>
@@ -233,13 +270,13 @@ export function PuzzleTrainerModal({
             ))}
           </div>
 
-          {puzzle.context && !puzzle.personal && <p className="pt-modal-note">{puzzle.context}</p>}
+          {puzzle.context && !puzzle.personal && !puzzle.breakthrough && <p className="pt-modal-note">{puzzle.context}</p>}
 
           {(puzzle.sourceUrl || puzzle.pgnUrl) && (
             <div className="pt-links">
               {puzzle.sourceUrl && (
                 <a className="pt-link" href={puzzle.sourceUrl} target="_blank" rel="noreferrer">
-                  {puzzle.source === 'personal' ? 'View game' : 'Source game'} <ExternalLink size={12} />
+                  {puzzle.source === 'personal' || isBreakthrough ? 'View game' : 'Source game'} <ExternalLink size={12} />
                 </a>
               )}
               {puzzle.pgnUrl && (

@@ -69,11 +69,68 @@ describe('interface translation', () => {
   });
 
   it('uses corrected Burmese terms for chess pieces and labels', () => {
+    expect(PHRASES['King']?.[7]).toBe('ဘုရင်');
+    expect(PHRASES['Queen']?.[7]).toBe('မိဖုရား');
+    expect(PHRASES['Rook']?.[7]).toBe('ရထား');
     expect(PHRASES['Bishop']?.[7]).toBe('ဆင်');
     expect(PHRASES['Knight']?.[7]).toBe('မြင်း');
+    expect(PHRASES['Pawn']?.[7]).toBe('စစ်သား');
+    expect(PHRASES['Check']?.[7]).toBe('ခွေ');
+    expect(PHRASES['Checkmate']?.[7]).toBe('အပ်ကွက်');
+    expect(PHRASES['Stalemate']?.[7]).toBe('သရေကွက်');
+    expect(PHRASES['Castling']?.[7]).toContain('နေရာလဲရွှေ့ခြင်း');
+    expect(PHRASES['Premove']?.[7]).toBe('ကြိုတင်ရွေ့');
     expect(PHRASES['PREMOVE']?.[7]).toBe('ကြိုတင်ရွေ့');
+    expect(PHRASES['Repertoire']?.[7]).toBe('အဖွင့်စာရင်း');
+    expect(PHRASES['Stockfish 19']?.[7]).toBe('Stockfish 19');
     expect(PHRASES['Move explanation']?.[7]).toMatch(/[\u1000-\u109f]/);
     expect(translatePhrase('Lichess', 'my')).toBe('Lichess');
+    expect(translatePhrase('Stockfish 19 · depth 12', 'my')).toBe('Stockfish 19 · အတိမ်အနက် 12');
+  });
+
+  it('does not keep wrong machine-translated words in Burmese values', () => {
+    const values = [
+      ...Object.values(PHRASES).map((item) => item[7]),
+      ...PHRASE_TEMPLATES.map((item) => item.values[7]),
+    ];
+    for (const bad of [
+      'ငါးသေတ္တာ',
+      'အသားငါး',
+      'အိမ်ထောင်ဖက်',
+      'ရည်းစား',
+      'ရဲတိုက်',
+      'တောအုပ်',
+      'အခွေ',
+      'မင်းကြီး',
+      'သူရဲကောင်း',
+      'ရှေ့မတိုးနောက်မဆုတ်',
+      'မကျေပွဲ',
+    ]) {
+      expect(values.some((value) => value.includes(bad)), bad).toBe(false);
+    }
+    expect(translatePhrase('Threatens Qh7+ — checkmate on h7.', 'my')).toContain('အပ်ကွက်');
+    expect(translatePhrase('A blunder. Stockfish preferred Nf3; this costs about 1 pawns.', 'my')).toContain(
+      'အမှားကြီး',
+    );
+    expect(translatePhrase('A blunder. Stockfish preferred Nf3; this costs about 1 pawns.', 'my')).toContain(
+      'Stockfish',
+    );
+  });
+
+  it('translates nested phrase arguments and newer UI strings in Burmese', () => {
+    expect(
+      translatePhrase(
+        "White to move. Stockfish (depth 12) prefers 1. e4: Improves the piece placement without an immediate capture or check. The evaluation is +0.31 from White's side.",
+        'my',
+      ),
+    ).toContain('ချက်ချင်း ဖမ်းယူခြင်း သို့မဟုတ် ခွေခြင်းမရှိဘဲ');
+    expect(translatePhrase('Wins about 3 pawns of material with the capture on d5.', 'my')).toContain(
+      'စစ်သား 3 ခုခန့်',
+    );
+    expect(translatePhrase('Promotes the pawn on e8 to a queen.', 'my')).toContain('မိဖုရား');
+    expect(translatePhrase('0 / 9 solved', 'my')).toBe('0 / 9 ဖြေရှင်းပြီး');
+    expect(translatePhrase('Bobby Fischer strength', 'my')).toBe('Bobby Fischer အင်အား');
+    expect(translatePhrase('Maia-3 5M · local', 'my')).toBe('Maia-3 5M · ပြည်တွင်း');
   });
 
   it('has eight non-empty values for every phrase and template with matching placeholders', () => {

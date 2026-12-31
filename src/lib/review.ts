@@ -6,6 +6,7 @@ import { PIECE_VALUES, normalizeFenKey, phaseForPly, replayMoves, seeGain, uciTo
 import { moveLabel } from './explain';
 import { isKnownOpeningPosition } from './openings';
 import { buildThreatReport } from './threats';
+import { MOVE_GRADE_THRESHOLDS } from './moveClassification';
 
 export type ReviewClass =
   | 'book'
@@ -35,15 +36,34 @@ export const REVIEW_CLASS_ORDER: ReviewClass[] = [
 
 export const REVIEW_CLASS_INFO: Record<ReviewClass, { label: string; description: string }> = {
   book: { label: 'Book moves', description: 'Moves from the opening book.' },
-  brilliant: { label: 'Brilliant Moves', description: 'Sound sacrifices that keep a winning position.' },
-  great: { label: 'Great Moves', description: 'A top move that makes the position much better for the player.' },
-  best: { label: 'Best Moves', description: 'Matches Stockfish’s first choice.' },
+  brilliant: {
+    label: 'Brilliant Moves',
+    description:
+      'A sound sacrifice within 0.20 pawns of the best engine move that gives at least 1.50 pawns of material and still leaves the mover winning by at least +1.00. Rating changes the bar: a sacrifice that earns Brilliant for a lower-rated player can be only Best for a higher-rated player.',
+  },
+  great: {
+    label: 'Great Moves',
+    description: 'The only move that wins, keeps equality, or avoids loss. If several moves are equally good, it is Best, not Great.',
+  },
+  best: { label: 'Best Moves', description: 'The engine’s first choice for the position. Straightforward moves can be Best.' },
   tricky: { label: 'Tricky Moves', description: 'Sets a trap: a careless reply can lose material or allow a strong attack.' },
-  excellent: { label: 'Excellent Moves', description: 'A sound move that keeps the position strong.' },
-  inaccuracy: { label: 'Inaccuracy', description: 'A small loss of advantage (about 0.5 to 1 pawn).' },
+  excellent: {
+    label: 'Excellent Moves',
+    description: 'A strong move close to the best move that is not the first choice: an engine top-five move or a move within 0.50 pawns of the best move.',
+  },
+  inaccuracy: {
+    label: 'Inaccuracy',
+    description: 'Loses more than 0.50 and up to 1.00 pawns of evaluation. Example: a positional concession or a missed improvement.',
+  },
   miss: { label: 'Miss', description: 'A free capture was available and was not played.' },
-  mistake: { label: 'Mistakes', description: 'A move that loses about 1 to 2.5 pawns.' },
-  blunder: { label: 'Blunders', description: 'A move that loses more than 2.5 pawns.' },
+  mistake: {
+    label: 'Mistakes',
+    description: 'Loses more than 1.00 and up to 2.00 pawns of evaluation. Example: a tactical oversight or a serious strategic error.',
+  },
+  blunder: {
+    label: 'Blunders',
+    description: 'Loses more than 2.00 pawns of evaluation. Example: turning a win into a draw or loss, hanging a piece, or missing a mate threat.',
+  },
 };
 
 export interface ReviewItem {
@@ -110,13 +130,13 @@ function itemNote(a: MoveAssessment, cls: ReviewClass, bestSan: string | null, b
     case 'brilliant':
       return 'A sound sacrifice that keeps a winning position.';
     case 'great':
-      return 'A strong move that changes the game in your favour.';
+      return 'The only move that wins, keeps equality, or avoids loss.';
     case 'best':
-      return 'The best move in the position.';
+      return 'The engine’s first choice for the position.';
     case 'tricky':
       return 'Sets a trap: a careless reply loses material or allows a strong attack.';
     case 'excellent':
-      return 'A sound move that keeps the position strong.';
+      return 'A strong move close to the best move.';
     case 'inaccuracy':
       return bestSan ? `A small slip. ${bestSan} was better, and this costs about ${pawns} pawns.` : `A small slip that costs about ${pawns} pawns.`;
     case 'miss':
@@ -210,8 +230,8 @@ export function classifyReviewMove(input: {
   if (maxGain >= 1 && gain < maxGain) return 'miss';
 
   // Same centipawn thresholds as the shared move classifier in analysis.ts.
-  if (a.cpl <= 100) return 'inaccuracy';
-  if (a.cpl <= 250) return 'mistake';
+  if (a.cpl <= MOVE_GRADE_THRESHOLDS.mistake) return 'inaccuracy';
+  if (a.cpl <= MOVE_GRADE_THRESHOLDS.blunder) return 'mistake';
   return 'blunder';
 }
 
@@ -484,10 +504,10 @@ const STRONG_CLASSES: ReviewClass[] = ['brilliant', 'great', 'best', 'excellent'
 export function deepErrorClassFor(a: MoveAssessment, reviewCls: ReviewClass): DeepReviewErrorClass | null {
   if (a.cls === 'best' || a.cls === 'brilliant') return null;
   // Same centipawn thresholds as the shared review classifier.
-  if (a.cpl > 250) return 'blunder';
+  if (a.cpl > MOVE_GRADE_THRESHOLDS.blunder) return 'blunder';
   if (reviewCls === 'miss') return 'miss';
-  if (a.cpl > 100) return 'mistake';
-  if (a.cpl > 50) return 'inaccuracy';
+  if (a.cpl > MOVE_GRADE_THRESHOLDS.mistake) return 'mistake';
+  if (a.cpl > MOVE_GRADE_THRESHOLDS.inaccuracy) return 'inaccuracy';
   return null;
 }
 

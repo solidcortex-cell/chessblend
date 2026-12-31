@@ -17,6 +17,7 @@ import {
   seeGain,
   type ReplayResult,
 } from './chess';
+import { MOVE_GRADE_THRESHOLDS } from './moveClassification';
 
 export const GAME_PHASES: GamePhase[] = ['opening', 'middlegame', 'endgame'];
 export const PHASE_LABEL: Record<GamePhase, string> = {
@@ -79,9 +80,9 @@ export function acplToElo(acpl: number): number {
 export function classifyMove(cpl: number, isBest: boolean): MoveClass {
   if (isBest) return 'best';
   if (cpl <= 20) return 'excellent';
-  if (cpl <= 50) return 'good';
-  if (cpl <= 100) return 'inaccuracy';
-  if (cpl <= 250) return 'mistake';
+  if (cpl <= MOVE_GRADE_THRESHOLDS.inaccuracy) return 'good';
+  if (cpl <= MOVE_GRADE_THRESHOLDS.mistake) return 'inaccuracy';
+  if (cpl <= MOVE_GRADE_THRESHOLDS.blunder) return 'mistake';
   return 'blunder';
 }
 

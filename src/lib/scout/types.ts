@@ -1,4 +1,4 @@
-import type { Color, TimeClass } from '../../types';
+import type { Color, GamePhase, GameResult, TimeClass } from '../../types';
 
 export interface Insight {
   title: string;
@@ -67,21 +67,228 @@ export interface CounterRow {
   gameRecordIds: string[];
 }
 
-export interface EndgameStats {
+/** A concrete move from a game that supports a phase finding. */
+export interface PhaseEvidence {
+  gameRecordId: string;
+  opponent: string;
+  date: number;
+  color: Color;
+  opening: string;
+  result: GameResult;
+  /** 1-based ply, ready for the game viewer. */
+  ply: number;
+  /** e.g. "12. Nf3" or "12... Nf3". */
+  moveLabel: string;
+  san: string;
+  evalBefore: number;
+  evalAfter: number;
+  cpl: number;
+  note: string;
+}
+
+export interface PhaseFinding {
+  title: string;
+  detail: string;
+  examples: PhaseEvidence[];
+}
+
+export interface PhaseAggression {
+  /** Player moves replayed from the games, analyzed or not. */
+  playerMoves: number;
+  /** Player moves with an engine grade. */
+  analyzedMoves: number;
+  forcingMoves: number;
+  forcingPct: number | null;
+  checks: number;
+  captures: number;
+  threats: number;
+  /** Forcing moves made when the engine evaluation was level or worse (≤ +0.50 for the player). */
+  levelForcingMoves: number;
+  levelForcingPct: number | null;
+  /** Captures that the opponent could recapture on the destination square. */
+  tradeMoves: number;
+  tradePct: number | null;
+  tendency: 'Sharp' | 'Simplifies' | 'Balanced' | 'No data';
+  /** Forcing moves within 0.50 pawns of the best engine move. */
+  calculatedMoves: number;
+  /** Forcing moves in level or worse positions graded mistake or blunder (more than 1.00 pawn lost). */
+  prematureMoves: number;
+  /** Accuracy on analyzed forcing moves. */
+  forcingAccuracy: number | null;
+  /** Average centipawn loss on analyzed forcing moves (severity). */
+  forcingAvgCpl: number | null;
+  /** Average centipawn loss of premature forcing moves. */
+  prematureAvgCpl: number | null;
+  /** Mean forcing share in games with each result. */
+  winForcingPct: number | null;
+  drawForcingPct: number | null;
+  lossForcingPct: number | null;
+  /** Games split at 25% forcing moves. */
+  sharpGames: number;
+  sharpScorePct: number | null;
+  quietGames: number;
+  quietScorePct: number | null;
+  calculatedExamples: PhaseEvidence[];
+  prematureExamples: PhaseEvidence[];
+}
+
+export interface PhaseMotif {
+  key: string;
+  label: string;
+  /** Graded player moves that created the motif. */
+  count: number;
+  /** Motif moves that stayed within 0.50 pawns of the best engine move. */
+  sound: number;
+  soundPct: number | null;
+}
+
+export interface PhaseBlindSpot {
+  key: string;
+  label: string;
+  count: number;
+  detail: string;
+  examples: PhaseEvidence[];
+}
+
+export interface PhaseDepth {
+  key: '2' | '3' | '4+';
+  label: string;
+  /** Consecutive forcing sequences of this length. */
+  sequences: number;
+  /** Sequences where every forcing move stayed within 0.50 pawns of the engine best. */
+  sound: number;
+  successPct: number | null;
+}
+
+export interface PhaseTactics {
+  analyzedMoves: number;
+  /** Accuracy of player moves that are part of a forcing sequence. */
+  forcingAccuracy: number | null;
+  /** Positions where the engine best move is a direct tactical blow. */
+  opportunities: number;
+  converted: number;
+  missed: number;
+  conversionPct: number | null;
+  /** Mean move accuracy in tactical-opportunity positions. */
+  opportunityAccuracy: number | null;
+  /** Missed opportunities that had clock data, and how many were played in low time. */
+  missedWithClock: number;
+  missedLowTime: number;
+  motifs: PhaseMotif[];
+  blindSpots: PhaseBlindSpot[];
+  depth: PhaseDepth[];
+  missedExamples: PhaseEvidence[];
+  convertedExamples: PhaseEvidence[];
+}
+
+export interface PhaseStats {
+  phase: GamePhase;
+  label: string;
+  /** Games with at least one player move in this phase. */
+  games: number;
+  /** Player moves with an engine grade in this phase. */
+  moves: number;
+  /** All replayed player moves in this phase, including unanalyzed games. */
+  allPlayerMoves: number;
+  accuracy: number | null;
+  acpl: number | null;
+  estElo: number | null;
+  errors: { inaccuracies: number; mistakes: number; blunders: number };
+  strengths: PhaseFinding[];
+  weaknesses: PhaseFinding[];
+  /** Plain statement of what the engine measured in this phase. */
+  engineNote: string;
+  /** Limit of the engine view: practical difficulty that the grades do not measure. */
+  practicalNote: string;
+  aggression: PhaseAggression;
+  tactics: PhaseTactics;
+}
+
+export interface PhaseReport {
+  phases: PhaseStats[];
+  totalGames: number;
+  analyzedGames: number;
+  unanalyzedGames: number;
+  analyzedMoves: number;
+}
+
+export interface ConversionSplit {
+  color: Color;
+  label: 'White' | 'Black';
+  analyzedGames: number;
+  winAdvGames: number;
+  wins: number;
+  conversionPct: number | null;
+  cleanWins: number;
+  immediateWins: number;
+}
+
+export interface ConversionExample {
+  gameRecordId: string;
+  opponent: string;
+  date: number;
+  color: Color;
+  opening: string;
+  result: GameResult;
+  /** Position where the player first reached +2.00, labelled with the move that created it. */
+  reachedLabel: string;
+  /** Ply to open on the board: 1-based, or 0 for the starting position. */
+  reachedPly: number;
+  evalAtReach: number;
+  note: string;
+}
+
+export interface ConversionFailureKind {
+  key: string;
+  label: string;
+  count: number;
+  examples: ConversionExample[];
+}
+
+export interface EndgameTypeStats {
+  key: string;
+  label: string;
   games: number;
   wins: number;
   draws: number;
   losses: number;
   scorePct: number | null;
+  analyzedGames: number;
+  winAdvGames: number;
+  winAdvWins: number;
+  conversionPct: number | null;
+}
+
+export interface EndgameStats {
+  /** Games that reached a material endgame: 13 or fewer points of non-pawn material after move 12. */
+  games: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  scorePct: number | null;
+  /** Analyzed games where the player reached +2.00 or a forced mate, in any phase. */
   upGames: number;
   upWins: number;
   upDraws: number;
+  /** Endgame Conversion Rate: upWins / upGames × 100. */
   conversionPct: number | null;
+  /** Wins where the player kept at least +2.00 after each of five further player moves. */
+  cleanWins: number;
+  /** All other wins: fewer than five held player moves, or the lead dropped below +2.00. */
+  immediateWins: number;
+  /** Wins where the opponent made a mistake or blunder right after +2.00 was reached. Can overlap clean and short wins. */
+  opponentAssistedWins: number;
+  failedConversions: number;
+  /** Games with usable engine evaluations. Unanalyzed games are excluded from conversion. */
+  analyzedGames: number;
+  byColor: { w: ConversionSplit; b: ConversionSplit };
+  failures: ConversionFailureKind[];
+  types: EndgameTypeStats[];
+  conversionExamples: ConversionExample[];
   downGames: number;
   downWins: number;
   downDraws: number;
   savePct: number | null;
-  equalGames: number;
   acpl: number | null;
   analyzedEndgameMoves: number;
 }
@@ -201,6 +408,7 @@ export interface ScoutData {
     recommendations: BeatRecommendations;
     tendencies: { label: string; value: string; detail: string }[];
   };
+  phases: PhaseReport;
   psychology: {
     radar: RadarPoint[];
     tiles: PsychologyTile[];

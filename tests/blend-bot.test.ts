@@ -199,7 +199,7 @@ describe('blend configuration and weights', () => {
     expect(Object.keys(whiteMoves.moves)).toEqual(['e2e4']);
   });
 
-  it('describes account style and endgame frequency for a custom blend', () => {
+  it('describes account style and endgame share for a custom blend', () => {
     const acct = account('acct', [game('g1')]);
     const data = buildBlendData([acct], configFor([['acct', 100]]));
     expect(data.book.style.aggression).not.toBeNull();

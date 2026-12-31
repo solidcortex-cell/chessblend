@@ -111,8 +111,8 @@ describe('move accuracy and classification', () => {
     expect(classifyMove(21, false)).toBe('good');
     expect(classifyMove(50, false)).toBe('good');
     expect(classifyMove(100, false)).toBe('inaccuracy');
-    expect(classifyMove(250, false)).toBe('mistake');
-    expect(classifyMove(251, false)).toBe('blunder');
+    expect(classifyMove(200, false)).toBe('mistake');
+    expect(classifyMove(201, false)).toBe('blunder');
   });
 });
 

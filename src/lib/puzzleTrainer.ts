@@ -4,7 +4,7 @@ import type { Color, MoveClass } from '../types';
 import { replayUcisToSan, uciToMove } from './chess';
 
 export type PuzzleTier = 'beginner' | 'hard' | 'grandmaster';
-export type PuzzleSource = 'open-pgn' | 'lichess-daily' | 'personal';
+export type PuzzleSource = 'open-pgn' | 'lichess-daily' | 'personal' | 'breakthrough';
 
 export interface PersonalPuzzleInfo {
   accountId: string;
@@ -22,9 +22,28 @@ export interface PersonalPuzzleInfo {
   missedWin: boolean;
 }
 
+export interface BreakthroughInfo {
+  kind: 'stalemate' | 'slippage';
+  /** Short pattern labels such as "Low move quality", "Long think", "Win to draw". */
+  patterns: string[];
+  /** Brief explanation of why this position matters for improvement. */
+  explanation: string;
+  accountName: string;
+  opponent: string;
+  moveLabel: string;
+  playedSan: string;
+  cpl: number;
+  evalBefore: number;
+  evalAfter: number;
+  /** Times the mistake pattern occurred at this position. */
+  frequency: number;
+  /** Severity in pawns: centipawn loss or evaluation drop. */
+  severity: number;
+}
+
 export interface TrainerPuzzle {
   id: string;
-  /** Null for personal mistake drills; the daily queue always uses one of the three tiers. */
+  /** Null for personal and breakthrough puzzles; the daily queue always uses one of the three tiers. */
   tier: PuzzleTier | null;
   rating: number | null;
   /** Position to solve. The side to move is always the solver. */
@@ -42,6 +61,7 @@ export interface TrainerPuzzle {
   side: Color;
   context?: string;
   personal?: PersonalPuzzleInfo;
+  breakthrough?: BreakthroughInfo;
 }
 
 export const PUZZLE_TIERS: PuzzleTier[] = ['beginner', 'hard', 'grandmaster'];
@@ -348,7 +368,7 @@ export function writePuzzleProgress(progress: PuzzleProgress): void {
 }
 
 export function recordPuzzleSolved(progress: PuzzleProgress, puzzle: TrainerPuzzle): PuzzleProgress {
-  if (puzzle.source === 'personal') {
+  if (puzzle.source === 'personal' || puzzle.source === 'breakthrough') {
     if (progress.personalSolved.includes(puzzle.id)) return progress;
     return { ...progress, personalSolved: [...progress.personalSolved, puzzle.id].slice(-300) };
   }
@@ -362,6 +382,7 @@ export function themeLabel(theme: string): string {
 }
 
 export function puzzleTitle(puzzle: TrainerPuzzle): string {
+  if (puzzle.breakthrough) return 'Breakthrough Puzzle';
   if (puzzle.personal) return `Your move ${puzzle.personal.moveLabel}`;
   if (puzzle.tier) return `${TIER_META[puzzle.tier].label} puzzle`;
   return 'Chess puzzle';

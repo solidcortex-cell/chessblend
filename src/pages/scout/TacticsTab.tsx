@@ -65,11 +65,11 @@ export function TacticsTab({
           ) : (
             <>
               <div className="engine-tactic-stats">
-                <div><span>Brilliant moves</span><strong>{scout.tactics.analysis.brilliantMoves}</strong><small>sound sacrifices that still leave a winning position</small></div>
+                <div><span>Brilliant moves</span><strong>{scout.tactics.analysis.brilliantMoves}</strong><small>sound sacrifices within 0.20 pawns of the best move that keep at least +1.00</small></div>
                 <div><span>Sacrifices</span><strong>{scout.tactics.analysis.sacrificeMoves}</strong><small>moves that leave at least 1.5 pawns of material for the opponent to take</small></div>
-                <div><span>Blunders</span><strong>{(scout.tactics.analysis.blunderRate! * 100).toFixed(1)}%</strong><small>{scout.tactics.analysis.blunderRate !== null ? `${Math.round(scout.tactics.analysis.blunderRate * scout.tactics.analysis.moves)} moves · lost more than 2.5 pawns` : ''}</small></div>
-                <div><span>Mistakes</span><strong>{(scout.tactics.analysis.mistakeRate! * 100).toFixed(1)}%</strong><small>lost 1 to 2.5 pawns</small></div>
-                <div><span>Inaccuracies</span><strong>{(scout.tactics.analysis.inaccuracyRate! * 100).toFixed(1)}%</strong><small>lost 0.5 to 1 pawn</small></div>
+                <div><span>Blunders</span><strong>{(scout.tactics.analysis.blunderRate! * 100).toFixed(1)}%</strong><small>{scout.tactics.analysis.blunderRate !== null ? `${Math.round(scout.tactics.analysis.blunderRate * scout.tactics.analysis.moves)} moves · lost more than 2.0 pawns` : ''}</small></div>
+                <div><span>Mistakes</span><strong>{(scout.tactics.analysis.mistakeRate! * 100).toFixed(1)}%</strong><small>lost more than 1.0 and up to 2.0 pawns</small></div>
+                <div><span>Inaccuracies</span><strong>{(scout.tactics.analysis.inaccuracyRate! * 100).toFixed(1)}%</strong><small>lost more than 0.5 and up to 1.0 pawn</small></div>
                 <div><span>Stockfish top move</span><strong>{(scout.tactics.analysis.bestMoveRate! * 100).toFixed(1)}%</strong><small>the engine’s first choice was played</small></div>
                 <div><span>Missed checkmates</span><strong>{scout.tactics.analysis.missedMates}</strong><small>a forced mate was available, but another move was played</small></div>
                 <div><span>Move accuracy</span><strong>{scout.tactics.analysis.accuracy.toFixed(1)}%</strong><small>average per game · average loss {(scout.tactics.analysis.acpl / 100).toFixed(2)} pawns per move</small></div>
@@ -110,7 +110,7 @@ export function TacticsTab({
       </div>
 
       <Card className="brilliant-card">
-        <CardHeader icon={<Sparkles size={18} />} title="Engine-verified brilliant moves" subtitle="A brilliant move gives up at least 1.5 pawns of material, is within 0.2 pawns of Stockfish’s best move, and still leaves the mover winning by at least 1 pawn." />
+        <CardHeader icon={<Sparkles size={18} />} title="Engine-verified brilliant moves" subtitle="A brilliant move is a sound sacrifice within 0.20 pawns of Stockfish’s best move that leaves the mover winning by at least +1.00. Rating changes the bar: a sacrifice that earns Brilliant for a lower-rated player can be only Best for a higher-rated player. This search requires at least 1.50 pawns of material given up." />
         {scout.tactics.analysis.brilliantExamples.length === 0 ? (
           <p className="muted-note">
             {scout.tactics.analysis.moves === 0

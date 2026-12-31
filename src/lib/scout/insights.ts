@@ -88,7 +88,7 @@ export function buildInsights(input: {
   if (endgame.upGames >= 3 && (endgame.conversionPct ?? 0) >= 67) {
     strengths.push({
       title: 'Converts two-pawn endgame leads',
-      detail: `Won ${endgame.upWins} of ${endgame.upGames} endgames entered with a lead of at least two pawns (${endgame.conversionPct!.toFixed(0)}%, plus ${endgame.upDraws} draw${endgame.upDraws === 1 ? '' : 's'}).`,
+      detail: `Won ${endgame.upWins} of ${endgame.upGames} analyzed games after reaching a winning advantage of at least +2.00 (${endgame.conversionPct!.toFixed(0)}%). Clean conversions (held for at least 5 player moves): ${endgame.cleanWins}; short or interrupted wins: ${endgame.immediateWins}.`,
       tone: 'positive',
     });
   }
@@ -102,7 +102,7 @@ export function buildInsights(input: {
   if (classifiedMoves >= 20 && blunderRate !== null && blunderRate <= 0.03) {
     strengths.push({
       title: 'Rarely blunders',
-      detail: `Stockfish graded ${(blunderRate * 100).toFixed(1)}% of analyzed moves as blunders: ${blunders} of ${classifiedMoves} moves. A blunder loses at least 2.5 pawns of evaluation.`,
+      detail: `Stockfish graded ${(blunderRate * 100).toFixed(1)}% of analyzed moves as blunders: ${blunders} of ${classifiedMoves} moves. A blunder loses more than 2.0 pawns of evaluation.`,
       tone: 'positive',
     });
   }
@@ -166,7 +166,7 @@ export function buildInsights(input: {
   if (endgame.upGames >= 3 && endgame.conversionPct !== null && endgame.conversionPct < 50) {
     weaknesses.push({
       title: 'Misses endgame wins',
-      detail: `Won only ${endgame.upWins} of ${endgame.upGames} endgames entered at least two pawns up (${endgame.conversionPct.toFixed(0)}%, plus ${endgame.upDraws} draw${endgame.upDraws === 1 ? '' : 's'}).`,
+      detail: `Won only ${endgame.upWins} of ${endgame.upGames} analyzed games after reaching a winning advantage of at least +2.00 (${endgame.conversionPct.toFixed(0)}%; ${endgame.failedConversions} failed conversion${endgame.failedConversions === 1 ? '' : 's'}).`,
       tone: 'negative',
     });
   }
@@ -243,7 +243,7 @@ export function buildInsights(input: {
   if (endgame.upGames >= 3 && endgame.conversionPct !== null && endgame.conversionPct < 55) {
     advice.push({
       title: 'Offer an endgame escape hatch',
-      detail: `When you are worse, steer toward an endgame: they won only ${endgame.upWins} of ${endgame.upGames} endgames entered with a two-pawn lead (${endgame.conversionPct.toFixed(0)}%).`,
+      detail: `When you are worse, steer toward an endgame: they won only ${endgame.upWins} of ${endgame.upGames} analyzed games after reaching a +2.00 advantage (${endgame.conversionPct.toFixed(0)}%).`,
     });
   }
   if (!advice.length) {

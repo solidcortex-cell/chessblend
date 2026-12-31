@@ -1,101 +1,137 @@
 import { clamp } from '../chess';
 import type { ScanResult } from './gameScan';
 import { pct } from './gameScan';
-import type { EndgameStats, StyleIndex } from './types';
+import type { EndgameStats, PhaseReport, StyleIndex } from './types';
+
+function level(value: number | null): 'high' | 'medium' | 'low' | 'unknown' {
+  return value === null ? 'unknown' : value >= 67 ? 'high' : value >= 34 ? 'medium' : 'low';
+}
+
+function scoreWord(value: number | null): 'High' | 'Middle' | 'Low' | null {
+  const band = level(value);
+  return band === 'high' ? 'High' : band === 'medium' ? 'Middle' : band === 'low' ? 'Low' : null;
+}
+
+function pctText(value: number | null): string {
+  return value === null ? '—' : `${value.toFixed(1)}%`;
+}
 
 export function buildStyle(input: {
-  scanTotals: ScanResult;
-  scorePct: number;
-  totalGames: number;
-  classifiedMoves: number;
-  blunderRate: number | null;
+  phases: PhaseReport;
   endgame: EndgameStats;
 }): StyleIndex[] {
-  const { scanTotals, scorePct, totalGames, classifiedMoves, blunderRate, endgame } = input;
-  const playerMovesAll = scanTotals.playerMoves;
-  const shareOfMoves = (n: number) => (playerMovesAll > 0 ? n / playerMovesAll : 0);
+  const { phases, endgame } = input;
+  const all = phases.phases;
+
+  // Aggression: frequency of forcing moves, plus extra weight for forcing
+  // moves made when the position was level or worse (not objectively required).
+  const playerMoves = all.reduce((sum, p) => sum + p.aggression.playerMoves, 0);
+  const analyzedMoves = all.reduce((sum, p) => sum + p.aggression.analyzedMoves, 0);
+  const forcingMoves = all.reduce((sum, p) => sum + p.aggression.forcingMoves, 0);
+  const levelForcingMoves = all.reduce((sum, p) => sum + p.aggression.levelForcingMoves, 0);
+  const checks = all.reduce((sum, p) => sum + p.aggression.checks, 0);
+  const captures = all.reduce((sum, p) => sum + p.aggression.captures, 0);
+  const threats = all.reduce((sum, p) => sum + p.aggression.threats, 0);
+  const tradeMoves = all.reduce((sum, p) => sum + p.aggression.tradeMoves, 0);
+  const forcingPct = pct(forcingMoves, playerMoves);
+  const levelForcingPct = pct(levelForcingMoves, analyzedMoves);
+  const levelComponent =
+    analyzedMoves > 0 ? (levelForcingPct ?? 0) / 20 : (forcingPct ?? 0) / 20;
   const aggressionValue =
-    playerMovesAll > 0
-      ? Math.round(clamp((shareOfMoves(scanTotals.captures) / 0.2) * 0.35 + (shareOfMoves(scanTotals.checks) / 0.1) * 0.35 + (shareOfMoves(scanTotals.advancedPawnMoves) / 0.12) * 0.3, 0, 1) * 100)
+    playerMoves > 0
+      ? Math.round(clamp(((forcingPct ?? 0) / 20) * 0.7 + levelComponent * 0.3, 0, 1) * 100)
       : null;
+
+  // Tactical play: 70% tactical opportunities converted, 30% of created
+  // motifs graded sound. Without opportunities it falls back to motif
+  // soundness; without either it stays pending rather than inventing a score.
+  const opportunities = all.reduce((sum, p) => sum + p.tactics.opportunities, 0);
+  const converted = all.reduce((sum, p) => sum + p.tactics.converted, 0);
+  const missed = all.reduce((sum, p) => sum + p.tactics.missed, 0);
+  let motifCount = 0;
+  let motifSound = 0;
+  for (const phase of all) {
+    for (const motif of phase.tactics.motifs) {
+      motifCount += motif.count;
+      motifSound += motif.sound;
+    }
+  }
+  const conversionPct = pct(converted, opportunities);
+  const motifSoundPct = pct(motifSound, motifCount);
   const tacticsValue =
-    playerMovesAll > 0
-      ? Math.round(clamp(shareOfMoves(scanTotals.forks + scanTotals.pins + scanTotals.skewers) / 0.06, 0, 1) * 100)
-      : null;
-  const consistencyValue =
-    classifiedMoves > 0
-      ? Math.round(clamp(0.5 * (scorePct / 100) + 0.5 * (1 - (blunderRate ?? 0) / 0.06), 0, 1) * 100)
-      : Math.round(clamp(scorePct / 100, 0, 1) * 100);
-  const endgameValue = playerMovesAll > 0 ? Math.round(clamp(scanTotals.endgamePlayerMoves / playerMovesAll / 0.35, 0, 1) * 100) : null;
-  const level = (value: number | null): 'high' | 'medium' | 'low' | 'unknown' =>
-    value === null ? 'unknown' : value >= 67 ? 'high' : value >= 34 ? 'medium' : 'low';
-  const style: StyleIndex[] = [
+    opportunities > 0 && conversionPct !== null && motifSoundPct !== null
+      ? Math.round(clamp(conversionPct / 100 * 0.7 + motifSoundPct / 100 * 0.3, 0, 1) * 100)
+      : opportunities > 0 && conversionPct !== null
+        ? Math.round(conversionPct)
+        : motifOnlyScore(motifCount, motifSoundPct);
+
+  const endgameValue = endgame.conversionPct !== null ? Math.round(endgame.conversionPct) : null;
+
+  const forcingLine = `${pctText(forcingPct)} of replayed moves were forcing; ${levelForcingMoves} forcing move${
+    levelForcingMoves === 1 ? '' : 's'
+  }${levelForcingPct !== null ? ` (${pctText(levelForcingPct)} of analyzed moves)` : ''} came in level or worse positions.`;
+  const motifLine =
+    motifCount > 0
+      ? `${motifSound} of ${motifCount} created motifs stayed within 0.50 pawns of the best move.`
+      : 'No created motif was counted in graded moves.';
+  const tacticsLine =
+    opportunities > 0
+      ? `converted ${converted} of ${opportunities} tactical chances (${pctText(conversionPct)}); ${motifLine}`
+      : `no direct engine tactical chance was found in ${analyzedMoves} analyzed moves; ${motifLine}`;
+  const endgameLine = `won ${endgame.upWins} of ${endgame.upGames} games after reaching +2.00 (${pctText(
+    endgame.conversionPct,
+  )}); ${endgame.cleanWins} clean, ${endgame.immediateWins} short or interrupted, ${endgame.failedConversions} failed.`;
+
+  const aggressionWord = scoreWord(aggressionValue);
+  const tacticsWord = scoreWord(tacticsValue);
+  const endgameWord = scoreWord(endgameValue);
+
+  return [
     {
       key: 'aggression',
       label: 'Aggression',
       value: aggressionValue,
-      description: 'How often the player captures, checks or pushes a pawn to the 5th rank or beyond. Scaled from 0 to 100.',
+      description:
+        'The share of player moves that are forcing: checks, captures, or threats to win a piece worth a knight or more. Extra weight goes to forcing moves when the position is level or worse, so the score is not driven by moves that the position already required. Scaled from 0 to 100.',
       explanation:
-        level(aggressionValue) === 'unknown'
+        aggressionWord === null
           ? 'Not enough replayed moves to measure aggression yet.'
-          : level(aggressionValue) === 'high'
-            ? 'High score: the player often chooses captures, checks and pawn advances.'
-            : level(aggressionValue) === 'medium'
-              ? 'Middle score: the player mixes forcing moves with quieter moves.'
-              : 'Low score: the player rarely forces the game with captures, checks or pawn advances.',
-      sample: `${scanTotals.captures} captures, ${scanTotals.checks} checks, ${scanTotals.advancedPawnMoves} advanced pawn moves in ${playerMovesAll} player moves`,
+          : `${aggressionWord} score: ${forcingLine}`,
+      sample: `${forcingMoves} forcing moves in ${playerMoves} replayed moves (${pctText(forcingPct)}): ${checks} checks, ${captures} captures, ${threats} threats; ${levelForcingMoves} came in level or worse positions; ${tradeMoves} moves were recapturable trades.`,
     },
     {
       key: 'tactics',
       label: 'Tactical play',
       value: tacticsValue,
-      description: 'How often the player creates a new fork, pin or skewer. This counts moves, not how well the tactic was calculated.',
+      description:
+        'How well the player converts tactical chances. A tactical chance is a position where the engine best move is a direct blow: mate, fork, pin, skewer, discovered attack, sacrifice, or a capture that wins at least two pawns. 70% of the score is the share of chances converted; 30% is the share of motifs created in graded moves that stayed within 0.50 pawns of the engine best. Scaled from 0 to 100.',
       explanation:
-        level(tacticsValue) === 'unknown'
-          ? 'Not enough replayed moves to measure tactical play yet.'
-          : level(tacticsValue) === 'high'
-            ? 'High score: the player often creates new forks, pins or skewers.'
-            : level(tacticsValue) === 'medium'
-              ? 'Middle score: the player finds some new forks, pins or skewers.'
-              : 'Low score: the player rarely creates a new fork, pin or skewer in these games.',
-      sample: `${scanTotals.forks} forks, ${scanTotals.pins} new pins, ${scanTotals.skewers} new skewers in ${playerMovesAll} player moves`,
-    },
-    {
-      key: 'consistency',
-      label: 'Consistency',
-      value: consistencyValue,
-      description: 'Combines the score rate and the share of analyzed moves that are blunders. Without engine analysis, it uses only the score rate.',
-      explanation:
-        level(consistencyValue) === 'high'
-          ? classifiedMoves > 0
-            ? 'High score: results are steady and blunders are rare in this sample.'
-            : 'High score: results are steady in this sample. Run engine analysis to add the blunder check.'
-          : level(consistencyValue) === 'medium'
-            ? classifiedMoves > 0
-              ? 'Middle score: results are fair, with some blunders or score swings.'
-              : 'Middle score: results are fair in this sample. Run engine analysis to add the blunder check.'
-            : classifiedMoves > 0
-              ? 'Low score: results swing and blunders are common in this sample.'
-              : 'Low score: results are weak in this sample. Run engine analysis to add the blunder check.',
-      sample: classifiedMoves > 0 ? `${classifiedMoves} analyzed player moves; score ${scorePct.toFixed(0)}%` : `Score only: ${totalGames} games (run analysis for the blunder part)`,
+        tacticsWord === null
+          ? 'Not enough analyzed tactical chances or graded motifs to measure tactical play yet.'
+          : `${tacticsWord} score: ${tacticsLine}`,
+      sample:
+        opportunities > 0
+          ? `${converted} of ${opportunities} engine tactical chances converted; ${missed} missed; ${motifSound} of ${motifCount} created motifs sound (n=${analyzedMoves} analyzed moves).`
+          : `${motifCount} created motifs in graded moves, ${motifSound} sound; no direct engine tactical chance was found in ${analyzedMoves} analyzed moves.`,
     },
     {
       key: 'endgame',
-      label: 'Endgame frequency',
+      label: 'Endgame Conversion Rate',
       value: endgameValue,
-      description: 'How many of the player’s moves happen after the position becomes an endgame, scaled from 0 to 100.',
+      description:
+        'The share of analyzed games where the player reached a winning advantage of at least +2.00 (or a forced mate) from their own side, and then won. White and Black games are both included. Games without engine analysis are excluded.',
       explanation:
-        level(endgameValue) === 'unknown'
-          ? 'Not enough replayed moves to measure endgame frequency yet.'
-          : level(endgameValue) === 'high'
-            ? 'High score: many moves come in endgames, so expect long games.'
-            : level(endgameValue) === 'medium'
-              ? 'Middle score: some games reach an endgame and others finish earlier.'
-              : 'Low score: most games finish before an endgame.',
-      sample: `${scanTotals.endgamePlayerMoves} of ${playerMovesAll} player moves came in endgames; ${endgame.games} games reached one`,
+        endgameWord === null
+          ? `No analyzed game reached a +2.00 advantage yet, so conversion cannot be measured. ${endgame.analyzedGames} game${endgame.analyzedGames === 1 ? '' : 's'} had engine analysis.`
+          : `${endgameWord} score: ${endgameLine}`,
+      sample: `${endgame.upWins} wins from ${endgame.upGames} analyzed games with a +2.00 advantage (${pctText(endgame.conversionPct)}); ${endgame.cleanWins} clean, ${endgame.immediateWins} short or interrupted; ${endgame.failedConversions} failed; n=${endgame.analyzedGames} analyzed games.`,
     },
   ];
-  return style;
+}
+
+function motifOnlyScore(motifCount: number, motifSoundPct: number | null): number | null {
+  if (motifCount <= 0 || motifSoundPct === null) return null;
+  return Math.round(clamp(motifSoundPct / 100, 0, 1) * 100);
 }
 
 export function buildTendencies(input: {

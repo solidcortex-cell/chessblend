@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { LoaderCircle, Radar, RefreshCw, RotateCcw, Search, Sparkles, Swords, Users } from 'lucide-react';
+import { LoaderCircle, Puzzle, Radar, RefreshCw, RotateCcw, Search, Sparkles, Swords, Users } from 'lucide-react';
 import {
   EMPTY_FILTER,
   type Color,
@@ -16,11 +16,22 @@ import { classifyArchetype } from '../lib/archetypes';
 import { buildChessWrapped, wrappedGamesFor, type WrappedFilters } from '../lib/wrapped';
 import { ChessWrapped, EMPTY_WRAPPED_DRAFT, wrappedFiltersFromDraft, type WrappedDraftFilters } from '../components/ChessWrapped';
 import { GameViewer } from '../components/GameViewer';
+import { PuzzleTrainerModal } from '../components/PuzzleTrainerModal';
 import { Button, Card, EmptyState, ProgressBar, Tabs } from '../components/ui';
+import { analyzeBreakthroughPositions, verifyBreakthroughLines } from '../lib/breakthroughPuzzles';
+import { getStockfish } from '../lib/engine';
+import {
+  readPuzzleProgress,
+  recordPuzzleSolved,
+  utcDateKey,
+  writePuzzleProgress,
+  type TrainerPuzzle,
+} from '../lib/puzzleTrainer';
 import { SCOUT_TABS, sameFilter, type ScoutTab } from './scout/scoutShared';
 import { ArchetypeBanner } from './scout/ArchetypeBanner';
 import { ScoutControlsCard } from './scout/ScoutControlsCard';
 import { OverviewTab } from './scout/OverviewTab';
+import { PhasesTab } from './scout/PhasesTab';
 import { PsychologyTab } from './scout/PsychologyTab';
 import { OpeningsTab } from './scout/OpeningsTab';
 import { TacticsTab } from './scout/TacticsTab';
@@ -61,6 +72,8 @@ export function Scout({
   const [wrappedDraft, setWrappedDraft] = useState<WrappedDraftFilters>({ ...EMPTY_WRAPPED_DRAFT });
   // Wrapped report filters exist only after the user clicks Generate Wrapped.
   const [wrappedFilters, setWrappedFilters] = useState<WrappedFilters | null>(null);
+  const [breakthrough, setBreakthrough] = useState<{ puzzles: TrainerPuzzle[]; solved: string[] } | null>(null);
+  const [breakthroughLoading, setBreakthroughLoading] = useState(false);
   const [scoutState, setScoutState] = useState<{ accountId: string; data: ScoutData } | null>(null);
   const [scanProgress, setScanProgress] = useState<ScoutScanProgress | null>(null);
 
@@ -177,6 +190,45 @@ export function Scout({
   const closeWrapped = () => {
     setWrappedOpen(false);
     setWrappedFilters(null);
+  };
+
+  const openBreakthroughPuzzles = async () => {
+    if (!account || breakthroughLoading) return;
+    const result = analyzeBreakthroughPositions(account, appliedFilter);
+    if (!result.puzzles.length) {
+      pushToast(
+        result.analyzedGames === 0
+          ? 'Breakthrough Puzzles need engine analysis. Run analysis on the Accuracy page first.'
+          : 'No recurring stuck positions or slippage points were found in this sample yet.',
+        'info',
+      );
+      return;
+    }
+    setBreakthroughLoading(true);
+    const saved = readPuzzleProgress(utcDateKey()).personalSolved;
+    try {
+      // Ask the engine for a line from each puzzle position. If the engine fails,
+      // verifyBreakthroughLines keeps the single verified move.
+      const depth = Math.min(settings.analysisDepth, 10);
+      const puzzles = await verifyBreakthroughLines(result.puzzles, async (fen) => {
+        const res = await getStockfish().analyze(fen, { depth, multipv: 1 });
+        const pv = res.lines[0]?.pv;
+        if (pv?.length) return pv;
+        return res.bestMove && res.bestMove !== '(none)' ? [res.bestMove] : [];
+      });
+      setBreakthrough({ puzzles, solved: saved });
+    } catch {
+      pushToast('Could not verify the puzzle lines with the engine. Showing the stored best moves instead.', 'info');
+      setBreakthrough({ puzzles: result.puzzles, solved: saved });
+    } finally {
+      setBreakthroughLoading(false);
+    }
+  };
+
+  const handleBreakthroughSolved = (puzzle: TrainerPuzzle) => {
+    const next = recordPuzzleSolved(readPuzzleProgress(utcDateKey()), puzzle);
+    writePuzzleProgress(next);
+    setBreakthrough((prev) => (prev ? { ...prev, solved: next.personalSolved } : prev));
   };
 
   // Reset rival selection when account or the rescanned sample changes.
@@ -338,6 +390,15 @@ export function Scout({
           >
             <Sparkles size={16} /> Create Chess Wrapped
           </Button>
+          <Button
+            variant="secondary"
+            onClick={openBreakthroughPuzzles}
+            disabled={!account || scanning || breakthroughLoading || !sample || sample.games === 0}
+            title="Generate puzzles from your recurring stuck positions and slippage points"
+            aria-busy={breakthroughLoading}
+          >
+            {breakthroughLoading ? <LoaderCircle size={16} className="spin" /> : <Puzzle size={16} />} Breakthrough Puzzles
+          </Button>
           <Button variant="secondary" onClick={() => onNavigate('players')}>
             <Users size={16} /> Import more games
           </Button>
@@ -417,6 +478,10 @@ export function Scout({
             <OverviewTab scout={scout} sample={sample} eloEstimate={eloEstimate} archetypeResult={archetypeResult} />
           )}
 
+          {tab === 'phases' && (
+            <PhasesTab scout={scout} sample={sample} onOpenGame={openGame} />
+          )}
+
           {tab === 'psychology' && <PsychologyTab scout={scout} />}
 
           {tab === 'openings' && (
@@ -493,6 +558,16 @@ export function Scout({
         title={viewingGame ? `${account?.displayName ?? 'Player'} vs ${viewingGame.opponent}` : undefined}
         initialPly={viewingPly}
         brilliantPly={brilliantPly}
+      />
+
+      <PuzzleTrainerModal
+        open={breakthrough !== null}
+        puzzles={breakthrough?.puzzles ?? []}
+        initialPuzzleId={breakthrough?.puzzles[0]?.id ?? null}
+        solvedDaily={[]}
+        solvedPersonal={breakthrough?.solved ?? []}
+        onSolved={handleBreakthroughSolved}
+        onClose={() => setBreakthrough(null)}
       />
     </div>
   );

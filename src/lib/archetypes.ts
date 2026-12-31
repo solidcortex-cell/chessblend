@@ -34,7 +34,7 @@ export const ARCHETYPES: Archetype[] = [
     legendYears: 'born 1951',
     tagline: 'Slow, steady pressure',
     description:
-      'This style does not need a direct attack. It takes space, fixes small weaknesses and improves each piece a little at a time. Games are often won by leaving the opponent with no good moves. It asks for patience and good technique in quiet positions.',
+      'This style does not need a direct attack. It takes space, fixes small weaknesses and improves each piece a little at a time. The aim is to leave the opponent with no good moves. It asks for patience and good technique in quiet positions.',
     traits: ['Positional play', 'Patience', 'Pressure'],
   },
   {
@@ -64,7 +64,7 @@ export const ARCHETYPES: Archetype[] = [
     legendYears: '1888–1942',
     tagline: 'Trades into clear endgames',
     description:
-      'This style simplifies when it can. Queens come off into clean endgames, and small advantages are converted with exact technique. It avoids risk and prefers clear positions with less calculation. A small edge and good technique are often enough.',
+      'This style simplifies when it can. Queens come off into clean endgames, and small advantages are converted with exact technique. It avoids risk and prefers clear positions with less calculation. A small edge and good technique can be enough.',
     traits: ['Endgame technique', 'Trading', 'Low risk'],
   },
   {
@@ -114,8 +114,7 @@ export function classifyArchetype(data: ScoutData): ArchetypeResult {
   const styleValue = (key: string): number | null => data.overview.style.find((s) => s.key === key)?.value ?? null;
   const aggression = styleValue('aggression') ?? 50;
   const tactics = styleValue('tactics') ?? 50;
-  const consistency = styleValue('consistency') ?? 50;
-  const endgameFreq = styleValue('endgame') ?? 50;
+  const endgameConversion = styleValue('endgame') ?? 50;
 
   const predictability = data.overview.predictability.value !== null ? clamp01(data.overview.predictability.value) * 100 : 50;
   const analyzedMoves = data.sample.analyzedMoves;
@@ -132,18 +131,18 @@ export function classifyArchetype(data: ScoutData): ArchetypeResult {
   const earlyQueenPct = data.tactics.playerMoves > 0 ? (data.tactics.earlyQueenMoves / data.tactics.playerMoves) * 100 : 0;
   const quickSignal = Math.max(0, Math.min(100, gambitShare * 70 + earlyQueenPct * 4));
 
-  const dims = [aggression, tactics, endgameFreq];
+  const dims = [aggression, tactics, endgameConversion];
   const spread = Math.max(...dims) - Math.min(...dims);
   const balance = Math.max(0, 100 - spread);
-  const overall = (aggression + tactics + consistency + endgameFreq) / 4;
+  const overall = (aggression + tactics + endgameConversion) / 3;
 
   const raw: Record<ArchetypeId, number> = {
     aggressor: 0.45 * aggression + 0.25 * tactics + 0.3 * attackSignal,
-    boa: 0.35 * (100 - aggression) + 0.25 * consistency + 0.2 * predictability + 0.2 * endgameFreq,
-    universal: 0.35 * consistency + 0.25 * balance + 0.4 * overall,
-    'iron-wall': 0.4 * (100 - aggression) + 0.2 * (100 - tactics) + 0.25 * consistency + 0.15 * savePct,
-    endgame: 0.45 * endgameFreq + 0.2 * conversion + 0.2 * consistency + 0.15 * (100 - aggression),
-    romantic: 0.4 * aggression + 0.15 * tactics + 0.25 * quickSignal + 0.2 * (100 - endgameFreq),
+    boa: 0.35 * (100 - aggression) + 0.3 * predictability + 0.35 * endgameConversion,
+    universal: 0.4 * balance + 0.35 * overall + 0.25 * tactics,
+    'iron-wall': 0.4 * (100 - aggression) + 0.25 * (100 - tactics) + 0.2 * savePct + 0.15 * endgameConversion,
+    endgame: 0.55 * endgameConversion + 0.25 * conversion + 0.2 * (100 - aggression),
+    romantic: 0.4 * aggression + 0.2 * tactics + 0.25 * quickSignal + 0.15 * (100 - endgameConversion),
   };
 
   const scores: ArchetypeScore[] = ARCHETYPES.map((archetype) => ({
@@ -169,17 +168,17 @@ export function classifyArchetype(data: ScoutData): ArchetypeResult {
     case 'boa':
       evidence.push(
         `Aggression ${aggression}/100`,
-        `Consistency ${consistency}/100`,
         data.overview.predictability.value !== null
           ? `Predictability ${Math.round(predictability)}% in repeated positions`
-          : `Endgame frequency ${endgameFreq}/100`,
+          : 'No position was reached twice, so predictability is unavailable',
+        `Endgame conversion rate ${endgameConversion}/100`,
       );
       break;
     case 'universal':
       evidence.push(
-        `Consistency ${consistency}/100`,
-        `Aggression ${aggression} · Tactical play ${tactics} · Endgame ${endgameFreq}`,
+        `Aggression ${aggression} · Tactical play ${tactics} · Endgame conversion ${endgameConversion}`,
         `Balanced profile: the style scores differ by ${spread} points`,
+        `Overall style average ${Math.round(overall)}/100`,
       );
       break;
     case 'iron-wall':
@@ -188,15 +187,15 @@ export function classifyArchetype(data: ScoutData): ArchetypeResult {
         `Tactical play ${tactics}/100`,
         data.endgames.savePct !== null
           ? `Defence: saved ${Math.round(savePct)}% of worse endgames (${data.endgames.downGames} games)`
-          : `Consistency ${consistency}/100`,
+          : `Endgame conversion rate ${endgameConversion}/100`,
       );
       break;
     case 'endgame':
       evidence.push(
-        `Endgame frequency ${endgameFreq}/100`,
+        `Endgame conversion rate ${endgameConversion}/100`,
         data.endgames.conversionPct !== null
-          ? `Converted ${Math.round(conversion)}% of endgames entered at least two pawns up (${data.endgames.upGames} games)`
-          : `Consistency ${consistency}/100`,
+          ? `Converted ${Math.round(conversion)}% of analyzed games after reaching +2.00 (${data.endgames.upGames} games)`
+          : `Tactical play ${tactics}/100`,
         data.endgames.acpl !== null
           ? `Average loss in late endgames: ${(data.endgames.acpl / 100).toFixed(2)} pawns per move (${data.endgames.analyzedEndgameMoves} moves)`
           : `Aggression ${aggression}/100`,
@@ -209,7 +208,7 @@ export function classifyArchetype(data: ScoutData): ArchetypeResult {
         `Tactical play ${tactics}/100`,
         gambitGames > 0
           ? `${gambitGames} of ${totalGames} games used a gambit · early queen moves ${earlyQueenPct.toFixed(1)}%`
-          : `Early queen moves ${earlyQueenPct.toFixed(1)}% · endgame frequency ${endgameFreq}/100`,
+          : `Early queen moves ${earlyQueenPct.toFixed(1)}% · endgame conversion rate ${endgameConversion}/100`,
       );
       break;
   }

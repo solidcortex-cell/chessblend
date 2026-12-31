@@ -283,7 +283,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                     {blend.style.aggression !== null && (
                       <small>
                         Aggression {blend.style.aggression}/100
-                        {blend.style.endgame !== null ? ` · Endgame frequency ${blend.style.endgame}/100` : ''}
+                        {blend.style.endgame !== null ? ` · Endgame share ${blend.style.endgame}/100` : ''}
                       </small>
                     )}
                   </div>
@@ -330,7 +330,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                         <span>Measured style</span>
                         <strong>
                           Aggression {blend.style.aggression}/100
-                          {blend.style.endgame !== null ? ` · Endgame ${blend.style.endgame}/100` : ''}
+                          {blend.style.endgame !== null ? ` · Endgame share ${blend.style.endgame}/100` : ''}
                           {blend.book.thinkMedians.opening !== null ? ` · ~${Math.round(blend.book.thinkMedians.opening)}s opening moves` : ''}
                         </strong>
                       </div>

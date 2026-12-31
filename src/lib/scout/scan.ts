@@ -4,15 +4,17 @@ import { summarizeGameElo } from '../analysis';
 import { type ReplayResult } from '../chess';
 import { isGambitName, openingFamily, openingVariation } from '../openings';
 import { filterGames } from '../blend';
-import { average, createScanResult, pct, scanGame, type ScanResult } from './gameScan';
+import { createScanResult, scanGame, type ScanResult } from './gameScan';
 import { computeClockStats, computeStreakStats } from './clocks';
+import { buildEndgameStats } from './endgame';
 import { scanAnalyzedGames } from './engineStats';
 import { buildInsights } from './insights';
+import { buildPhaseReport } from './phases';
 import { buildPsychology } from './psychology';
 import { buildRivals } from './rivals';
 import { buildStyle, buildTendencies } from './style';
 import { buildTactics } from './tactics';
-import type { CounterRow, EndgameStats, OpeningRow, ScoutData, ScoutSample, ScoutScanProgress, TrapRow } from './types';
+import type { CounterRow, OpeningRow, ScoutData, ScoutSample, ScoutScanProgress, TrapRow } from './types';
 
 /**
  * Run the Scout scan step by step. Each yielded value reports progress so the
@@ -198,26 +200,8 @@ export function* scanScoutData(account: PlayerAccount, filter: GameFilter): Gene
     .sort((a, b) => a.scorePct - b.scorePct || b.games - a.games)
     .slice(0, 8);
 
-  /* ---------------- scan every game: patterns and endgames ---------------- */
+  /* ---------------- scan every game: move patterns ---------------- */
   const scanTotals: ScanResult = createScanResult();
-  const endgame: EndgameStats = {
-    games: 0,
-    wins: 0,
-    draws: 0,
-    losses: 0,
-    scorePct: null,
-    upGames: 0,
-    upWins: 0,
-    upDraws: 0,
-    conversionPct: null,
-    downGames: 0,
-    downWins: 0,
-    downDraws: 0,
-    savePct: null,
-    equalGames: 0,
-    acpl: null,
-    analyzedEndgameMoves: 0,
-  };
   const castleOutcome = { kingside: 0, queenside: 0, none: 0 };
   let patternGamesScanned = 0;
   for (const game of games) {
@@ -242,29 +226,9 @@ export function* scanScoutData(account: PlayerAccount, filter: GameFilter): Gene
     else if (style === 'q') castleOutcome.queenside++;
     else if (scan.playerMoves > 0) castleOutcome.none++;
 
-    if (scan.endgameStart.reached) {
-      endgame.games++;
-      if (game.result === 'win') endgame.wins++;
-      else if (game.result === 'draw') endgame.draws++;
-      else endgame.losses++;
-      if (scan.endgameStart.up) {
-        endgame.upGames++;
-        if (game.result === 'win') endgame.upWins++;
-        else if (game.result === 'draw') endgame.upDraws++;
-      } else if (scan.endgameStart.down) {
-        endgame.downGames++;
-        if (game.result === 'win') endgame.downWins++;
-        else if (game.result === 'draw') endgame.downDraws++;
-      } else if (scan.endgameStart.equal) {
-        endgame.equalGames++;
-      }
-    }
     patternGamesScanned++;
-    yield { progress: Math.round(32 + (patternGamesScanned / Math.max(1, totalGames)) * 56), stage: 'Scanning games' };
+    yield { progress: Math.round(32 + (patternGamesScanned / Math.max(1, totalGames)) * 50), stage: 'Scanning games' };
   }
-  endgame.scorePct = pct(endgame.wins + 0.5 * endgame.draws, endgame.games);
-  endgame.conversionPct = pct(endgame.upWins, endgame.upGames);
-  endgame.savePct = pct(endgame.downWins + endgame.downDraws, endgame.downGames);
 
   /* ---------------- clock usage, time trouble, psychology ---------------- */
   yield { progress: 89, stage: 'Reading clocks' };
@@ -276,6 +240,9 @@ export function* scanScoutData(account: PlayerAccount, filter: GameFilter): Gene
   /* ---------------- engine-based metrics ---------------- */
   yield { progress: 92, stage: 'Building insights' };
   const engineStats = scanAnalyzedGames(games);
+  yield { progress: 94, stage: 'Building phase report' };
+  const endgame = buildEndgameStats(games);
+  const phases = buildPhaseReport(games);
   yield { progress: 96, stage: 'Building insights' };
   const { analyzed, brilliantMoves, sacrificeMoves, missedMates, blunders, mistakes, inaccuracies, classifiedMoves, brilliants, stabilitySd, stabilityMean, tiltSamples, tiltDrop, blunderRate, mistakeRate, inaccuracyRate, bestMoveRate, overallAcpl, overallAccuracy } = engineStats;
 
@@ -321,7 +288,7 @@ export function* scanScoutData(account: PlayerAccount, filter: GameFilter): Gene
   const limited = totalGames >= 5 && (topFamilyShare !== null && topFamilyShare >= 0.6 || distinctFamilies <= 3);
 
   const scorePct = ((sampleWdl.win + 0.5 * sampleWdl.draw) / Math.max(1, totalGames)) * 100;
-  const style = buildStyle({ scanTotals, scorePct, totalGames, classifiedMoves, blunderRate, endgame });
+  const style = buildStyle({ phases, endgame });
 
   /* ---------------- insights and advice ---------------- */
   const { strengths, weaknesses, advice, recommendations } = buildInsights({
@@ -354,19 +321,8 @@ export function* scanScoutData(account: PlayerAccount, filter: GameFilter): Gene
     gambits,
   });
 
-  /* ---------------- tendencies and endgame engine metrics ---------------- */
+  /* ---------------- tendencies ---------------- */
   const tendencies = buildTendencies({ scanTotals, castleOutcome, playerMovesAll });
-
-  // Endgame ACPL from analyzed games: player moves after ply 40 are a stable
-  // approximate endgame slice; this is separate from the endgame-entry stats.
-  const endgameCpls: number[] = [];
-  for (const game of games) {
-    const list = game.analysis?.assessments[game.playerColor];
-    if (!list) continue;
-    for (const a of list) if (a.ply >= 40) endgameCpls.push(a.cpl);
-  }
-  endgame.analyzedEndgameMoves = endgameCpls.length;
-  endgame.acpl = average(endgameCpls);
 
   /* ---------------- tactics/engine summary ---------------- */
   const tactics = buildTactics({
@@ -423,6 +379,7 @@ export function* scanScoutData(account: PlayerAccount, filter: GameFilter): Gene
       recommendations,
       tendencies,
     },
+    phases,
     psychology: { radar, tiles },
     openings: { variations: [...whiteVariations, ...blackVariations], families, gambits, traps, counters },
     tactics,

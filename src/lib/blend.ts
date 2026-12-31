@@ -277,7 +277,7 @@ export function buildBlendData(accounts: PlayerAccount[], configInput: BlendConf
   const summaryParts: string[] = [];
   if (traits.length) summaryParts.push(traits.join(' · '));
   if (combinedAggression !== null) summaryParts.push(`Aggression ${combinedAggression}/100`);
-  if (combinedEndgame !== null) summaryParts.push(`Endgame frequency ${combinedEndgame}/100`);
+  if (combinedEndgame !== null) summaryParts.push(`Endgame share ${combinedEndgame}/100`);
   const summary = summaryParts.length ? `Combined style: ${summaryParts.join(' · ')}.` : 'Combined style: no move data yet.';
   return {
     weightedGames,

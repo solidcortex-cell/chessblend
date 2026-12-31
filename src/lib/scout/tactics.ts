@@ -97,7 +97,7 @@ export function buildTactics(input: {
     if (blunderRate !== null && blunderRate >= 0.05) {
       tactics.weaknesses.push({
         title: 'Frequent blunders',
-        detail: `${(blunderRate * 100).toFixed(1)}% of analyzed moves lost at least 2.5 pawns (${blunders} of ${classifiedMoves} moves), and ${mistakes} more mistake${mistakes === 1 ? '' : 's'} lost 1 to 2.5 pawns.`,
+        detail: `${(blunderRate * 100).toFixed(1)}% of analyzed moves lost more than 2.0 pawns (${blunders} of ${classifiedMoves} moves), and ${mistakes} more mistake${mistakes === 1 ? '' : 's'} lost 1.0 to 2.0 pawns.`,
         tone: 'negative',
       });
     }

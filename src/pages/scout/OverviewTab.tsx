@@ -208,12 +208,15 @@ export function OverviewTab({
 
       <div className="scout-two-col">
         <Card className="endgame-card">
-          <CardHeader icon={<Shield size={18} />} title="Endgame results" subtitle="An endgame starts with 13 or fewer points of non-pawn, non-king material. Here it must first appear from move 12 on." />
+          <CardHeader icon={<Shield size={18} />} title="Endgame conversion" subtitle="Endgame Conversion Rate = wins divided by analyzed games where the player reached +2.00 (or a forced mate), counted in any phase. Unanalyzed games are excluded. An endgame for the type split starts with 13 or fewer points of non-pawn material from move 12 on." />
           <div className="endgame-stats">
             <div><span>Games reaching an endgame</span><strong>{scout.endgames.games}</strong><small>{scout.endgames.wins}W {scout.endgames.draws}D {scout.endgames.losses}L · score {formatPct(scout.endgames.scorePct)}</small></div>
-            <div><span>Won from a two-pawn lead</span><strong>{scout.endgames.conversionPct !== null ? `${scout.endgames.conversionPct.toFixed(0)}%` : '—'}</strong><small>{scout.endgames.upWins} wins, {scout.endgames.upDraws} draws from {scout.endgames.upGames} games</small></div>
+            <div><span>Endgame Conversion Rate</span><strong>{scout.endgames.conversionPct !== null ? `${scout.endgames.conversionPct.toFixed(0)}%` : '—'}</strong><small>{scout.endgames.upWins} wins from {scout.endgames.upGames} analyzed games after +2.00 · {scout.endgames.analyzedGames} analyzed games</small></div>
+            <div><span>White conversion</span><strong>{scout.endgames.byColor.w.conversionPct !== null ? `${scout.endgames.byColor.w.conversionPct.toFixed(0)}%` : '—'}</strong><small>{scout.endgames.byColor.w.wins} of {scout.endgames.byColor.w.winAdvGames} games after +2.00</small></div>
+            <div><span>Black conversion</span><strong>{scout.endgames.byColor.b.conversionPct !== null ? `${scout.endgames.byColor.b.conversionPct.toFixed(0)}%` : '—'}</strong><small>{scout.endgames.byColor.b.wins} of {scout.endgames.byColor.b.winAdvGames} games after +2.00</small></div>
+            <div><span>Clean vs short wins</span><strong>{scout.endgames.cleanWins} / {scout.endgames.immediateWins}</strong><small>Clean = held +2.00 for at least 5 player moves. Short = under 5 held moves; {scout.endgames.opponentAssistedWins} had an immediate opponent mistake or blunder.</small></div>
+            <div><span>Failed conversions</span><strong>{scout.endgames.failedConversions}</strong><small>{scout.endgames.upDraws} draw{scout.endgames.upDraws === 1 ? '' : 's'} · {scout.endgames.failures.map((f) => `${f.label} ${f.count}`).join(' · ') || 'No failure type recorded'}</small></div>
             <div><span>Saved a two-pawn deficit</span><strong>{scout.endgames.savePct !== null ? `${scout.endgames.savePct.toFixed(0)}%` : '—'}</strong><small>{scout.endgames.downWins} wins, {scout.endgames.downDraws} draws from {scout.endgames.downGames} games</small></div>
-            <div><span>Level endgames</span><strong>{scout.endgames.equalGames}</strong><small>started between −1 and +1 pawns at the first endgame position</small></div>
             <div><span>Average loss in late endgames</span><strong>{scout.endgames.acpl !== null ? `${(scout.endgames.acpl / 100).toFixed(2)} pawns/move` : 'Pending'}</strong><small>{scout.endgames.analyzedEndgameMoves ? `${scout.endgames.analyzedEndgameMoves} analyzed player moves from move 21 on` : 'No analyzed moves from move 21 onward yet'}</small></div>
           </div>
         </Card>

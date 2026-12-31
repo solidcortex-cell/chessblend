@@ -104,7 +104,11 @@ export function translatePhrase(source: string, language: Language): string {
     if (template.singleWord && match.slice(1).some((part) => /\s/.test(part ?? ''))) continue;
     return template.values[PACK_INDEX[language]].replace(
       /\{\{\s*(\d+)\s*\}\}/g,
-      (whole, number: string) => match[Number(number) + 1] ?? whole,
+      (whole, number: string) => {
+        const value = match[Number(number) + 1];
+        if (value === undefined) return whole;
+        return translatePhrase(value, language);
+      },
     );
   }
   return source;

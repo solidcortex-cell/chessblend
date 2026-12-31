@@ -85,7 +85,7 @@ describe('Player Scout statistics from actual imported games', () => {
     expect(summarizeGameElo(altered)!.elo).toBeCloseTo(elo.elo, 12);
 
     // Overview: every metric carries its denominator/sample text.
-    expect(data.overview.style.map((style) => style.key)).toEqual(['aggression', 'tactics', 'consistency', 'endgame']);
+    expect(data.overview.style.map((style) => style.key)).toEqual(['aggression', 'tactics', 'endgame']);
     for (const style of data.overview.style) {
       expect(style.value === null || (style.value >= 0 && style.value <= 100)).toBe(true);
       expect(style.sample.length).toBeGreaterThan(0);
@@ -165,6 +165,24 @@ describe('Player Scout statistics from actual imported games', () => {
     expect(data.tactics.analysis.acpl).toBeGreaterThanOrEqual(0);
     expect(data.tactics.analysis.accuracy).toBeGreaterThanOrEqual(0);
     expect(data.tactics.analysis.accuracy).toBeLessThanOrEqual(100);
+
+    // Phases: every phase has findings; endgame conversion is measured only from analyzed games.
+    expect(data.phases.phases.map((p) => p.phase)).toEqual(['opening', 'middlegame', 'endgame']);
+    expect(data.phases.analyzedGames).toBe(4);
+    expect(data.phases.unanalyzedGames).toBe(0);
+    for (const phase of data.phases.phases) {
+      expect(phase.label.length).toBeGreaterThan(0);
+      expect(phase.strengths.length).toBeGreaterThan(0);
+      expect(phase.weaknesses.length).toBeGreaterThan(0);
+      expect(phase.engineNote.length).toBeGreaterThan(0);
+      expect(phase.practicalNote.length).toBeGreaterThan(0);
+      expect(phase.aggression.playerMoves).toBeGreaterThanOrEqual(phase.aggression.forcingMoves);
+      expect(phase.aggression.forcingPct === null || (phase.aggression.forcingPct >= 0 && phase.aggression.forcingPct <= 100)).toBe(true);
+      expect(phase.tactics.depth.map((d) => d.key)).toEqual(['2', '3', '4+']);
+    }
+    expect(data.endgames.byColor.w.analyzedGames).toBe(3);
+    expect(data.endgames.byColor.b.analyzedGames).toBe(1);
+    expect(data.endgames.conversionPct === null || (data.endgames.conversionPct >= 0 && data.endgames.conversionPct <= 100)).toBe(true);
 
     // Rivals: every game is attributed to exactly one opponent, head-to-head adds up.
     expect(data.rivals.all.map((r) => r.opponent).sort()).toEqual(['Rival A', 'Rival B', 'Rival C']);

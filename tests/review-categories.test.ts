@@ -191,8 +191,8 @@ describe('game review categories', () => {
       [51, 'inaccuracy', 'inaccuracy'],
       [100, 'inaccuracy', 'inaccuracy'],
       [101, 'mistake', 'mistake'],
-      [250, 'mistake', 'mistake'],
-      [251, 'blunder', 'blunder'],
+      [200, 'mistake', 'mistake'],
+      [201, 'blunder', 'blunder'],
       [260, 'blunder', 'blunder'],
     ];
     for (const [cpl, cls, expected] of cases) {

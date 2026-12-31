@@ -58,7 +58,8 @@ describe('deep review error grading', () => {
   it('grades blunders, mistakes, misses and inaccuracies from the raw engine loss', () => {
     expect(deepErrorClassFor(make(320, 20, -300), 'mistake')).toBe('blunder');
     expect(deepErrorClassFor(make(260, 300, 40), 'blunder')).toBe('blunder');
-    expect(deepErrorClassFor(make(240, 300, 40), 'mistake')).toBe('mistake');
+    expect(deepErrorClassFor(make(240, 300, 40), 'mistake')).toBe('blunder');
+    expect(deepErrorClassFor(make(200, 300, 40), 'mistake')).toBe('mistake');
     expect(deepErrorClassFor(make(120, 20, -100), 'mistake')).toBe('mistake');
     expect(deepErrorClassFor(make(120, 20, -100), 'miss')).toBe('miss');
     expect(deepErrorClassFor(make(80, 20, -60), 'miss')).toBe('miss');

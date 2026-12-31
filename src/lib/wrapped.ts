@@ -415,7 +415,6 @@ function colorAccuracyComponents(
 
 function buildPerformance(games: StoredGame[], scout: ScoutData): WrappedPerformance {
   const styleValue = (key: string): number | null => scout.overview.style.find((s) => s.key === key)?.value ?? null;
-  const consistency = clamp(styleValue('consistency') ?? 50, 0, 100);
   const tactics = clamp(styleValue('tactics') ?? 50, 0, 100);
   const endgame = clamp(styleValue('endgame') ?? 50, 0, 100);
   const sample = scout.sample;
@@ -471,33 +470,31 @@ function buildPerformance(games: StoredGame[], scout: ScoutData): WrappedPerform
 
   const base: Omit<WrappedPerformanceComponent, 'points'>[] = hasAnalysis
     ? [
-        resultsPart(20),
+        resultsPart(22),
         {
           key: 'accuracy',
           label: 'Move accuracy',
           score: clamp(accuracy ?? 50, 0, 100),
-          weightPct: 20,
+          weightPct: 22,
           value: `${Math.round(accuracy ?? 0)}%`,
           detail: `Average game accuracy across ${sample.analyzedGames} analyzed game${sample.analyzedGames === 1 ? '' : 's'} · average loss ${((acpl ?? 0) / 100).toFixed(2)} pawns per move`
         },
         ...colorAccuracyComponents(white, black, accuracy ?? 0),
-        stylePart('consistency', 'Consistency', consistency, 12, 'Score rate and avoidance of blunders'),
         {
           key: 'blunder-control',
           label: 'Blunder control',
           score: blunderControl,
-          weightPct: 12,
+          weightPct: 14,
           value: `${Math.round(blunderControl)}/100`,
           detail: `${(blunderRate * 100).toFixed(1)}% blunders, ${(mistakeRate * 100).toFixed(1)}% mistakes, ${(inaccuracyRate * 100).toFixed(1)}% inaccuracies per analyzed move`,
         },
-        stylePart('tactics', 'Tactical play', tactics, 8, 'New forks, pins and skewers created'),
-        stylePart('endgame', 'Endgame frequency', endgame, 8, 'How often your games reach an endgame'),
+        stylePart('tactics', 'Tactical play', tactics, 12, 'Engine tactical chances converted and sound motifs created'),
+        stylePart('endgame', 'Endgame conversion', endgame, 10, 'Share of analyzed games won after reaching +2.00'),
       ]
     : [
-        resultsPart(45),
-        stylePart('consistency', 'Consistency', consistency, 25, 'Score rate and avoidance of blunders'),
-        stylePart('tactics', 'Tactical play', tactics, 15, 'New forks, pins and skewers created'),
-        stylePart('endgame', 'Endgame frequency', endgame, 15, 'How often your games reach an endgame'),
+        resultsPart(60),
+        stylePart('tactics', 'Tactical play', tactics, 20, 'Engine tactical chances converted and sound motifs created'),
+        stylePart('endgame', 'Endgame conversion', endgame, 20, 'Share of analyzed games won after reaching +2.00'),
       ];
 
   const components: WrappedPerformanceComponent[] = base.map((c) => ({
@@ -552,17 +549,17 @@ function buildPerformance(games: StoredGame[], scout: ScoutData): WrappedPerform
 
   const methodology = hasAnalysis
     ? [
-        'Results = your match score: win = 1, draw = 0.5, loss = 0. Scaled to 0–100 and given 20% weight.',
-        'Move accuracy = average per-game Stockfish accuracy using the Lichess accuracy formula. Given 20% weight.',
+        'Results = your match score: win = 1, draw = 0.5, loss = 0. Scaled to 0–100 and given 22% weight.',
+        'Move accuracy = average per-game Stockfish accuracy using the Lichess accuracy formula. Given 22% weight.',
         'Accuracy as White and as Black = average per-game accuracy in games with that colour. Each colour has 10% weight. If only one colour has analyzed games, that colour gets the full 20% colour weight.',
-        'Consistency, tactical play and endgame frequency are the Player Insights style scores (0–100), with 12%, 8% and 8% weight.',
-        'Blunder control = 100 − (6 × blunder % + 2 × mistake % + 0.5 × inaccuracy %) across your analyzed moves. Given 12% weight.',
+        'Blunder control = 100 − (6 × blunder % + 2 × mistake % + 0.5 × inaccuracy %) across your analyzed moves. Given 14% weight.',
+        'Tactical play and endgame conversion rate are Player Insights style scores (0–100), with 12% and 10% weight. Endgame conversion = wins after reaching +2.00 / analyzed games that reached +2.00. Unanalyzed games are excluded.',
         'Final score = sum of each part score × its weight. Grades: S ≥ 85, A ≥ 75, B ≥ 65, C ≥ 55, else D.',
         'This score is a summary for fun and review. It is not a rating, a prediction, or proof of skill. Small samples are less reliable.',
       ]
     : [
-        'Results = your match score: win = 1, draw = 0.5, loss = 0. Scaled to 0–100 and given 45% weight.',
-        'Consistency, tactical play and endgame frequency are the Player Insights style scores (0–100), with 25%, 15% and 15% weight.',
+        'Results = your match score: win = 1, draw = 0.5, loss = 0. Scaled to 0–100 and given 60% weight.',
+        'Tactical play and endgame conversion are the Player Insights style scores (0–100), with 20% and 20% weight. Both need engine analysis, so they use the neutral midpoint until analysis exists.',
         'Engine analysis adds move accuracy, separate White and Black accuracy, blunder control and estimated performance. You can run it from the banner above or the Analysis page.',
         'Final score = sum of each part score × its weight. Grades: S ≥ 85, A ≥ 75, B ≥ 65, C ≥ 55, else D.',
         'This score is a summary for fun and review. It is not a rating, a prediction, or proof of skill. Small samples are less reliable.',

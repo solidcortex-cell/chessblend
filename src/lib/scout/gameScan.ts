@@ -15,7 +15,7 @@ export function resultLine(w: number, d: number, l: number): string {
 }
 
 /** Return the pinned/skewered geometry currently on the board for `color`. */
-function pinSkewers(chess: Chess, color: Color): { pins: Set<string>; skewers: Set<string> } {
+export function pinSkewers(chess: Chess, color: Color): { pins: Set<string>; skewers: Set<string> } {
   const pins = new Set<string>();
   const skewers = new Set<string>();
   const board = chess.board();

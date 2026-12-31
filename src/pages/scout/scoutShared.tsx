@@ -25,10 +25,11 @@ export const TC_LABEL: Record<TimeClass, string> = {
   other: 'Other',
 };
 
-export type ScoutTab = 'overview' | 'psychology' | 'openings' | 'tactics' | 'rivals';
+export type ScoutTab = 'overview' | 'phases' | 'psychology' | 'openings' | 'tactics' | 'rivals';
 
 export const SCOUT_TABS: { id: ScoutTab; label: string; icon: ReactNode }[] = [
   { id: 'overview', label: 'Overview', icon: <Radar size={15} /> },
+  { id: 'phases', label: 'Phases', icon: <Target size={15} /> },
   { id: 'psychology', label: 'Psychology', icon: <Brain size={15} /> },
   { id: 'openings', label: 'Openings', icon: <BookOpen size={15} /> },
   { id: 'tactics', label: 'Tactics', icon: <Crosshair size={15} /> },
@@ -61,7 +62,7 @@ export function sameFilter(a: GameFilter, b: GameFilter): boolean {
 export function overallStyleExplanation(scout: ScoutData, archetype: ArchetypeResult | null): string {
   const value = (key: string) => scout.overview.style.find((s) => s.key === key)?.value ?? null;
   const word = (v: number | null) => (v === null ? 'pending' : v >= 67 ? 'high' : v >= 34 ? 'moderate' : 'low');
-  let text = `In this sample the player has ${word(value('aggression'))} aggression, ${word(value('tactics'))} tactical play, ${word(value('consistency'))} consistency and ${word(value('endgame'))} endgame frequency.`;
+  let text = `In this sample the player has ${word(value('aggression'))} aggression, ${word(value('tactics'))} tactical play and ${word(value('endgame'))} endgame conversion.`;
   if (archetype) {
     text += ` The closest model is ${archetype.archetype.name} (${archetype.archetype.legend}): ${archetype.archetype.tagline.toLowerCase()}.`;
   }
