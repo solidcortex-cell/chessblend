@@ -78,7 +78,7 @@ export function Welcome({ onStart, headerAction }: { onStart: () => void; header
             <div className="eyebrow">
               <Sparkles size={13} /> Human chess, blended
             </div>
-            <h1 className="hero-title welcome-title">Play chess like the people you study.</h1>
+            <h1 className="hero-title welcome-title">Play like the players you <span className="text-accent">study</span></h1>
             <p className="hero-text welcome-lead">
               ChessBlend learns from real games. It studies how players open, attack, defend, and make mistakes, then
               blends them into one opponent you can play.

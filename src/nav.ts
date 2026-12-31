@@ -1,4 +1,4 @@
-export type PageId = 'dashboard' | 'players' | 'play' | 'games' | 'history' | 'playbot' | 'aivai' | 'board' | 'scout' | 'analysis' | 'settings';
+export type PageId = 'dashboard' | 'puzzles' | 'players' | 'play' | 'games' | 'history' | 'playbot' | 'aivai' | 'board' | 'scout' | 'analysis' | 'settings';
 
 export interface NavOptions {
   accountId?: string;

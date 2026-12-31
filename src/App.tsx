@@ -10,6 +10,7 @@ import {
   Info,
   LayoutDashboard,
   LoaderCircle,
+  Puzzle,
   Radar,
   Search,
   Settings as SettingsIcon,
@@ -22,6 +23,7 @@ import { AppProvider, useApp } from './state/AppContext';
 import { unlockSounds } from './lib/sounds';
 import type { NavOptions, PageId } from './nav';
 import { Dashboard } from './pages/Dashboard';
+import { DailyPuzzles } from './pages/DailyPuzzles';
 import { Players } from './pages/Players';
 import { Play } from './pages/Play';
 import { ActiveGames } from './pages/ActiveGames';
@@ -40,6 +42,7 @@ import { LanguageSwitcher } from './components/WeglotLanguageSwitcher';
 
 const NAV_ITEMS: { id: PageId; label: string; mobileLabel?: string; icon: React.ReactNode; mobile: boolean }[] = [
   { id: 'dashboard', label: 'Dashboard', mobileLabel: 'Home', icon: <LayoutDashboard size={18} />, mobile: true },
+  { id: 'puzzles', label: 'Daily Puzzles', mobileLabel: 'Puzzles', icon: <Puzzle size={18} />, mobile: true },
   { id: 'players', label: 'Create custom opponent', mobileLabel: 'Custom', icon: <Users size={18} />, mobile: true },
   { id: 'play', label: 'New Game', mobileLabel: 'New', icon: <Swords size={18} />, mobile: true },
   { id: 'games', label: 'Active games', mobileLabel: 'Games', icon: <Clock size={18} />, mobile: true },
@@ -230,6 +233,7 @@ function Shell() {
           ) : (
             <div className="page-enter" key={`${page}-${navSeq}`}>
               {page === 'dashboard' && <Dashboard onNavigate={navigate} />}
+              {page === 'puzzles' && <DailyPuzzles onNavigate={navigate} />}
               {page === 'players' && <Players onNavigate={navigate} />}
               {page === 'play' && <Play onNavigate={navigate} initialLegendId={navOptions.legendId} initialColor={navOptions.playAs} initialGameId={navOptions.gameId} initialBotId={navOptions.botId} initialBlend={navOptions.blend} initialSelfPlay={navOptions.selfPlay} />}
               {page === 'games' && <ActiveGames onNavigate={navigate} />}

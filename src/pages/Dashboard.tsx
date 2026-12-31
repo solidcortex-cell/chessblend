@@ -3,12 +3,10 @@ import {
   Activity,
   ArrowRight,
   Clock,
-  Cpu,
   Database,
   Play,
   Radar,
   ShieldCheck,
-  Sparkles,
   Swords,
   Upload,
   Users,
@@ -19,12 +17,8 @@ import type { NavOptions, PageId } from '../nav';
 import { formatDate, formatPct } from '../lib/chess';
 import { GAME_PHASES, PHASE_LABEL, summarizeGameElo } from '../lib/analysis';
 import { filterAccounts } from '../lib/listFilters';
-import { Board, fenFromLine } from '../components/Board';
 import { FilterBar, FilterSearch } from '../components/Filters';
 import { Avatar, Badge, Button, Card, PlatformBadge, ProgressBar, ScoreBar, Stat } from '../components/ui';
-import { PuzzleTrainerCard } from '../components/PuzzleTrainerCard';
-
-const HERO_LINE = ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'd3', 'Nf6', 'O-O', 'd6', 'c3', 'O-O'];
 
 function tcSummary(counts: Partial<Record<TimeClass, number>>): string {
   const entries = (Object.entries(counts) as [TimeClass, number][]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
@@ -35,7 +29,6 @@ function tcSummary(counts: Partial<Record<TimeClass, number>>): string {
 export function Dashboard({ onNavigate }: { onNavigate: (page: PageId, opts?: NavOptions) => void }) {
   const { accounts, bots, analysis, analysis: _a } = useApp();
   const [playerQuery, setPlayerQuery] = useState('');
-  const heroFen = useMemo(() => fenFromLine(HERO_LINE), []);
 
   const totalGames = accounts.reduce((s, a) => s + a.games.length, 0);
   const analyzedGames = accounts.reduce((s, a) => s + a.games.filter((g) => g.analysis).length, 0);
@@ -47,62 +40,7 @@ export function Dashboard({ onNavigate }: { onNavigate: (page: PageId, opts?: Na
 
   return (
     <div className="page page-dashboard">
-      <section className="hero-card">
-        <div className="hero-copy">
-          <div className="eyebrow">
-            <Sparkles size={13} /> Human chess, blended
-          </div>
-          <h1 className="hero-title">
-            Play like the players
-            <br />
-            you <span className="text-accent">study.</span>
-          </h1>
-          <p className="hero-text">
-            Import real games from Chess.com, Lichess or PGN. ChessBlend learns each player&apos;s openings, habits and
-            mistakes, then blends up to six players into one human-like opponent powered by Maia-3 and Stockfish.
-          </p>
-          <div className="hero-actions">
-            <Button variant="primary" size="lg" onClick={() => onNavigate('players')}>
-              <Upload size={18} /> Import games
-            </Button>
-            <Button variant="secondary" size="lg" onClick={() => onNavigate('play')}>
-              <Play size={18} /> Play a bot
-            </Button>
-          </div>
-          <div className="hero-engines">
-            <span><i className="pulse-dot" /> Stockfish 19 Lite · local WASM</span>
-            <span><i className="pulse-dot" /> Maia-3 5M · local ONNX</span>
-            <span><i className="pulse-dot" /> Data stays in this browser</span>
-          </div>
-        </div>
-        <div className="hero-visual">
-          <div className="hero-board-glow" />
-          <div className="hero-board">
-            <Board
-              fen={heroFen}
-              orientation="w"
-              coordinates
-              animations={false}
-              interactive={false}
-              size="hero"
-            />
-          </div>
-          <div className="floating-chip chip-top">
-            <span className="chip-icon"><Cpu size={15} /></span>
-            <div>
-              <strong>Maia-3 + Stockfish 19</strong>
-              <small>Human moves, engine-checked</small>
-            </div>
-          </div>
-          <div className="floating-chip chip-bottom">
-            <span className="chip-icon"><Activity size={15} /></span>
-            <div>
-              <strong>{allElo ? `≈ ${Math.round(allElo.elo)} Elo` : 'Estimated Elo'}</strong>
-              <small>{allElo ? `from ${allElo.games} analyzed game${allElo.games === 1 ? '' : 's'}` : 'from engine move quality'}</small>
-            </div>
-          </div>
-        </div>
-      </section>
+      <h1 className="page-title">Play like the players you <span className="text-accent">study</span></h1>
 
       <section className="stats-grid stats-grid-4">
         <Stat label="Imported players" value={accounts.length} hint={accounts.length ? `${recentAccounts.map((a) => a.displayName).slice(0, 2).join(', ')}${accounts.length > 2 ? '…' : ''}` : 'Add an account to begin'} icon={<Users size={18} />} />
@@ -122,8 +60,6 @@ export function Dashboard({ onNavigate }: { onNavigate: (page: PageId, opts?: Na
           tone={allElo ? 'green' : 'default'}
         />
       </section>
-
-      <PuzzleTrainerCard accounts={accounts} onNavigate={onNavigate} />
 
       <div className="dashboard-grid">
         <Card className="dash-players">

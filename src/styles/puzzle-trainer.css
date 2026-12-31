@@ -1,5 +1,4 @@
 /* --------------------------- Personal Mistake Trainer --------------------------- */
-.pt-card { margin-bottom: 18px; }
 .pt-progress { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: -4px 0 14px; }
 .pt-progress .progress { flex: 1 1 160px; min-width: 120px; margin: 0; }
 .pt-progress > span { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
