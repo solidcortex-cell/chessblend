@@ -8,6 +8,12 @@ import {
 } from '../types';
 import type { ActiveGameMove } from './activeGames';
 
+/** One bot in a finished AI vs AI arena match. */
+export interface HistoryArenaSide {
+  name: string;
+  legendId: string | null;
+}
+
 /** One finished game against a bot, kept for the History page. */
 export interface HistoryGame {
   id: string;
@@ -25,6 +31,11 @@ export interface HistoryGame {
   moves: ActiveGameMove[];
   /** True for a local two-player game where the player moves both sides. */
   selfPlay?: boolean;
+  /** True for a finished AI vs AI arena match. */
+  arena?: boolean;
+  /** The two bots in an arena match. Results are stored from White's point of view. */
+  arenaWhite?: HistoryArenaSide;
+  arenaBlack?: HistoryArenaSide;
 }
 
 export const GAME_HISTORY_KEY = 'chessblend.gameHistory';
@@ -79,6 +90,16 @@ function cleanConfig(raw: unknown): BlendConfig {
   return { ...(name ? { name } : {}), accounts, legends, tcInfluence };
 }
 
+function cleanArenaSide(raw: unknown): HistoryArenaSide | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const side = raw as Record<string, unknown>;
+  if (typeof side.name !== 'string' || !side.name.trim()) return null;
+  return {
+    name: side.name.trim(),
+    legendId: typeof side.legendId === 'string' && side.legendId ? side.legendId : null,
+  };
+}
+
 /** Check one stored record and rebuild it. Returns null when it is not usable. */
 export function sanitizeHistoryGame(raw: unknown): HistoryGame | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -94,6 +115,9 @@ export function sanitizeHistoryGame(raw: unknown): HistoryGame | null {
     if (typeof m.san !== 'string' || typeof m.uci !== 'string' || !isColor(m.color)) return null;
     moves.push({ san: m.san, uci: m.uci, color: m.color });
   }
+  const arena = r.arena === true;
+  const arenaWhite = arena ? cleanArenaSide(r.arenaWhite) : null;
+  const arenaBlack = arena ? cleanArenaSide(r.arenaBlack) : null;
   const playedAt = typeof r.playedAt === 'number' && Number.isFinite(r.playedAt) ? r.playedAt : Date.now();
   const createdAt = typeof r.createdAt === 'number' && Number.isFinite(r.createdAt) ? r.createdAt : playedAt;
   const result = r.result;
@@ -120,6 +144,9 @@ export function sanitizeHistoryGame(raw: unknown): HistoryGame | null {
     termination: isTermination(r.termination) ? r.termination : 'other',
     moves,
     selfPlay: r.selfPlay === true,
+    ...(arena
+      ? { arena: true, ...(arenaWhite ? { arenaWhite } : {}), ...(arenaBlack ? { arenaBlack } : {}) }
+      : {}),
   };
 }
 

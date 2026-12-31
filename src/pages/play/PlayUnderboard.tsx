@@ -7,6 +7,7 @@ import {
   Info,
   Lightbulb,
   LoaderCircle,
+  Sparkles,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -32,6 +33,8 @@ export interface PlayUnderboardProps {
   onToggleEvalSymbols: () => void;
   accuracyMeters: boolean;
   onToggleAccuracyMeters: () => void;
+  specialAnimations: boolean;
+  onToggleSpecialAnimations: () => void;
   legend: LegendBot | null;
   showTopMoves: boolean;
   setShowTopMoves: Dispatch<SetStateAction<boolean>>;
@@ -68,6 +71,8 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
     onToggleEvalSymbols,
     accuracyMeters,
     onToggleAccuracyMeters,
+    specialAnimations,
+    onToggleSpecialAnimations,
     legend,
     showTopMoves,
     setShowTopMoves,
@@ -135,6 +140,15 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
                 <PositionFactorsToggle show={positionFactors} onToggle={onTogglePositionFactors} />
                 <EvalSymbolsToggle show={evalSymbols} onToggle={onToggleEvalSymbols} />
                 <AccuracyToggle show={accuracyMeters} onToggle={onToggleAccuracyMeters} />
+                <Button
+                  variant={specialAnimations ? 'secondary' : 'ghost'}
+                  size="sm"
+                  aria-pressed={specialAnimations}
+                  onClick={onToggleSpecialAnimations}
+                  title="Show 3D animations for brilliant moves, queen captures and great forks"
+                >
+                  <Sparkles size={15} /> Special animations
+                </Button>
                 {legend && (
                   <Button
                     variant={showTopMoves ? 'secondary' : 'ghost'}

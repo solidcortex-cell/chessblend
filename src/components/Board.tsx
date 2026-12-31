@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js';
 import type { Color } from '../types';
@@ -7,7 +7,8 @@ import { resultPillPlacement } from '../lib/boardResult';
 import { buildArrowGeometry } from '../lib/boardArrow';
 import { isReviewMarkerClass, qualityMarkerFor, type ReviewMarkerClass } from '../lib/moveQuality';
 import { Piece } from './Pieces';
-import { WOOD_DARK_URL, WOOD_LIGHT_URL, woodGrainPosition } from '../assets/board/woodGrain';
+import { BoardSpecialFx } from './BoardSpecialFx';
+import type { SpecialAnimation } from '../lib/specialAnimations';
 
 export interface BoardArrow {
   from: string;
@@ -88,6 +89,10 @@ interface BoardProps {
   /** Pieces on these squares are shown at 75% opacity, for example under a review icon. */
   dimmedSquares?: string[];
   resetKey?: string | number;
+  /** 3D special move moment drawn over the board. */
+  specialAnimation?: SpecialAnimation | null;
+  /** Called with the number of arrows the user has drawn on the board. */
+  onUserArrowsChange?: (count: number) => void;
   className?: string;
 }
 
@@ -160,6 +165,8 @@ export function Board({
   threatSquares,
   dimmedSquares,
   resetKey,
+  specialAnimation = null,
+  onUserArrowsChange,
   className = '',
 }: BoardProps) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -175,6 +182,9 @@ export function Board({
   const [highlights, setHighlights] = useState<Record<string, true>>({});
   const [externalHidden, setExternalHidden] = useState(false);
   const previousFen = useRef(fen);
+  useEffect(() => {
+    onUserArrowsChange?.(userArrows.length);
+  }, [onUserArrowsChange, userArrows.length]);
 
   const hintColor: Color | null = movableColor ?? premoveColor;
   const targets = useMemo(() => (selected ? computeTargets(fen, hintColor) : {}), [fen, hintColor, selected]);
@@ -418,9 +428,12 @@ export function Board({
       setDragSource(drag.square);
     }
     const piece = pieceAt(fen, drag.square);
-    const rect = rootRef.current?.getBoundingClientRect();
+    const root = rootRef.current;
+    const rect = root?.getBoundingClientRect();
     if (!piece || !rect) return;
-    setGhost({ x: e.clientX, y: e.clientY, square: drag.square, type: piece.type, color: piece.color, size: rect.width / 8 });
+    // The ghost must match a square inside the wooden frame, not the full board.
+    const fieldWidth = root?.querySelector('.board-field')?.getBoundingClientRect().width ?? rect.width;
+    setGhost({ x: e.clientX, y: e.clientY, square: drag.square, type: piece.type, color: piece.color, size: fieldWidth / 8 });
   };
 
   const finishPointer = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -484,12 +497,11 @@ export function Board({
   const orientationWhite = orientation === 'w';
   const files = orientationWhite ? ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] : ['h', 'g', 'f', 'e', 'd', 'c', 'b', 'a'];
   const ranks = orientationWhite ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
-  const squares: { square: string; light: boolean; fileIdx: number; rankIdx: number }[] = [];
+  const squares: { square: string; light: boolean }[] = [];
   for (const rank of ranks) {
     for (const file of files) {
       const fileIdx = file.charCodeAt(0) - 97;
-      const isLight = (fileIdx + rank) % 2 === 0;
-      squares.push({ square: `${file}${rank}`, light: isLight, fileIdx, rankIdx: 8 - rank });
+      squares.push({ square: `${file}${rank}`, light: (fileIdx + rank) % 2 === 0 });
     }
   }
 
@@ -502,9 +514,10 @@ export function Board({
     <div className={`cb-board-wrap cb-board-${size} ${className}`}>
       <div
         ref={rootRef}
-        className={`cb-board ${interactive ? 'is-interactive' : 'is-static'} ${annotationTool !== 'move' ? 'is-annotating' : ''}`}
+        className={`cb-board ${interactive ? 'is-interactive' : 'is-static'} ${annotationTool !== 'move' ? 'is-annotating' : ''} ${
+          specialAnimation ? `is-special is-special-${specialAnimation.kind}` : ''
+        }`}
         data-board-root
-        style={{ '--wood-light': WOOD_LIGHT_URL, '--wood-dark': WOOD_DARK_URL } as CSSProperties}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={finishPointer}
@@ -512,8 +525,9 @@ export function Board({
         onContextMenu={(e) => e.preventDefault()}
         onDragStart={(e) => e.preventDefault()}
       >
+        <div className="board-field">
         <div className="board-grid" aria-hidden="true">
-          {squares.map(({ square, light, fileIdx, rankIdx }) => {
+          {squares.map(({ square, light }) => {
             const isSelected = selected === square || premove?.from === square;
             const isTarget = selectedTargets.includes(square);
             const isLast = lastMove?.from === square || lastMove?.to === square;
@@ -524,13 +538,10 @@ export function Board({
             const hl = highlights[square] === true;
             const isHint = hintSquare === square;
             const isThreat = threatSet.has(square);
-            const showRank = coordinates && (square[0] === files[0]);
-            const showFile = coordinates && (square[1] === String(ranks[7]));
             return (
               <div
                 key={square}
                 data-square={square}
-                style={{ backgroundPosition: woodGrainPosition(fileIdx, rankIdx) }}
                 className={[
                   'board-square',
                   light ? 'is-light' : 'is-dark',
@@ -546,8 +557,6 @@ export function Board({
                 ].join(' ')}
               >
                 {isTarget && <span className={`move-hint ${pieceAt(fen, square) ? 'is-capture' : ''}`} />}
-                {showRank && <span className="coord coord-rank">{square[1]}</span>}
-                {showFile && <span className="coord coord-file">{square[0]}</span>}
               </div>
             );
           })}
@@ -664,6 +673,26 @@ export function Board({
           <span className="premove-tag" aria-hidden="true">
             PREMOVE
           </span>
+        )}
+
+          {specialAnimation && <BoardSpecialFx animation={specialAnimation} orientation={orientation} />}
+        </div>
+
+        {coordinates && (
+          <div className="board-coords" aria-hidden="true">
+            <div className="board-coords-files is-top">
+              {files.map((file) => <span key={`top-${file}`}>{file}</span>)}
+            </div>
+            <div className="board-coords-files is-bottom">
+              {files.map((file) => <span key={`bottom-${file}`}>{file}</span>)}
+            </div>
+            <div className="board-coords-ranks is-left">
+              {ranks.map((rank) => <span key={`left-${rank}`}>{rank}</span>)}
+            </div>
+            <div className="board-coords-ranks is-right">
+              {ranks.map((rank) => <span key={`right-${rank}`}>{rank}</span>)}
+            </div>
+          </div>
         )}
       </div>
 

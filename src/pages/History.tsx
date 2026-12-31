@@ -65,6 +65,10 @@ function blendMembers(config: BlendConfig, accounts: PlayerAccount[]): { name: s
 
 function tileForGame(game: HistoryGame): { image?: string; accent?: string } {
   if (game.selfPlay) return {};
+  if (game.arena) {
+    const legend = getLegend(game.arenaWhite?.legendId ?? game.arenaBlack?.legendId ?? null);
+    return legend ? { image: legendPortrait(legend.id), accent: legend.accent } : {};
+  }
   const legend = getLegend(game.legendId);
   if (legend) return { image: legendPortrait(legend.id), accent: legend.accent };
   const blendLegend = game.botConfig.legends?.find((l) => l.percent > 0);
@@ -73,7 +77,7 @@ function tileForGame(game: HistoryGame): { image?: string; accent?: string } {
 }
 
 function resultTone(game: HistoryGame): 'green' | 'red' | 'amber' | 'neutral' {
-  if (game.selfPlay) return 'neutral';
+  if (game.selfPlay || game.arena) return 'neutral';
   return game.result === 'win' ? 'green' : game.result === 'loss' ? 'red' : 'amber';
 }
 
@@ -96,9 +100,11 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
     setGameQuery('');
     setResultFilter('all');
   };
-  const wins = games.filter((g) => g.result === 'win').length;
-  const draws = games.filter((g) => g.result === 'draw').length;
-  const losses = games.filter((g) => g.result === 'loss').length;
+  const userGames = games.filter((g) => !g.arena);
+  const arenaCount = games.length - userGames.length;
+  const wins = userGames.filter((g) => g.result === 'win').length;
+  const draws = userGames.filter((g) => g.result === 'draw').length;
+  const losses = userGames.filter((g) => g.result === 'loss').length;
   const currentConfig = useMemo(() => loadBuilderConfig(accounts), [accounts]);
   const currentName = currentConfig.name?.trim() ?? '';
   const currentMembers = useMemo(() => blendMembers(currentConfig, accounts), [currentConfig, accounts]);
@@ -130,7 +136,7 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
           <div className="eyebrow">History</div>
           <h1 className="page-title">Your games and blends</h1>
           <p className="page-subtitle">
-            Look back at finished games against bots and at the custom blends saved on this device.
+            Look back at finished games against bots, AI vs AI matches and the custom blends saved on this device.
           </p>
         </div>
         <div className="page-actions">
@@ -153,8 +159,8 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
             title="Past games"
             subtitle={
               games.length
-                ? `${wins} win${wins === 1 ? '' : 's'} · ${draws} draw${draws === 1 ? '' : 's'} · ${losses} loss${losses === 1 ? '' : 'es'}`
-                : 'Finished games against bots will appear here.'
+                ? `${wins} win${wins === 1 ? '' : 's'} · ${draws} draw${draws === 1 ? '' : 's'} · ${losses} loss${losses === 1 ? '' : 'es'}${arenaCount ? ` · ${arenaCount} AI vs AI` : ''}`
+                : 'Finished games against bots and AI vs AI matches will appear here.'
             }
           />
           {games.length === 0 ? (
@@ -167,7 +173,7 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                 </Button>
               }
             >
-              Finish a game on the Play page. Its result and move list will stay here for later.
+              Finish a game on the Play page or an AI vs AI match. Its result and move list will stay here for later.
             </EmptyState>
           ) : (
             <>
@@ -210,33 +216,42 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                         className="history-game-open"
                         onClick={() => openInAnalysis(game)}
                         title="Open this game in Analysis"
-                        aria-label={`Open ${game.selfPlay ? 'self-play game' : `game against ${game.botName}`} from ${formatDate(game.playedAt)} in Analysis`}
+                        aria-label={`Open ${game.arena ? 'AI vs AI game' : game.selfPlay ? 'self-play game' : `game against ${game.botName}`} from ${formatDate(game.playedAt)} in Analysis`}
                       >
                         <Avatar name={game.botName} size={42} tone={tile.accent} image={tile.image} />
                         <div className="history-game-info">
                           <div className="history-game-name">
                             <strong>{game.botName}</strong>
                             <Badge tone={resultTone(game)}>{game.title}</Badge>
-                            {game.legendId && <Badge tone="neutral">Legend bot</Badge>}
+                            {game.arena && <Badge tone="blue">AI vs AI</Badge>}
+                            {!game.arena && game.legendId && <Badge tone="neutral">Legend bot</Badge>}
                             {game.selfPlay && <Badge tone="neutral">Self-play</Badge>}
                           </div>
                           <span className="history-game-meta">
-                            {game.selfPlay ? 'Two-player local' : `You: ${game.playerColor === 'w' ? 'White' : 'Black'}`} ·{' '}
-                            {moveCount ? `${moveCount} move${moveCount === 1 ? '' : 's'}` : 'No moves'} · {game.reason} ·{' '}
+                            {game.arena
+                              ? game.arenaWhite && game.arenaBlack
+                                ? `White: ${game.arenaWhite.name} · Black: ${game.arenaBlack.name}`
+                                : 'Bot vs bot'
+                              : game.selfPlay
+                                ? 'Two-player local'
+                                : `You: ${game.playerColor === 'w' ? 'White' : 'Black'}`}{' '}
+                            · {moveCount ? `${moveCount} move${moveCount === 1 ? '' : 's'}` : 'No moves'} · {game.reason} ·{' '}
                             {formatDate(game.playedAt)} ({timeAgo(game.playedAt)})
                           </span>
                         </div>
                         <ArrowUpRight size={16} className="history-game-open-icon" aria-hidden="true" />
                       </button>
                       <div className="history-game-actions">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => setDeepReviewGame(game)}
-                          title="Review the opening, middlegame and endgame with Elo ratings, mistakes, improvements and strong points"
-                        >
-                          <ScanSearch size={14} /> Deep Review
-                        </Button>
+                        {!game.arena && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setDeepReviewGame(game)}
+                            title="Review the opening, middlegame and endgame with Elo ratings, mistakes, improvements and strong points"
+                          >
+                            <ScanSearch size={14} /> Deep Review
+                          </Button>
+                        )}
                         <Button
                           variant="ghost"
                           size="sm"
@@ -245,9 +260,11 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                         >
                           {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />} Moves
                         </Button>
-                        <Button variant="secondary" size="sm" onClick={() => playAgain(game)}>
-                          <RotateCcw size={13} /> Play again
-                        </Button>
+                        {!game.arena && (
+                          <Button variant="secondary" size="sm" onClick={() => playAgain(game)}>
+                            <RotateCcw size={13} /> Play again
+                          </Button>
+                        )}
                         <Button
                           variant="ghost"
                           size="icon"

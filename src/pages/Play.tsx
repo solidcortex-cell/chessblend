@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Move } from 'chess.js';
 import {
   Cpu,
@@ -44,7 +44,8 @@ import {
 import { legendPortrait } from '../lib/legendPortraits';
 import { buildLegendBook } from '../lib/legends';
 import { buildCoachBook, coachUpdateFor } from '../lib/coachFen';
-import { playGameEndSound, playMoveSound, playSound } from '../lib/sounds';
+import { playGameEndSound, playHikaruCastle, playMoveSound, playSound } from '../lib/sounds';
+import { pickSpecialAnimation, type SpecialAnimation, type SpecialAnimationTrigger } from '../lib/specialAnimations';
 import { analyzeGame, moveAccuracy, summarizeWeightedElo } from '../lib/analysis';
 import { classifyOpening, isKnownOpeningPosition } from '../lib/openings';
 import { explainMove, type MoveExplanation } from '../lib/explain';
@@ -78,6 +79,11 @@ import { PlayExtrasCards } from './play/PlayExtrasCards';
 import { PlaySidePanel } from './play/PlaySidePanel';
 import { PlayModals } from './play/PlayModals';
 import { NewGameSetup, type NewGameStartInput } from './play/NewGameSetup';
+/** The "I'm just gonna castle" clip plays when the player draws more arrows than this. */
+const ARROW_VOICE_LIMIT = 5;
+/** Keep in step with the special overlay animation length in board.css. */
+const SPECIAL_ANIMATION_MS = 2800;
+
 export function Play({
   onNavigate,
   initialLegendId,
@@ -155,6 +161,12 @@ export function Play({
   const [showResult, setShowResult] = useState(false);
   const [movesOpen, setMovesOpen] = useState(true);
   const [showEval, setShowEval] = useState(true);
+  const [specialAnimations, setSpecialAnimations] = useState(true);
+  const [specialAnimation, setSpecialAnimation] = useState<SpecialAnimation | null>(null);
+  const specialTimerRef = useRef<number | null>(null);
+  const specialSeqRef = useRef(0);
+  const specialPlyRef = useRef<string | null>(null);
+  const arrowCountRef = useRef(0);
   const [showTopMoves, setShowTopMoves] = useState(false);
   const [topMoves, setTopMoves] = useState<{ fen: string; depth: number; side: Color; moves: TopMove[] } | null>(null);
   const [topMovesLoading, setTopMovesLoading] = useState(false);
@@ -221,6 +233,39 @@ export function Play({
     stateRef.current = next;
     setState(next);
     return next;
+  };
+
+  const clearSpecialAnimation = useCallback(() => {
+    if (specialTimerRef.current !== null) {
+      window.clearTimeout(specialTimerRef.current);
+      specialTimerRef.current = null;
+    }
+    setSpecialAnimation(null);
+  }, []);
+
+  const triggerSpecialAnimation = useCallback((next: SpecialAnimationTrigger) => {
+    const id = ++specialSeqRef.current;
+    setSpecialAnimation({ ...next, id });
+    if (specialTimerRef.current !== null) window.clearTimeout(specialTimerRef.current);
+    specialTimerRef.current = window.setTimeout(() => {
+      specialTimerRef.current = null;
+      setSpecialAnimation(null);
+    }, SPECIAL_ANIMATION_MS);
+  }, []);
+
+  // More than five arrows on the board play the "just gonna castle" voice clip once.
+  const handleUserArrowCount = useCallback(
+    (count: number) => {
+      const previous = arrowCountRef.current;
+      arrowCountRef.current = count;
+      if (previous <= ARROW_VOICE_LIMIT && count > ARROW_VOICE_LIMIT) playHikaruCastle(settings.sound);
+    },
+    [settings.sound],
+  );
+
+  const toggleSpecialAnimations = () => {
+    if (specialAnimations) clearSpecialAnimation();
+    setSpecialAnimations((value) => !value);
   };
 
   /** Rebuild a saved ongoing game so the board and the bot continue where they stopped. */
@@ -597,6 +642,7 @@ export function Play({
     setViewPly(null);
     clearResultTimer();
     setShowResult(false);
+    clearSpecialAnimation();
     setMovesOpen(true);
     setFlipped(false);
     setResignOpen(false);
@@ -1027,6 +1073,7 @@ export function Play({
       return;
     }
     const next = commitMoveState(cur, chess, move, self);
+    clearSpecialAnimation();
     commit(next);
     setTacticsPly(null);
     setBotHold(false);
@@ -1124,6 +1171,7 @@ export function Play({
 
       setBotInfo({ ...res, warnings: res.warnings });
       setBotPreview(null);
+      clearSpecialAnimation();
       // The bot move is at this 1-based ply. Open its explanation at once so
       // every bot move shows the surface idea and the deeper idea.
       const botPly = live.moves.length + 1;
@@ -1183,6 +1231,7 @@ export function Play({
       tokenRef.current++;
       tacticsRequestRef.current++;
       botBusyRef.current = false;
+      if (specialTimerRef.current !== null) window.clearTimeout(specialTimerRef.current);
     };
   }, []);
 
@@ -1275,6 +1324,7 @@ export function Play({
 
   const jumpToPly = (ply: number) => {
     clearResultTimer();
+    clearSpecialAnimation();
     setShowResult(false);
     setExplainPly(ply);
     requestExplanation(ply);
@@ -1332,6 +1382,8 @@ export function Play({
       return;
     }
     const token = ++tokenRef.current;
+    // The kept move already has its grade; do not replay its animation.
+    specialPlyRef.current = `${token}:${kept.length}`;
     abortRef.current?.abort();
     abortRef.current = null;
     botBusyRef.current = false;
@@ -1343,6 +1395,7 @@ export function Play({
     setResignOpen(false);
     clearResultTimer();
     setShowResult(false);
+    clearSpecialAnimation();
     setBotInfo(null);
     setCustomBotMove(false);
     setTacticsPly(null);
@@ -1612,6 +1665,33 @@ export function Play({
     : [];
   const reviewDimmedSquares = activeQualityBadge ? [activeQualityBadge.square] : [];
 
+  // Trigger the 3D special moment when the latest live move is graded.
+  // A game-ending move still gets its moment while the result dialog waits.
+  const latestGradedPly =
+    activeViewPly === null && totalPlies > 0 && explainPly === totalPlies && explanations[totalPlies]
+      ? totalPlies
+      : null;
+  useEffect(() => {
+    if (latestGradedPly === null) return;
+    const key = `${state.token}:${latestGradedPly}`;
+    if (specialPlyRef.current === key) return;
+    specialPlyRef.current = key;
+    if (!specialAnimations) return;
+    const exp = explanations[latestGradedPly];
+    const move = state.moves[latestGradedPly - 1];
+    const fenBefore = replay.positions[latestGradedPly - 1];
+    if (!exp || !move || !fenBefore) return;
+    const cls = liveQualityClass({
+      cls: exp.cls,
+      cpl: exp.cpl,
+      evalBefore: exp.evalBefore,
+      evalAfter: exp.evalAfter,
+      knownOpening: isKnownOpeningPosition(replay.positions[latestGradedPly] ?? ''),
+    });
+    const next = pickSpecialAnimation({ cls, fenBefore, uci: move.uci });
+    if (next) triggerSpecialAnimation(next);
+  }, [specialAnimations, latestGradedPly, state.token, state.moves, explanations, replay.positions, triggerSpecialAnimation]);
+
   const clearPremove = () => {
     const cur = stateRef.current;
     if (cur) commit({ ...cur, premove: null });
@@ -1752,6 +1832,8 @@ export function Play({
                           threatSquares={threatSquares}
                           dimmedSquares={reviewDimmedSquares}
                           size="play"
+                          specialAnimation={specialAnimation}
+                          onUserArrowsChange={handleUserArrowCount}
                           resetKey={`${state.token}-${activeViewPly === null ? 'live' : activeViewPly}-${clearMarksKey}`}
                         />
                       </div>
@@ -1829,6 +1911,8 @@ export function Play({
               onToggleEvalSymbols={() => updateSettings({ evalSymbols: !settings.evalSymbols })}
               accuracyMeters={settings.accuracyMeters}
               onToggleAccuracyMeters={() => updateSettings({ accuracyMeters: !settings.accuracyMeters })}
+              specialAnimations={specialAnimations}
+              onToggleSpecialAnimations={toggleSpecialAnimations}
               legend={legend}
               showTopMoves={showTopMoves}
               setShowTopMoves={setShowTopMoves}

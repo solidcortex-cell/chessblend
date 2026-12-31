@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Cpu,
   ExternalLink,
   Lightbulb,
   RotateCcw,
@@ -24,6 +25,8 @@ import {
   sideName,
   type SolverState,
 } from '../lib/puzzleSolver';
+import { engineVerdictText, explainPuzzle } from '../lib/puzzleExplain';
+import { getStockfish } from '../lib/engine';
 
 interface PuzzleTrainerModalProps {
   open: boolean;
@@ -62,6 +65,8 @@ export function PuzzleTrainerModal({
   const [solver, setSolver] = useState<SolverState>(EMPTY_SOLVER);
   const [showHint, setShowHint] = useState(false);
   const [solvedAtOpen, setSolvedAtOpen] = useState(false);
+  const [engineNote, setEngineNote] = useState<string | null>(null);
+  const [engineChecking, setEngineChecking] = useState(false);
 
   const puzzle = puzzles[index] ?? null;
 
@@ -81,6 +86,37 @@ export function PuzzleTrainerModal({
     setSolver(initialSolverState(puzzle));
     setShowHint(false);
   }, [open, puzzle?.id]);
+
+  const explanation = useMemo(() => (puzzle ? explainPuzzle(puzzle) : null), [puzzle]);
+  const answerShown = solver.status === 'solved' || solver.status === 'revealed';
+
+  // After a correct answer or "Show answer", Stockfish confirms the key move.
+  useEffect(() => {
+    if (!open || !puzzle || !answerShown) {
+      setEngineNote(null);
+      setEngineChecking(false);
+      return;
+    }
+    let cancelled = false;
+    setEngineNote(null);
+    setEngineChecking(true);
+    const depth = 12;
+    getStockfish()
+      .analyze(puzzle.fen, { depth, multipv: 3 })
+      .then((result) => {
+        if (cancelled) return;
+        setEngineNote(engineVerdictText(puzzle, result, depth));
+        setEngineChecking(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setEngineNote(null);
+        setEngineChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, puzzle, answerShown]);
 
   if (!puzzle) return null;
 
@@ -211,6 +247,32 @@ export function PuzzleTrainerModal({
         </div>
 
         <aside className="pt-side">
+          {answerShown && explanation && (
+            <div className="pt-explain">
+              <div className="pt-explain-head">
+                <Lightbulb size={13} /> Why {explanation.keyMove} is the best move
+              </div>
+              <p className="pt-explain-summary">{explanation.summary}</p>
+              <ul className="pt-explain-points">
+                {explanation.points.map((point, i) => (
+                  <li key={i}>{point}</li>
+                ))}
+              </ul>
+              <div className="pt-explain-line">
+                <span>Best line</span>
+                <strong translate="no">{explanation.line}</strong>
+              </div>
+              {engineNote && (
+                <p className="pt-engine-note">
+                  <Cpu size={12} /> {engineNote}
+                </p>
+              )}
+              {engineChecking && !engineNote && (
+                <p className="pt-engine-note is-checking">Stockfish is checking the move…</p>
+              )}
+            </div>
+          )}
+
           {puzzle.breakthrough && (
             <div className="pt-context">
               <div className="pt-context-head">

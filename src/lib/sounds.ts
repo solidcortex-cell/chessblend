@@ -1,11 +1,13 @@
 import type { Chess, Move } from 'chess.js';
 import checkmateClipUrl from '../assets/sounds/witty-alien-brilliant-move.mp3';
+import hikaruCastleClipUrl from '../assets/sounds/hikaru-castle.mp3';
 import type { Termination } from '../types';
 
 export type SoundName = 'move' | 'capture' | 'check' | 'castle' | 'promote' | 'win' | 'lose' | 'draw' | 'illegal' | 'notify';
 
 let audioCtx: AudioContext | null = null;
 let checkmateClip: HTMLAudioElement | null = null;
+let hikaruCastleClip: HTMLAudioElement | null = null;
 
 function context(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -52,20 +54,35 @@ function noise(ctx: AudioContext, start: number, duration: number, volume: numbe
   source.start(start);
 }
 
-/** Play the cheeky clip when the player delivers checkmate. */
-export function playCheckmate(enabled = true): void {
-  if (!enabled || typeof Audio === 'undefined') return;
+/** Reuse one audio element per clip and restart it from the start. */
+function playClip(clip: HTMLAudioElement | null, url: string, enabled: boolean): HTMLAudioElement | null {
+  if (!enabled || typeof Audio === 'undefined') return clip;
   try {
-    if (!checkmateClip) {
-      checkmateClip = new Audio(checkmateClipUrl);
-      checkmateClip.preload = 'auto';
-    }
-    checkmateClip.currentTime = 0;
-    const played = checkmateClip.play();
+    const audio = clip ?? new Audio(url);
+    audio.preload = 'auto';
+    audio.currentTime = 0;
+    const played = audio.play();
     if (played) void played.catch(() => undefined);
+    return audio;
   } catch {
     // Sound is a bonus; ignore autoplay or decode errors.
+    return clip;
   }
+}
+
+/** Play the cheeky clip when the player delivers checkmate. */
+export function playCheckmate(enabled = true): void {
+  checkmateClip = playClip(checkmateClip, checkmateClipUrl, enabled);
+}
+
+/**
+ * Play the "I'm just gonna castle" clip when the player draws many arrows.
+ * This is Hikaru Nakamura's real voice, cut from the @chesszone TikTok clip
+ * (video 7173369395396250922, 1.86s-12.42s): the "takes" riff, the move calls
+ * and "I don't know what's going on, I'm just gonna castle."
+ */
+export function playHikaruCastle(enabled = true): void {
+  hikaruCastleClip = playClip(hikaruCastleClip, hikaruCastleClipUrl, enabled);
 }
 
 /** Wake the shared AudioContext from a user gesture so later bot moves can play sound. */

@@ -35,6 +35,7 @@ import {
   writeGameHistory,
   type HistoryGame,
 } from '../lib/gameHistory';
+import { cancelArenaMatch, configureArenaMatch, isArenaMatchViewed } from '../lib/arenaMatch';
 import {
   readRepertoire,
   removeRepertoireFromList,
@@ -520,6 +521,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  // The AI vs AI runner lives here, so a match keeps playing on other pages.
+  // Finished matches are added to History from the runner callback.
+  useEffect(() => {
+    if (!ready) return;
+    configureArenaMatch({
+      getAccounts: () => accountsRef.current,
+      getSoundEnabled: () => settingsRef.current.sound,
+      onFinished: (game) => {
+        recordHistoryGame(game);
+        if (!isArenaMatchViewed()) {
+          pushToast(`${game.title}: ${game.botName}. Saved to History.`, 'info');
+        }
+      },
+    });
+  }, [ready, recordHistoryGame, pushToast]);
+
   const saveRepertoire = useCallback((entry: RepertoireEntry) => {
     setRepertoire((prev) => {
       const next = upsertRepertoire(prev, entry);
@@ -560,6 +577,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearAllData = useCallback(async () => {
+    cancelArenaMatch();
     generationRef.current++;
     jobsRef.current = [];
     runningRef.current = false;

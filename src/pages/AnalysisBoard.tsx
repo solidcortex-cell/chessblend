@@ -612,10 +612,17 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
       setLoadError(null);
       setLoadInput('');
       setClearMarksKey((k) => k + 1);
-      const whiteName = game.selfPlay ? 'White' : game.playerColor === 'w' ? 'You' : game.botName;
-      const blackName = game.selfPlay ? 'Black' : game.playerColor === 'b' ? 'You' : game.botName;
+      const arenaWhite = game.arenaWhite?.name ?? 'White';
+      const arenaBlack = game.arenaBlack?.name ?? 'Black';
+      const whiteName = game.selfPlay ? 'White' : game.arena ? arenaWhite : game.playerColor === 'w' ? 'You' : game.botName;
+      const blackName = game.selfPlay ? 'Black' : game.arena ? arenaBlack : game.playerColor === 'b' ? 'You' : game.botName;
+      const gameLabel = game.arena
+        ? 'AI vs AI game'
+        : game.selfPlay
+          ? 'self-play game'
+          : `game vs ${game.botName}`;
       setLoadedGame({
-        title: game.selfPlay ? 'Self-play game' : `Game vs ${game.botName}`,
+        title: game.arena ? `${arenaWhite} vs ${arenaBlack}` : game.selfPlay ? 'Self-play game' : `Game vs ${game.botName}`,
         white: whiteName,
         black: blackName,
         year: null,
@@ -628,8 +635,8 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
       setNotationMenu(null);
       pushToast(
         game.moves.length
-          ? `Loaded ${game.selfPlay ? 'self-play game' : `game vs ${game.botName}`} from History with ${parsed.ucis.length} moves. Step through it with the move arrows or the move list.`
-          : `Loaded ${game.selfPlay ? 'self-play game' : `game vs ${game.botName}`} from History. No moves were played.`,
+          ? `Loaded ${gameLabel} from History with ${parsed.ucis.length} moves. Step through it with the move arrows or the move list.`
+          : `Loaded ${gameLabel} from History. No moves were played.`,
         'info',
       );
     } catch {

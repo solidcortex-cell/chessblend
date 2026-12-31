@@ -1,15 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeftRight, Bot, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Cpu, Crown, Flag, FlipVertical2, Pause, Play as PlayIcon, RotateCcw, Sparkles, Swords, Trophy } from 'lucide-react';
-import { Chess } from 'chess.js';
 import type { PageId } from '../nav';
 import type { BlendConfig, Color } from '../types';
 import { useApp } from '../state/AppContext';
-import { START_FEN, describeGameOver, moveToUci, replayUcis, uciToMove } from '../lib/chess';
+import { START_FEN, replayUcis } from '../lib/chess';
 import { loadBuilderConfig } from '../lib/blendStorage';
 import { blendEntryCount, buildBlendData, normalizeBlendConfig, summarizeBlendElo } from '../lib/blend';
-import { buildLegendBook } from '../lib/legends';
-import { chooseBotMove } from '../lib/bot';
-import { LEGENDS, type LegendBot } from '../data/legends';
+import { LEGENDS, getLegend, type LegendBot } from '../data/legends';
+import {
+  getArenaMatchState,
+  pauseArenaMatch,
+  resumeArenaMatch,
+  startArenaMatch,
+  subscribeArenaMatch,
+  type ArenaSide,
+} from '../lib/arenaMatch';
 import { legendPortrait } from '../lib/legendPortraits';
 import { Board, type BoardMarker } from '../components/Board';
 import { EvalBar, EvalSymbolsToggle, EvalToggle, PositionFactors, PositionFactorsToggle, useBoardEval } from '../components/BoardEval';
@@ -19,7 +24,7 @@ import { explainMove } from '../lib/explain';
 import { liveQualityClass, qualityMarkerFor, type ReviewMarkerClass } from '../lib/moveQuality';
 import { isKnownOpeningPosition } from '../lib/openings';
 import { moveAccuracy } from '../lib/analysis';
-import { playGameEndSound, playMoveSound, unlockSounds } from '../lib/sounds';
+import { unlockSounds } from '../lib/sounds';
 import { AccuracyMeter, AccuracyToggle } from '../components/AccuracyMeter';
 import { Avatar, Badge, Button, Card, CardHeader, Notice } from '../components/ui';
 
@@ -43,73 +48,12 @@ interface LegendOption {
 
 type ArenaBot = CustomOption | LegendOption;
 
-interface ArenaMove {
-  san: string;
-  uci: string;
-  color: Color;
-}
-
-interface ArenaResult {
-  winner: Color | null;
-  title: string;
-  reason: string;
-}
-
-interface ArenaState {
-  token: number;
-  fen: string;
-  moves: ArenaMove[];
-  lastMove: { from: string; to: string } | null;
-  turn: Color;
-  status: 'idle' | 'playing' | 'paused' | 'over';
-  thinkingSide: Color | null;
-  result: ArenaResult | null;
-}
-
-interface MatchSetup {
-  white: ArenaBot;
-  black: ArenaBot;
-}
-
 interface MoveGrade {
   color: Color;
   accuracy: number;
   cls: ReviewMarkerClass;
   badge: { label: string; color: string } | null;
 }
-
-/** Minimum time for each side's turn so people can follow the match. */
-const MIN_MOVE_INTERVAL_MS = 3000;
-
-function wait(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (ms <= 0 || signal?.aborted) {
-      resolve();
-      return;
-    }
-    const timer = window.setTimeout(done, ms);
-    function done() {
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    }
-    function onAbort() {
-      window.clearTimeout(timer);
-      resolve();
-    }
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
-const IDLE_STATE: ArenaState = {
-  token: 0,
-  fen: START_FEN,
-  moves: [],
-  lastMove: null,
-  turn: 'w',
-  status: 'idle',
-  thinkingSide: null,
-  result: null,
-};
 
 function sideLabel(color: Color): string {
   return color === 'w' ? 'White' : 'Black';
@@ -121,6 +65,31 @@ function isCustomBot(bot: ArenaBot): bot is CustomOption {
 
 function legendKey(legend: LegendBot): string {
   return `legend:${legend.id}`;
+}
+
+/** Turn a saved match side back into the display object the page uses. */
+function sideToBot(side: ArenaSide | null): ArenaBot | null {
+  if (!side) return null;
+  if (side.kind === 'legend') {
+    const legend = getLegend(side.legendId);
+    if (!legend) return null;
+    return { kind: 'legend', key: legendKey(legend), name: legend.name, legend, elo: legend.strength };
+  }
+  return {
+    kind: 'custom',
+    key: `custom:${side.name}`,
+    name: side.name,
+    detail: side.detail,
+    config: side.config,
+    elo: side.elo,
+    players: 0,
+  };
+}
+
+/** Snapshot a picked bot for the background match runner. */
+function botToSide(bot: ArenaBot): ArenaSide {
+  if (bot.kind === 'legend') return { kind: 'legend', legendId: bot.legend.id };
+  return { kind: 'custom', name: bot.name, detail: bot.detail, config: bot.config, elo: bot.elo };
 }
 
 function BotMeta({ bot }: { bot: ArenaBot }) {
@@ -204,20 +173,11 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
   const [showEval, setShowEval] = useState(true);
   const [viewPly, setViewPly] = useState<number | null>(null);
   const [moveGrades, setMoveGrades] = useState<Record<number, MoveGrade>>({});
-  const [error, setError] = useState<string | null>(null);
-  const [state, setState] = useState<ArenaState>(IDLE_STATE);
-
-  const stateRef = useRef(state);
-  const chessRef = useRef(new Chess());
-  const tokenRef = useRef(0);
-  const abortRef = useRef<AbortController | null>(null);
-  const matchRef = useRef<MatchSetup | null>(null);
+  // The match state lives in the app-level runner, so it keeps running when
+  // this page closes and a later visit shows the same live match.
+  const state = useSyncExternalStore(subscribeArenaMatch, getArenaMatchState);
   const matchSeqRef = useRef(0);
   const gradedPendingRef = useRef<Set<number>>(new Set());
-  const accountsRef = useRef(accounts);
-  accountsRef.current = accounts;
-  const settingsRef = useRef(settings);
-  settingsRef.current = settings;
 
   // Saved bots plus the blend currently built on the Create custom opponent page.
   const customBots = useMemo<CustomOption[]>(() => {
@@ -278,9 +238,8 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
   const selectedWhite = optionByKey.get(whiteKey) ?? allOptions[0] ?? null;
   const selectedBlack = optionByKey.get(blackKey) ?? allOptions[1] ?? allOptions[0] ?? null;
 
-  const activeMatch = state.status === 'idle' ? null : matchRef.current;
-  const shownWhite = activeMatch?.white ?? selectedWhite;
-  const shownBlack = activeMatch?.black ?? selectedBlack;
+  const shownWhite = (state.status === 'idle' ? null : sideToBot(state.white)) ?? selectedWhite;
+  const shownBlack = (state.status === 'idle' ? null : sideToBot(state.black)) ?? selectedBlack;
   const isActive = state.status === 'playing' || state.status === 'paused';
   const totalPlies = state.moves.length;
   const viewingPly = viewPly === null ? totalPlies : Math.max(0, Math.min(viewPly, totalPlies));
@@ -305,149 +264,33 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
   const evalView = useBoardEval(displayFen, showEval);
   const positionFactors = useMemo(() => buildPositionFactors(displayFen).factors, [displayFen]);
 
-  const commitState = (next: ArenaState) => {
-    stateRef.current = next;
-    setState(next);
-  };
-
-  const stopEngine = () => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-  };
-
-  const runLoop = async (token: number) => {
-    while (tokenRef.current === token && stateRef.current.status === 'playing') {
-      const live = stateRef.current;
-      if (!live || live.token !== token) return;
-      const match = matchRef.current;
-      if (!match) return;
-      const turn = chessRef.current.turn();
-      const turnStartedAt = Date.now();
-      commitState({ ...live, thinkingSide: turn });
-      const abort = new AbortController();
-      abortRef.current = abort;
-      try {
-        const bot = turn === 'w' ? match.white : match.black;
-        let book;
-        let baseElo: number;
-        if (isCustomBot(bot)) {
-          const blend = buildBlendData(accountsRef.current, bot.config, { botColor: turn });
-          book = blend.book;
-          baseElo = summarizeBlendElo(blend)?.elo ?? 1500;
-        } else {
-          book = buildLegendBook(bot.legend, turn);
-          baseElo = bot.elo;
-        }
-        const result = await chooseBotMove({
-          chess: chessRef.current,
-          book,
-          baseElo,
-          historyUcis: stateRef.current.moves.map((move) => move.uci),
-          remainingSec: null,
-          thinkMode: 'quick',
-          signal: abort.signal,
-        });
-        if (tokenRef.current !== token || abort.signal.aborted) return;
-        const remaining = MIN_MOVE_INTERVAL_MS - (Date.now() - turnStartedAt);
-        if (remaining > 0) {
-          await wait(remaining, abort.signal);
-          if (tokenRef.current !== token || abort.signal.aborted) return;
-        }
-        const move = chessRef.current.move(uciToMove(result.uci));
-        const current = stateRef.current;
-        const info = describeGameOver(chessRef.current);
-        let outcome: ArenaResult | null = null;
-        if (info.over) {
-          if (info.result === 'draw' || !info.result) {
-            outcome = { winner: null, title: 'Draw', reason: info.reason };
-          } else {
-            const winner: Color = info.result === 'win' ? 'w' : 'b';
-            const winnerName = winner === 'w' ? match.white.name : match.black.name;
-            outcome = { winner, title: `${winnerName} wins`, reason: info.reason };
-          }
-        }
-        commitState({
-          ...current,
-          fen: chessRef.current.fen(),
-          moves: [...current.moves, { san: move.san, uci: moveToUci(move), color: move.color }],
-          lastMove: { from: move.from, to: move.to },
-          turn: chessRef.current.turn(),
-          status: info.over ? 'over' : 'playing',
-          thinkingSide: null,
-          result: outcome,
-        });
-        const soundOn = settingsRef.current.sound;
-        if (info.over) playGameEndSound(info.result === 'draw' || !info.result ? 'draw' : 'win', info.termination, soundOn);
-        else playMoveSound(chessRef.current, move, soundOn);
-        if (info.over) return;
-        // Let the board paint before the next engine call.
-        await wait(250, abort.signal);
-        if (tokenRef.current !== token || abort.signal.aborted || stateRef.current.status !== 'playing') return;
-      } catch (err) {
-        if ((err as Error).name === 'AbortError' || abort.signal.aborted || tokenRef.current !== token) return;
-        const current = stateRef.current;
-        commitState({ ...current, status: current.moves.length ? 'paused' : 'idle', thinkingSide: null });
-        setError((err as Error).message || 'The bots could not complete the move.');
-        return;
-      } finally {
-        if (abortRef.current === abort) abortRef.current = null;
-      }
-    }
-  };
+  // A new match starts with fresh move grades. Pause and resume keep them.
+  useEffect(() => {
+    matchSeqRef.current += 1;
+    gradedPendingRef.current = new Set();
+    setMoveGrades({});
+  }, [state.matchId]);
 
   const beginMatch = () => {
     if (!selectedWhite || !selectedBlack) return;
     unlockSounds();
-    stopEngine();
-    matchSeqRef.current += 1;
-    gradedPendingRef.current = new Set();
-    setMoveGrades({});
-    const token = ++tokenRef.current;
-    matchRef.current = { white: selectedWhite, black: selectedBlack };
-    chessRef.current = new Chess();
-    setError(null);
-    setFlipped(false);
     setViewPly(null);
-    commitState({
-      token,
-      fen: START_FEN,
-      moves: [],
-      lastMove: null,
-      turn: 'w',
-      status: 'playing',
-      thinkingSide: null,
-      result: null,
-    });
-    void runLoop(token);
+    setFlipped(false);
+    startArenaMatch({ white: botToSide(selectedWhite), black: botToSide(selectedBlack) });
   };
 
-  const pauseMatch = () => {
-    const current = stateRef.current;
-    if (current.status !== 'playing') return;
-    stopEngine();
-    const token = ++tokenRef.current;
-    commitState({ ...current, token, status: 'paused', thinkingSide: null });
-  };
-
-  const resumeMatch = () => {
-    const current = stateRef.current;
-    if (current.status !== 'paused') return;
-    const token = ++tokenRef.current;
-    commitState({ ...current, token, status: 'playing', thinkingSide: null });
-    void runLoop(token);
-  };
+  const pauseMatch = () => pauseArenaMatch();
+  const resumeMatch = () => resumeArenaMatch();
 
   useEffect(() => {
     return () => {
+      // Only the move grading stops with this page. The match keeps playing.
       matchSeqRef.current += 1;
-      tokenRef.current++;
-      abortRef.current?.abort();
-      abortRef.current = null;
     };
   }, []);
 
   const movePairs = useMemo(() => {
-    const pairs: { no: number; white?: ArenaMove; black?: ArenaMove }[] = [];
+    const pairs: { no: number; white?: { san: string }; black?: { san: string } }[] = [];
     for (let i = 0; i < state.moves.length; i += 2) {
       pairs.push({ no: i / 2 + 1, white: state.moves[i], black: state.moves[i + 1] });
     }
@@ -489,7 +332,8 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
     } catch {
       return;
     }
-    const match = matchRef.current;
+    const whiteName = sideToBot(state.white)?.name ?? 'White bot';
+    const blackName = sideToBot(state.black)?.name ?? 'Black bot';
     for (let ply = 1; ply <= state.moves.length; ply++) {
       if (gradedPendingRef.current.has(ply) || moveGrades[ply]) continue;
       const move = state.moves[ply - 1];
@@ -497,7 +341,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
       const fenAfter = positions[ply];
       if (!move || !fenBefore || !fenAfter) continue;
       gradedPendingRef.current.add(ply);
-      const moverName = (move.color === 'w' ? match?.white : match?.black)?.name ?? `${sideLabel(move.color)} bot`;
+      const moverName = move.color === 'w' ? whiteName : blackName;
       explainMove({
         fenBefore,
         san: move.san,
@@ -533,7 +377,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
           if (matchSeqRef.current === matchSeq) gradedPendingRef.current.delete(ply);
         });
     }
-  }, [state.moves, state.token, settings.accuracyMeters, settings.evalSymbols, moveGrades]);
+  }, [state.moves, state.token, state.white, state.black, settings.accuracyMeters, settings.evalSymbols, moveGrades]);
 
   const viewedGrade = viewingPly > 0 ? moveGrades[viewingPly] : null;
   const viewedMove = viewingPly > 0 ? state.moves[viewingPly - 1] : null;
@@ -583,7 +427,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
   };
 
   const goToPly = (ply: number) => {
-    const total = stateRef.current.moves.length;
+    const total = state.moves.length;
     const next = Math.max(0, Math.min(ply, total));
     setViewPly(next >= total ? null : next);
   };
@@ -629,6 +473,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
             <strong>How AI vs AI works.</strong> Custom bots use your blend: their learned opening book, playing style and blended
             Elo. Legend bots follow that player&apos;s signature opening lines and play at the legend&apos;s engine
             strength. Both bots use the local Maia-3 and Stockfish engines. Each side takes at least 3 seconds per move so you can follow the game, and a full game can take a few minutes.
+            A match keeps playing when you go to another page. When it ends, the game is saved to History, where you can open it in Analysis.
           </Notice>
 
           <div className="arena-layout">
@@ -678,7 +523,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
                   )}
                 </div>
 
-                {error && <Notice tone="warn" icon={<Flag size={15} />}>{error}</Notice>}
+                {state.error && <Notice tone="warn" icon={<Flag size={15} />}>{state.error}</Notice>}
                 {state.result && (
                   <div className="result-banner arena-result">
                     <div>
