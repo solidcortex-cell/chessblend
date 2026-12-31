@@ -22,6 +22,7 @@ import { filterAccounts } from '../lib/listFilters';
 import { Board, fenFromLine } from '../components/Board';
 import { FilterBar, FilterSearch } from '../components/Filters';
 import { Avatar, Badge, Button, Card, PlatformBadge, ProgressBar, ScoreBar, Stat } from '../components/ui';
+import { PuzzleTrainerCard } from '../components/PuzzleTrainerCard';
 
 const HERO_LINE = ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'd3', 'Nf6', 'O-O', 'd6', 'c3', 'O-O'];
 
@@ -121,6 +122,8 @@ export function Dashboard({ onNavigate }: { onNavigate: (page: PageId, opts?: Na
           tone={allElo ? 'green' : 'default'}
         />
       </section>
+
+      <PuzzleTrainerCard accounts={accounts} onNavigate={onNavigate} />
 
       <div className="dashboard-grid">
         <Card className="dash-players">

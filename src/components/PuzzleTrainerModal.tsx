@@ -1,0 +1,262 @@
+import { useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  Lightbulb,
+  RotateCcw,
+} from 'lucide-react';
+import type { BoardArrow } from './Board';
+import { Board } from './Board';
+import { Badge, Button, Modal } from './ui';
+import {
+  puzzleTitle,
+  themeLabel,
+  TIER_META,
+  type TrainerPuzzle,
+} from '../lib/puzzleTrainer';
+import {
+  applySolverMove,
+  initialSolverState,
+  revealPuzzle,
+  sideName,
+  type SolverState,
+} from '../lib/puzzleSolver';
+
+interface PuzzleTrainerModalProps {
+  open: boolean;
+  puzzles: TrainerPuzzle[];
+  initialPuzzleId: string | null;
+  solvedDaily: string[];
+  solvedPersonal: string[];
+  onSolved: (puzzle: TrainerPuzzle) => void;
+  onClose: () => void;
+}
+
+const EMPTY_SOLVER: SolverState = {
+  fen: '',
+  step: 0,
+  status: 'solving',
+  feedback: '',
+  lastMove: null,
+};
+
+const CLASS_LABEL: Record<string, string> = {
+  blunder: 'Blunder',
+  mistake: 'Mistake',
+  inaccuracy: 'Inaccuracy',
+};
+
+export function PuzzleTrainerModal({
+  open,
+  puzzles,
+  initialPuzzleId,
+  solvedDaily,
+  solvedPersonal,
+  onSolved,
+  onClose,
+}: PuzzleTrainerModalProps) {
+  const [index, setIndex] = useState(0);
+  const [solver, setSolver] = useState<SolverState>(EMPTY_SOLVER);
+  const [showHint, setShowHint] = useState(false);
+  const [solvedAtOpen, setSolvedAtOpen] = useState(false);
+
+  const puzzle = puzzles[index] ?? null;
+
+  useEffect(() => {
+    if (!open) return;
+    const found = puzzles.findIndex((p) => p.id === initialPuzzleId);
+    setIndex(found >= 0 ? found : 0);
+  }, [open, initialPuzzleId, puzzles]);
+
+  useEffect(() => {
+    if (!open || !puzzle) return;
+    const wasSolved =
+      puzzle.source === 'personal' ? solvedPersonal.includes(puzzle.id) : solvedDaily.includes(puzzle.id);
+    setSolvedAtOpen(wasSolved);
+    setSolver(initialSolverState(puzzle));
+    setShowHint(false);
+  }, [open, puzzle?.id]);
+
+  if (!puzzle) return null;
+
+  const { fen, step, status, feedback, lastMove } = solver;
+  const userColor = puzzle.side;
+  const expected = puzzle.source === 'personal' ? puzzle.solution[0] : puzzle.solution[step];
+  const canMove = status === 'solving' || status === 'wrong';
+  const isDaily = puzzle.source !== 'personal';
+  const deckLabel = isDaily ? 'Daily queue' : 'Your mistake drills';
+
+  const reset = () => {
+    setSolver(initialSolverState(puzzle));
+    setShowHint(false);
+  };
+
+  const goTo = (nextIndex: number) => {
+    if (nextIndex < 0 || nextIndex >= puzzles.length) return;
+    setIndex(nextIndex);
+  };
+
+  const reveal = () => {
+    setSolver(revealPuzzle(puzzle, solver));
+    setShowHint(false);
+  };
+
+  const handleMove = (from: string, to: string) => {
+    if (!canMove) return;
+    const result = applySolverMove(puzzle, solver, from, to);
+    if (result.state === solver) return;
+    setSolver(result.state);
+    if (result.solved || result.state.step !== solver.step) setShowHint(false);
+    if (result.solved) onSolved(puzzle);
+  };
+
+  const arrows: BoardArrow[] =
+    status === 'revealed' && expected
+      ? [{ from: expected.slice(0, 2), to: expected.slice(2, 4), color: '#8be36b' }]
+      : [];
+  const hintSquare = showHint && canMove && expected ? expected.slice(0, 2) : null;
+  const statusTitle =
+    status === 'solved' ? 'Solved' : status === 'revealed' ? 'Answer' : status === 'wrong' ? 'Not quite' : 'Your turn';
+  const metaTags: string[] = [];
+  if (puzzle.personal) {
+    metaTags.push(CLASS_LABEL[puzzle.personal.cls] ?? puzzle.personal.cls);
+    if (puzzle.personal.missedWin) metaTags.push('Missed win');
+  } else {
+    if (puzzle.tier) metaTags.push(TIER_META[puzzle.tier].label);
+    if (puzzle.rating) metaTags.push(`${puzzle.rating} rated`);
+    metaTags.push(`${sideName(puzzle.side)} to move`);
+    for (const theme of puzzle.themes.slice(0, 3)) metaTags.push(themeLabel(theme));
+  }
+
+  const footer = (
+    <>
+      <Button variant="ghost" size="sm" onClick={reset}>
+        <RotateCcw size={14} /> Reset
+      </Button>
+      <Button variant="ghost" size="sm" onClick={() => setShowHint(true)} disabled={!canMove || showHint}>
+        <Lightbulb size={14} /> Hint
+      </Button>
+      <Button variant="secondary" size="sm" onClick={reveal} disabled={!canMove}>
+        Show answer
+      </Button>
+      {index > 0 && (
+        <Button variant="ghost" size="sm" onClick={() => goTo(index - 1)}>
+          <ChevronLeft size={14} /> Previous
+        </Button>
+      )}
+      {index < puzzles.length - 1 ? (
+        <Button variant="primary" size="sm" onClick={() => goTo(index + 1)}>
+          Next puzzle <ChevronRight size={14} />
+        </Button>
+      ) : (
+        <Button variant="primary" size="sm" onClick={onClose}>
+          Done
+        </Button>
+      )}
+    </>
+  );
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="lg"
+      title={puzzleTitle(puzzle)}
+      subtitle={`${deckLabel} · ${index + 1} of ${puzzles.length}${puzzle.rating && isDaily ? ` · ${puzzle.rating} rated` : ''}`}
+      footer={footer}
+    >
+      <div className="pt-modal-layout">
+        <div className={`pt-feedback is-${status}`} role="status" aria-live="polite">
+          <div className="pt-feedback-title">{statusTitle}</div>
+          <p>{feedback}</p>
+          {(status === 'solved' || status === 'revealed') && isDaily && (
+            <div className="pt-move-line">{puzzle.san.join(' ')}</div>
+          )}
+        </div>
+
+        <div className="pt-board-wrap">
+          <Board
+            fen={fen}
+            orientation={userColor}
+            movableColor={canMove ? userColor : null}
+            onMove={handleMove}
+            lastMove={lastMove}
+            hintSquare={hintSquare}
+            arrows={arrows}
+            interactive
+            coordinates
+            animations={false}
+            size="viewer"
+          />
+          <p className="pt-board-note">
+            {isDaily
+              ? 'Play the move on the board. The opponent answers automatically.'
+              : 'Play the engine’s best move for your side. Other engine top moves count too.'}
+          </p>
+        </div>
+
+        <aside className="pt-side">
+          {puzzle.personal && (
+            <div className="pt-context">
+              <div className="pt-context-head">
+                <strong>From your game vs {puzzle.personal.opponent}</strong>
+                {solvedAtOpen && <Badge tone="green">Solved before</Badge>}
+              </div>
+              <p>
+                {puzzle.personal.accountName} · {puzzle.personal.moveLabel}
+              </p>
+              <p>
+                You played <strong>{puzzle.personal.playedSan}</strong>. Engine swing:{' '}
+                <strong>{(puzzle.personal.cpl / 100).toFixed(1)} pawns</strong>
+                {puzzle.personal.evalBefore >= 0 ? ` from ${(puzzle.personal.evalBefore / 100).toFixed(1)}` : ''}.
+              </p>
+            </div>
+          )}
+
+          {!puzzle.personal && solvedAtOpen && (
+            <div className="pt-context">
+              <div className="pt-context-head">
+                <strong>Solved earlier</strong>
+                <Badge tone="green">Done</Badge>
+              </div>
+              <p>Replay any time. Your daily progress is saved.</p>
+            </div>
+          )}
+
+          <div className="pt-meta">
+            {metaTags.map((tag) => (
+              <span className="pt-meta-tag" key={tag}>
+                {tag}
+              </span>
+            ))}
+          </div>
+
+          {puzzle.context && !puzzle.personal && <p className="pt-modal-note">{puzzle.context}</p>}
+
+          {(puzzle.sourceUrl || puzzle.pgnUrl) && (
+            <div className="pt-links">
+              {puzzle.sourceUrl && (
+                <a className="pt-link" href={puzzle.sourceUrl} target="_blank" rel="noreferrer">
+                  {puzzle.source === 'personal' ? 'View game' : 'Source game'} <ExternalLink size={12} />
+                </a>
+              )}
+              {puzzle.pgnUrl && (
+                <a className="pt-link" href={puzzle.pgnUrl} target="_blank" rel="noreferrer">
+                  PGN <ExternalLink size={12} />
+                </a>
+              )}
+            </div>
+          )}
+
+          {status === 'solved' && (
+            <p className="pt-modal-note pt-solved-note">
+              <CheckCircle2 size={13} /> Saved to your progress.
+            </p>
+          )}
+        </aside>
+      </div>
+    </Modal>
+  );
+}

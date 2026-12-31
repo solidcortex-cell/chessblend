@@ -5,6 +5,7 @@ import { LanguageProvider } from './i18n';
 import './styles/base.css';
 import './styles/board.css';
 import './styles/dashboard.css';
+import './styles/puzzle-trainer.css';
 import './styles/welcome.css';
 import './styles/players.css';
 import './styles/analysis.css';
