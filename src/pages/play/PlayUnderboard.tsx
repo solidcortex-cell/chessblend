@@ -8,7 +8,8 @@ import {
   Lightbulb,
   LoaderCircle,
 } from 'lucide-react';
-import { EvalToggle } from '../../components/BoardEval';
+import { AccuracyToggle } from '../../components/AccuracyMeter';
+import { EvalSymbolsToggle, EvalToggle, PositionFactorsToggle } from '../../components/BoardEval';
 import { Button } from '../../components/ui';
 import type { LegendBot } from '../../data/legends';
 import type { TopHint } from '../../lib/topMoves';
@@ -18,6 +19,12 @@ export interface PlayUnderboardProps {
   setFlipped: Dispatch<SetStateAction<boolean>>;
   showEval: boolean;
   setShowEval: Dispatch<SetStateAction<boolean>>;
+  positionFactors: boolean;
+  onTogglePositionFactors: () => void;
+  evalSymbols: boolean;
+  onToggleEvalSymbols: () => void;
+  accuracyMeters: boolean;
+  onToggleAccuracyMeters: () => void;
   legend: LegendBot | null;
   showTopMoves: boolean;
   setShowTopMoves: Dispatch<SetStateAction<boolean>>;
@@ -44,6 +51,12 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
     setFlipped,
     showEval,
     setShowEval,
+    positionFactors,
+    onTogglePositionFactors,
+    evalSymbols,
+    onToggleEvalSymbols,
+    accuracyMeters,
+    onToggleAccuracyMeters,
     legend,
     showTopMoves,
     setShowTopMoves,
@@ -72,6 +85,9 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
                   <FlipVertical2 size={15} /> Flip board
                 </Button>
                 <EvalToggle showEval={showEval} onToggle={() => setShowEval((v) => !v)} />
+                <PositionFactorsToggle show={positionFactors} onToggle={onTogglePositionFactors} />
+                <EvalSymbolsToggle show={evalSymbols} onToggle={onToggleEvalSymbols} />
+                <AccuracyToggle show={accuracyMeters} onToggle={onToggleAccuracyMeters} />
                 {legend && (
                   <Button
                     variant={showTopMoves ? 'secondary' : 'ghost'}

@@ -1,11 +1,11 @@
-import type { Dispatch, SetStateAction } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import {
   Bot,
   Brain,
   Check,
-  ChevronRight,
   Clock,
   Crown,
+  GraduationCap,
   Play as PlayIcon,
   RefreshCw,
   SlidersHorizontal,
@@ -13,11 +13,20 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { Avatar, Badge, Button, Card, CardHeader } from '../../components/ui';
+import { Avatar, Badge, Button, Card, CardHeader, CollapseButton } from '../../components/ui';
 import { LegendOpenings } from '../../components/LegendOpenings';
 import { LEGENDS, type LegendBot } from '../../data/legends';
 import { GAME_PHASES, PHASE_LABEL } from '../../lib/analysis';
 import { summarizeBlendElo, type BlendBook, type BlendData } from '../../lib/blend';
+import {
+  COACH_FEN,
+  COACH_FEN_OPENINGS,
+  playerColorForOpening,
+  sideName,
+  type CoachOpening,
+} from '../../data/coachFen';
+import type { CoachUpdate } from '../../lib/coachFen';
+import { CoachFenCard } from './CoachFenCard';
 import { DIFFICULTY_INFO, formatDifficulty } from '../../lib/bot';
 import { formatDate } from '../../lib/chess';
 import type { OpeningInfo } from '../../lib/openings';
@@ -35,11 +44,14 @@ export interface PlaySidePanelProps {
   setBlendInfoOpen: Dispatch<SetStateAction<boolean>>;
   legend: LegendBot | null;
   legendBook: BlendBook | null;
+  coachOpening: CoachOpening | null;
+  coachUpdate: CoachUpdate | null;
+  coachOpeningId: string;
+  onChangeCoachOpening: (openingId: string) => void;
+  onRetryCoach: () => void;
   difficulty: Difficulty;
   setDifficulty: Dispatch<SetStateAction<Difficulty>>;
   effectiveElo: number;
-  baseElo: number | null;
-  baseUsed: number;
   baseSummary: ReturnType<typeof summarizeBlendElo> | null;
   blend: BlendData;
   activeShares: BlendData['accountShares'];
@@ -85,11 +97,14 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
     setBlendInfoOpen,
     legend,
     legendBook,
+    coachOpening,
+    coachUpdate,
+    coachOpeningId,
+    onChangeCoachOpening,
+    onRetryCoach,
     difficulty,
     setDifficulty,
     effectiveElo,
-    baseElo,
-    baseUsed,
     baseSummary,
     blend,
     activeShares,
@@ -123,8 +138,15 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
     startNewGame,
     rematch,
   } = props;
+  const [opponentOpen, setOpponentOpen] = useState(true);
+  const [difficultyOpen, setDifficultyOpen] = useState(true);
+  const [newGameOpen, setNewGameOpen] = useState(true);
+  const [decisionOpen, setDecisionOpen] = useState(true);
   return (
           <aside className="play-side">
+            {coachOpening && coachUpdate && (
+              <CoachFenCard opening={coachOpening} update={coachUpdate} onRetry={onRetryCoach} />
+            )}
             <Card className="opponent-card">
               {selfPlay ? (
                 <>
@@ -140,8 +162,9 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                         <Badge tone="neutral">You play both sides</Badge>
                       </div>
                     </div>
+                    <CollapseButton open={opponentOpen} onToggle={() => setOpponentOpen((v) => !v)} />
                   </div>
-                  <p className="moves-empty">Move the White and Black pieces yourself on the board. No bot moves and no premoves.</p>
+                  {opponentOpen && <p className="moves-empty">Move the White and Black pieces yourself on the board. No bot moves and no premoves.</p>}
                 </>
               ) : (
                 <>
@@ -164,7 +187,9 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                     )}
                   </div>
                   <div className="opponent-badges">
-                    {legend ? (
+                    {legend?.isCoach ? (
+                      <Badge tone="green"><GraduationCap size={12} /> Opening coach</Badge>
+                    ) : legend ? (
                       <Badge tone="green"><Crown size={12} /> Legend bot</Badge>
                     ) : (
                       <Badge tone="green">Maia-3 + Stockfish</Badge>
@@ -172,8 +197,38 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                     <Badge tone="neutral">{formatDifficulty(difficulty)} offset</Badge>
                   </div>
                 </div>
+                <CollapseButton open={opponentOpen} onToggle={() => setOpponentOpen((v) => !v)} />
               </div>
-              {legend ? (
+              {opponentOpen && (legend ? (
+                legend.isCoach ? (
+                <>
+                  <span className="legend-signature">{legend.signature}</span>
+                  <p className="legend-bio">{legend.blurb}</p>
+                  {coachOpening && (
+                    <div className="coach-opponent-opening">
+                      <span className="coach-opponent-label">Chosen opening</span>
+                      <strong>{coachOpening.name} <span className="eco-code">{coachOpening.eco}</span></strong>
+                      <small>Coach Fen plays {sideName(coachOpening.side)} · you play {sideName(playerColorForOpening(coachOpening))}</small>
+                      <p>{coachOpening.summary}</p>
+                    </div>
+                  )}
+                  <div className="legend-tags" aria-label="Play style">
+                    {legend.style.map((trait) => (
+                      <span className="legend-tag" key={trait}>{trait}</span>
+                    ))}
+                  </div>
+                  <div className="elo-pair">
+                    <div>
+                      <span>{legend.name} strength</span>
+                      <strong>{effectiveElo}</strong>
+                      <small>engine setting; use difficulty to adjust</small>
+                    </div>
+                  </div>
+                  <div className="legend-note">
+                    Coach Fen follows a curated book for your chosen opening and explains each move in the Coach Fen card. When the game leaves the book, Maia-3 and Stockfish choose the moves at the strength above.
+                  </div>
+                </>
+                ) : (
                 <>
                   <span className="legend-signature">{legend.signature}</span>
                   <p className="legend-bio">{legend.blurb}</p>
@@ -185,15 +240,9 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                   </div>
                   <div className="elo-pair">
                     <div>
-                      <span>Bot strength target</span>
-                      <strong>{legend.strength}</strong>
-                      <small>engine setting, not a historical rating</small>
-                    </div>
-                    <ChevronRight size={18} className="elo-arrow" />
-                    <div>
-                      <span>Maia-3 Elo input</span>
+                      <span>{legend.name} strength</span>
                       <strong>{effectiveElo}</strong>
-                      <small>base {legend.strength} {difficulty === 0 ? '±0' : formatDifficulty(difficulty)} · Maia cap 2600</small>
+                      <small>engine setting, not a historical rating</small>
                     </div>
                   </div>
                   <div className="opponent-mix">
@@ -225,6 +274,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                     </Button>
                   </div>
                 </>
+                )
               ) : (
                 <>
                   <div className="combined-style" aria-label="Combined playing style">
@@ -247,15 +297,9 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                   </div>
                   <div className="elo-pair">
                     <div>
-                      <span>Blended base Elo</span>
-                      <strong>{baseElo ? Math.round(baseElo) : '—'}</strong>
-                      <small>{baseSummary ? (baseSummary.games > 0 ? `${baseSummary.games} analyzed of ${blend.rawSelectedGames} selected games` : 'historical player strength targets') : 'no analyzed games: Maia baseline 1500 used'}</small>
-                    </div>
-                    <ChevronRight size={18} className="elo-arrow" />
-                    <div>
-                      <span>Maia-3 Elo input</span>
+                      <span>{botName} strength</span>
                       <strong>{effectiveElo}</strong>
-                      <small>base {Math.round(baseUsed)} {difficulty === 0 ? '±0' : formatDifficulty(difficulty)}</small>
+                      <small>{baseSummary ? (baseSummary.games > 0 ? `${baseSummary.games} analyzed of ${blend.rawSelectedGames} selected games` : 'historical player strength targets') : 'no analyzed games: baseline 1500 used'}</small>
                     </div>
                   </div>
                   {baseSummary && GAME_PHASES.some((phase) => baseSummary.phases[phase].elo !== null) && (
@@ -330,7 +374,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                     </Button>
                   </div>
                 </>
-              )}
+              ))}
                 </>
               )}
             </Card>
@@ -431,7 +475,13 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
 
             {!selfPlay && (
             <Card className="difficulty-card">
-              <CardHeader icon={<Brain size={18} />} title="Difficulty" subtitle={`Maia-3 plays at Elo ${effectiveElo}; Stockfish filters unrealistic moves.`} />
+              <CardHeader
+                icon={<Brain size={18} />}
+                title="Difficulty"
+                subtitle={`${botName} strength: ${effectiveElo} Elo. Stockfish filters unrealistic moves.`}
+                action={<CollapseButton open={difficultyOpen} onToggle={() => setDifficultyOpen((v) => !v)} />}
+              />
+              {difficultyOpen && (<>
               <div className="difficulty-grid" role="group" aria-label="Difficulty offset">
                 {DIFFICULTIES.map((d) => (
                   <button
@@ -454,6 +504,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                 <div><i style={{ width: `${((difficulty + 600) / 1200) * 100}%` }} /></div>
                 <span>Sharper play</span>
               </div>
+              </>)}
             </Card>
             )}
 
@@ -462,7 +513,9 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                 icon={<Swords size={18} />}
                 title="New game"
                 subtitle={selfPlay ? 'Start a new two-player local game.' : 'Settings apply when you start. Difficulty can change at any time.'}
+                action={<CollapseButton open={newGameOpen} onToggle={() => setNewGameOpen((v) => !v)} />}
               />
+              {newGameOpen && (<>
               {selfPlay ? (
                 <div className="field">
                   <span>Opponent</span>
@@ -479,6 +532,9 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                     onChange={(e) => selectOpponent(e.target.value)}
                   >
                     <option value="">{customBlendName ? `${customBlendName} (current blend)` : 'Your blend (not a saved bot)'}</option>
+                    <optgroup label="Coach">
+                      <option value={`legend:${COACH_FEN.id}`}>{COACH_FEN.name} · Opening coach</option>
+                    </optgroup>
                     {bots.length > 0 && (
                       <optgroup label="Saved bots">
                         {bots.map((b) => (
@@ -494,27 +550,67 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                   </select>
                 </label>
               )}
-              <div className="field">
-                <span>{selfPlay ? 'Board side' : 'Your side'}</span>
-                <div className="segmented">
-                  <button type="button" className={sideChoice === 'w' ? 'is-active' : ''} onClick={() => setSideChoice('w')}>White</button>
-                  <button type="button" className={sideChoice === 'b' ? 'is-active' : ''} onClick={() => setSideChoice('b')}>Black</button>
-                  <button type="button" className={sideChoice === 'random' ? 'is-active' : ''} onClick={() => setSideChoice('random')}>Random</button>
+              {legend?.isCoach && coachOpening && (
+                <label className="field">
+                  <span>Coach opening</span>
+                  <select
+                    value={coachOpeningId}
+                    onChange={(e) => onChangeCoachOpening(e.target.value)}
+                  >
+                    {(['b', 'w'] as const).map((side) => (
+                      <optgroup
+                        key={side}
+                        label={`Coach Fen plays ${sideName(side)} · you play ${sideName(side === 'w' ? 'b' : 'w')}`}
+                      >
+                        {COACH_FEN_OPENINGS.filter((opening) => opening.side === side).map((opening) => (
+                          <option key={opening.id} value={opening.id}>
+                            {opening.name} · {opening.eco}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                  <small className="coach-select-hint">Changing the opening starts a fresh game. You play the opposite side.</small>
+                </label>
+              )}
+              {legend?.isCoach && coachOpening ? (
+                <div className="field">
+                  <span>Your side</span>
+                  <div className="self-play-opponent">
+                    <strong>You play {sideName(playerColorForOpening(coachOpening))}</strong>
+                    <small>Coach Fen plays {sideName(coachOpening.side)} · {coachOpening.name}</small>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="field">
+                  <span>{selfPlay ? 'Board side' : 'Your side'}</span>
+                  <div className="segmented">
+                    <button type="button" className={sideChoice === 'w' ? 'is-active' : ''} onClick={() => setSideChoice('w')}>White</button>
+                    <button type="button" className={sideChoice === 'b' ? 'is-active' : ''} onClick={() => setSideChoice('b')}>Black</button>
+                    <button type="button" className={sideChoice === 'random' ? 'is-active' : ''} onClick={() => setSideChoice('random')}>Random</button>
+                  </div>
+                </div>
+              )}
               <Button variant="primary" className="newgame-start" onClick={() => startNewGame(sideChoice)}>
                 <PlayIcon size={16} /> Start new game
               </Button>
               {state.status === 'over' && (
                 <Button variant="secondary" className="newgame-start" onClick={rematch}>
-                  <RefreshCw size={16} /> Rematch · swap colors
+                  <RefreshCw size={16} /> {legend?.isCoach ? 'Rematch · same opening' : 'Rematch · swap colors'}
                 </Button>
               )}
+              </>)}
             </Card>
 
             {!selfPlay && (
             <Card className="bot-decision-card">
-              <CardHeader icon={<Bot size={18} />} title="Last bot decision" subtitle="Visible so you can see why the bot chose its move." />
+              <CardHeader
+                icon={<Bot size={18} />}
+                title="Last bot decision"
+                subtitle="Visible so you can see why the bot chose its move."
+                action={<CollapseButton open={decisionOpen} onToggle={() => setDecisionOpen((v) => !v)} />}
+              />
+              {decisionOpen && (<>
               {!botInfo ? (
                 <p className="moves-empty">No bot move yet. Maia-3 and Stockfish run locally in Web Workers; the first bot move may wait a few seconds while Maia loads its model.</p>
               ) : (
@@ -552,6 +648,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                   </div>
                 </div>
               )}
+              </>)}
             </Card>
             )}
           </aside>

@@ -13,7 +13,8 @@ import {
 } from 'lucide-react';
 import type { Color } from '../../types';
 import { Board, type BoardArrow, type BoardMarker } from '../../components/Board';
-import { EvalBar, EvalToggle, PositionFactors } from '../../components/BoardEval';
+import { EvalBar, EvalSymbolsToggle, EvalToggle, PositionFactors, PositionFactorsToggle } from '../../components/BoardEval';
+import { AccuracyMeter, AccuracyToggle } from '../../components/AccuracyMeter';
 import { Badge, Button } from '../../components/ui';
 import type { OpeningInfo } from '../../lib/openings';
 import { buildPositionFactors } from '../../lib/positionFactors';
@@ -32,11 +33,17 @@ export interface BoardCardProps {
   orientation: Color;
   engineOn: boolean;
   showEval: boolean;
+  showPositionFactors: boolean;
   showThreats: boolean;
   canShowThreats: boolean;
   threatReport: ThreatReport | null;
   threatSquares: string[];
   onToggleThreats: () => void;
+  showEvalSymbols: boolean;
+  onToggleEvalSymbols: () => void;
+  showAccuracyMeters: boolean;
+  onToggleAccuracyMeters: () => void;
+  accuracyByColor: Record<Color, number | null>;
   evalLabel: string;
   whiteOnTop: boolean;
   evalPct: number;
@@ -52,6 +59,7 @@ export interface BoardCardProps {
   onFlip: () => void;
   onReset: () => void;
   onToggleEval: () => void;
+  onTogglePositionFactors: () => void;
   onClearMarks: () => void;
   onOpenSaveModal: () => void;
   loadInput: string;
@@ -75,11 +83,17 @@ export function BoardCard({
   orientation,
   engineOn,
   showEval,
+  showPositionFactors,
   showThreats,
   canShowThreats,
   threatReport,
   threatSquares,
   onToggleThreats,
+  showEvalSymbols,
+  onToggleEvalSymbols,
+  showAccuracyMeters,
+  onToggleAccuracyMeters,
+  accuracyByColor,
   evalLabel,
   whiteOnTop,
   evalPct,
@@ -95,6 +109,7 @@ export function BoardCard({
   onFlip,
   onReset,
   onToggleEval,
+  onTogglePositionFactors,
   onClearMarks,
   onOpenSaveModal,
   loadInput,
@@ -142,6 +157,15 @@ export function BoardCard({
         </Button>
       </div>
 
+      {showAccuracyMeters && (
+        <div className="analysis-accuracy-row" aria-label="Accuracy by side">
+          <span className="analysis-accuracy-side"><i className="side-dot is-white" aria-hidden="true" /> White</span>
+          <AccuracyMeter accuracy={accuracyByColor.w} className="analysis-accuracy-meter" />
+          <span className="analysis-accuracy-side"><i className="side-dot is-black" aria-hidden="true" /> Black</span>
+          <AccuracyMeter accuracy={accuracyByColor.b} className="analysis-accuracy-meter" />
+        </div>
+      )}
+
       {threatsActive && threatReport && (
         <div className="analysis-threats-panel" role="status">
           <div className="analysis-threats-head">
@@ -163,11 +187,11 @@ export function BoardCard({
 
       <div className="play-board-holder">
         <div className="play-board-stage">
-          <div className={`play-board-main${showEval && engineOn ? ' has-eval' : ''}`}>
+          <div className={`play-board-main${showEval && engineOn ? ' has-eval' : ''}${showPositionFactors && engineOn ? ' has-factors' : ''}`}>
             {showEval && engineOn && (
               <EvalBar label={evalLabel} pct={evalPct} whiteOnTop={whiteOnTop} title="Stockfish 19 evaluation from White's view" />
             )}
-            {showEval && engineOn && <PositionFactors factors={positionFactors} />}
+            {showPositionFactors && engineOn && <PositionFactors factors={positionFactors} />}
             <div className="play-board-canvas">
               <Board
                 fen={displayFen}
@@ -212,6 +236,9 @@ export function BoardCard({
             <RotateCcw size={15} /> Reset
           </Button>
           <EvalToggle showEval={showEval} onToggle={onToggleEval} />
+          <PositionFactorsToggle show={showPositionFactors} onToggle={onTogglePositionFactors} />
+          <EvalSymbolsToggle show={showEvalSymbols} onToggle={onToggleEvalSymbols} />
+          <AccuracyToggle show={showAccuracyMeters} onToggle={onToggleAccuracyMeters} />
           <Button
             variant="ghost"
             size="sm"

@@ -18,7 +18,7 @@ import { qualityMarkerFor } from '../lib/moveQuality';
 import { buildPositionFactors } from '../lib/positionFactors';
 import { reviewClassesForReplay, type ReviewClass } from '../lib/review';
 import { Board, type BoardMarker } from './Board';
-import { EvalBar, EvalToggle, PositionFactors, useBoardEval } from './BoardEval';
+import { EvalBar, EvalToggle, PositionFactors, PositionFactorsToggle, useBoardEval } from './BoardEval';
 import { Badge, Button, Modal, PlatformBadge, ResultPill } from './ui';
 
 const CLASS_LABEL: Record<ReviewClass, string> = {
@@ -67,6 +67,7 @@ export function GameViewer({
   const [playing, setPlaying] = useState(false);
   const [showArrow, setShowArrow] = useState(true);
   const [showEval, setShowEval] = useState(true);
+  const [showPositionFactors, setShowPositionFactors] = useState(true);
 
   const replay = useMemo(() => {
     if (!game) return null;
@@ -96,6 +97,7 @@ export function GameViewer({
     setPlaying(false);
     setFlipped(game?.playerColor === 'b');
     setShowEval(true);
+    setShowPositionFactors(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recordId]);
 
@@ -233,7 +235,7 @@ export function GameViewer({
     >
       <div className="viewer-layout">
         <div className="viewer-board-col">
-          <div className={`play-board-main${showEval ? ' has-eval' : ''}`}>
+          <div className={`play-board-main${showEval ? ' has-eval' : ''}${showPositionFactors ? ' has-factors' : ''}`}>
             {showEval && (
               <EvalBar
                 label={evalLabel}
@@ -242,7 +244,7 @@ export function GameViewer({
                 title={storedEvalCp !== null ? "Stockfish 19 evaluation from White's view" : "Live Stockfish evaluation from White's view"}
               />
             )}
-            {showEval && <PositionFactors factors={positionFactors} />}
+            {showPositionFactors && <PositionFactors factors={positionFactors} />}
             <div className="play-board-canvas">
               <Board
                 fen={fen}
@@ -288,6 +290,7 @@ export function GameViewer({
             </span>
             <div className="viewer-controls-spacer" />
             <EvalToggle showEval={showEval} onToggle={() => setShowEval((value) => !value)} />
+            <PositionFactorsToggle show={showPositionFactors} onToggle={() => setShowPositionFactors((value) => !value)} />
             <Button variant={showArrow ? 'secondary' : 'ghost'} size="sm" onClick={() => setShowArrow((s) => !s)} title="Toggle Stockfish best-move arrow">
               Best-move arrow
             </Button>

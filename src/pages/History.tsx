@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   ArrowRight,
+  ArrowUpRight,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -103,6 +104,10 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
   const currentName = currentConfig.name?.trim() ?? '';
   const currentMembers = useMemo(() => blendMembers(currentConfig, accounts), [currentConfig, accounts]);
 
+  const openInAnalysis = (game: HistoryGame) => {
+    onNavigate('board', { historyGameId: game.id });
+  };
+
   const playAgain = (game: HistoryGame) => {
     if (game.selfPlay) {
       onNavigate('play', { selfPlay: true, playAs: game.playerColor });
@@ -201,20 +206,29 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                 return (
                   <div className="history-game-row" key={game.id}>
                     <div className="history-game-head">
-                      <Avatar name={game.botName} size={42} tone={tile.accent} image={tile.image} />
-                      <div className="history-game-info">
-                        <div className="history-game-name">
-                          <strong>{game.botName}</strong>
-                          <Badge tone={resultTone(game)}>{game.title}</Badge>
-                          {game.legendId && <Badge tone="neutral">Legend bot</Badge>}
-                          {game.selfPlay && <Badge tone="neutral">Self-play</Badge>}
+                      <button
+                        type="button"
+                        className="history-game-open"
+                        onClick={() => openInAnalysis(game)}
+                        title="Open this game in Analysis"
+                        aria-label={`Open ${game.selfPlay ? 'self-play game' : `game against ${game.botName}`} from ${formatDate(game.playedAt)} in Analysis`}
+                      >
+                        <Avatar name={game.botName} size={42} tone={tile.accent} image={tile.image} />
+                        <div className="history-game-info">
+                          <div className="history-game-name">
+                            <strong>{game.botName}</strong>
+                            <Badge tone={resultTone(game)}>{game.title}</Badge>
+                            {game.legendId && <Badge tone="neutral">Legend bot</Badge>}
+                            {game.selfPlay && <Badge tone="neutral">Self-play</Badge>}
+                          </div>
+                          <span className="history-game-meta">
+                            {game.selfPlay ? 'Two-player local' : `You: ${game.playerColor === 'w' ? 'White' : 'Black'}`} ·{' '}
+                            {moveCount ? `${moveCount} move${moveCount === 1 ? '' : 's'}` : 'No moves'} · {game.reason} ·{' '}
+                            {game.selfPlay ? '' : `difficulty ${formatDifficulty(game.difficulty)} · `}{formatDate(game.playedAt)} ({timeAgo(game.playedAt)})
+                          </span>
                         </div>
-                        <span className="history-game-meta">
-                          {game.selfPlay ? 'Two-player local' : `You: ${game.playerColor === 'w' ? 'White' : 'Black'}`} ·{' '}
-                          {moveCount ? `${moveCount} move${moveCount === 1 ? '' : 's'}` : 'No moves'} · {game.reason} ·{' '}
-                          {game.selfPlay ? '' : `difficulty ${formatDifficulty(game.difficulty)} · `}{formatDate(game.playedAt)} ({timeAgo(game.playedAt)})
-                        </span>
-                      </div>
+                        <ArrowUpRight size={16} className="history-game-open-icon" aria-hidden="true" />
+                      </button>
                       <div className="history-game-actions">
                         <Button
                           variant="secondary"

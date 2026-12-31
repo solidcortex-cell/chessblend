@@ -35,7 +35,6 @@ export interface PlayModalsProps {
   difficulty: Difficulty;
   effectiveElo: number;
   legend: LegendBot | null;
-  baseUsed: number;
   baseSummary: ReturnType<typeof summarizeBlendElo> | null;
   botInfo: BotInfo | null;
   review: GameReview | null;
@@ -72,7 +71,6 @@ export function PlayModals(props: PlayModalsProps) {
     difficulty,
     effectiveElo,
     legend,
-    baseUsed,
     baseSummary,
     botInfo,
     review,
@@ -158,7 +156,9 @@ export function PlayModals(props: PlayModalsProps) {
         <p className="resign-modal-text">
           {selfPlay
             ? 'The side to move resigns the game. Start a rematch with the colors swapped.'
-            : `${botName} wins the game. You can review the moves afterward and start a rematch with the colors swapped.`}
+            : legend?.isCoach
+              ? `${botName} wins the game. You can review the moves afterward and start a rematch with the same opening.`
+              : `${botName} wins the game. You can review the moves afterward and start a rematch with the colors swapped.`}
         </p>
       </Modal>
 
@@ -176,7 +176,7 @@ export function PlayModals(props: PlayModalsProps) {
               New game
             </Button>
             <Button variant="primary" onClick={onRematch}>
-              <RefreshCw size={16} /> Rematch · swap colors
+              <RefreshCw size={16} /> {legend?.isCoach ? 'Rematch · same opening' : 'Rematch · swap colors'}
             </Button>
           </>
         }
@@ -190,11 +190,11 @@ export function PlayModals(props: PlayModalsProps) {
             <p>
               {selfPlay
                 ? `${result.reason} · ${movesCount === 1 ? '1 ply' : `${movesCount} plies`} · two-player local game`
-                : `${result.reason} · ${movesCount} plies · ${playerColor === 'w' ? 'You were White' : 'You were Black'} · opponent: ${botName} (${formatDifficulty(difficulty)} offset, Maia-3 Elo input ${effectiveElo}).`}
+                : `${result.reason} · ${movesCount} plies · ${playerColor === 'w' ? 'You were White' : 'You were Black'} · opponent: ${botName} (${formatDifficulty(difficulty)} offset, strength ${effectiveElo}).`}
             </p>
             {!selfPlay && (
               <div className="result-summary">
-                <div><span>{legend ? 'Bot strength target' : 'Base Elo used'}</span><strong>{Math.round(baseUsed)}</strong><small>{legend ? 'engine setting, not a historical rating' : baseSummary ? (baseSummary.games > 0 ? 'estimated from analyzed games and legend targets' : 'historical player strength targets') : 'baseline; no analyzed games'}</small></div>
+                <div><span>{botName} strength</span><strong>{effectiveElo}</strong><small>{legend?.isCoach ? 'engine setting; use difficulty to adjust' : legend ? 'engine setting, not a historical rating' : baseSummary ? (baseSummary.games > 0 ? 'estimated from analyzed games and legend targets' : 'historical player strength targets') : 'baseline; no analyzed games'}</small></div>
                 <div><span>Difficulty</span><strong>{formatDifficulty(difficulty)}</strong><small>{DIFFICULTY_INFO[difficulty].title}</small></div>
                 <div><span>Last bot move</span><strong>{botInfo?.san ?? '—'}</strong><small>{botInfo ? `${botInfo.mode} · ${(botInfo.elapsedMs / 1000).toFixed(1)}s` : 'No bot move recorded'}</small></div>
               </div>

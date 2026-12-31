@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   Crown,
   Cpu,
+  GraduationCap,
   Play as PlayIcon,
   Search,
   SlidersHorizontal,
@@ -10,6 +11,13 @@ import {
   Users,
 } from 'lucide-react';
 import { getLegend, LEGENDS } from '../../data/legends';
+import {
+  COACH_FEN,
+  COACH_FEN_OPENINGS,
+  getCoachOpening,
+  playerColorForOpening,
+  sideName,
+} from '../../data/coachFen';
 import { legendPortrait } from '../../lib/legendPortraits';
 import { loadBuilderConfig } from '../../lib/blendStorage';
 import { blendEntryCount, normalizeBlendConfig } from '../../lib/blend';
@@ -23,10 +31,11 @@ export type NewGameSide = 'w' | 'b' | 'random';
 
 export type NewGameStartInput =
   | { kind: 'legend'; legendId: string; color: NewGameSide; difficulty: Difficulty }
+  | { kind: 'coach'; openingId: string; difficulty: Difficulty }
   | { kind: 'blend'; botId?: string; color: NewGameSide; difficulty: Difficulty }
   | { kind: 'self'; color: NewGameSide };
 
-type OpponentCategory = 'legend' | 'blend' | 'self';
+type OpponentCategory = 'coach' | 'legend' | 'blend' | 'self';
 
 export interface NewGameSetupProps {
   accounts: PlayerAccount[];
@@ -52,6 +61,7 @@ export function NewGameSetup({
   const [category, setCategory] = useState<OpponentCategory>('legend');
   const [legendQuery, setLegendQuery] = useState('');
   const [selectedLegendId, setSelectedLegendId] = useState('');
+  const [selectedCoachOpeningId, setSelectedCoachOpeningId] = useState('');
   const [selectedBlendId, setSelectedBlendId] = useState('');
   const [color, setColor] = useState<NewGameSide>('w');
   const [difficulty, setDifficulty] = useState<Difficulty>(defaultDifficulty);
@@ -91,6 +101,7 @@ export function NewGameSetup({
   }, [legendQuery]);
 
   const selectedLegend = category === 'legend' ? getLegend(selectedLegendId) : null;
+  const selectedCoachOpening = category === 'coach' ? getCoachOpening(selectedCoachOpeningId) : null;
   const selectedBot =
     category === 'blend' && selectedBlendId && selectedBlendId !== 'current'
       ? bots.find((bot) => bot.id === selectedBlendId) ?? null
@@ -98,7 +109,17 @@ export function NewGameSetup({
   const selectedCurrent = category === 'blend' && selectedBlendId === 'current' && hasCurrentBlend;
 
   const summary =
-    category === 'self'
+    category === 'coach'
+      ? {
+          avatar: COACH_FEN.name,
+          name: COACH_FEN.name,
+          detail: selectedCoachOpening
+            ? `${selectedCoachOpening.name} · You play ${sideName(playerColorForOpening(selectedCoachOpening))} · ≈ ${COACH_FEN.strength} Elo`
+            : 'Your opening coach · pick an opening on the left',
+          image: legendPortrait(COACH_FEN.id),
+          accent: COACH_FEN.accent,
+        }
+      : category === 'self'
       ? {
           avatar: 'You',
           name: 'Yourself',
@@ -133,7 +154,9 @@ export function NewGameSetup({
             : null;
 
   const canStart =
-    category === 'legend'
+    category === 'coach'
+      ? !!selectedCoachOpening
+      : category === 'legend'
       ? !!selectedLegend
       : category === 'blend'
         ? !!selectedCurrent || !!selectedBot
@@ -144,6 +167,11 @@ export function NewGameSetup({
     setDifficulty(defaultDifficulty);
   };
 
+  const chooseCoachOpening = (openingId: string) => {
+    setSelectedCoachOpeningId(openingId);
+    setDifficulty(defaultDifficulty);
+  };
+
   const chooseBlend = (blendId: string) => {
     setSelectedBlendId(blendId);
     const bot = blendId === 'current' ? null : bots.find((item) => item.id === blendId);
@@ -151,6 +179,10 @@ export function NewGameSetup({
   };
 
   const handleStart = () => {
+    if (category === 'coach' && selectedCoachOpening) {
+      onStart({ kind: 'coach', openingId: selectedCoachOpening.id, difficulty });
+      return;
+    }
     if (category === 'legend' && selectedLegend) {
       onStart({ kind: 'legend', legendId: selectedLegend.id, color, difficulty });
       return;
@@ -188,9 +220,20 @@ export function NewGameSetup({
           <CardHeader
             icon={<Users size={18} />}
             title="Choose your opponent"
-            subtitle="Pick a legend bot, a custom blend, or yourself. The game starts only after you press Start new game."
+            subtitle="Pick Coach Fen, a legend bot, a custom blend, or yourself. The game starts only after you press Start new game."
           />
           <div className="newgame-type-grid" role="tablist" aria-label="Opponent type">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={category === 'coach'}
+              className={`newgame-type newgame-type-coach ${category === 'coach' ? 'is-active' : ''}`}
+              data-type="coach"
+              onClick={() => setCategory('coach')}
+            >
+              <span className="newgame-type-icon"><GraduationCap size={18} /></span>
+              <span><strong>Coach Fen</strong><small>Learn an opening</small></span>
+            </button>
             <button
               type="button"
               role="tab"
@@ -225,6 +268,49 @@ export function NewGameSetup({
               <span><strong>Yourself</strong><small>Play both sides</small></span>
             </button>
           </div>
+
+          {category === 'coach' && (
+            <div className="coach-setup">
+              <div className="coach-setup-intro">
+                <span className="newgame-self-panel-icon"><GraduationCap size={22} /></span>
+                <div>
+                  <strong>Learn an opening with Coach Fen</strong>
+                  <p>
+                    Pick the opening Coach Fen should play against you. Coach Fen follows its book and explains the plan
+                    and key moves as you play. If you leave the book, it switches to normal play and keeps teaching.
+                  </p>
+                </div>
+              </div>
+              {(['b', 'w'] as const).map((side) => (
+                <section className="coach-opening-group" key={side}>
+                  <h3>
+                    <Badge tone={side === 'w' ? 'neutral' : 'green'}>
+                      Coach Fen plays {sideName(side)}
+                    </Badge>
+                    <span>You play {sideName(side === 'w' ? 'b' : 'w')}</span>
+                  </h3>
+                  <div className="coach-opening-grid">
+                    {COACH_FEN_OPENINGS.filter((opening) => opening.side === side).map((opening) => (
+                      <button
+                        key={opening.id}
+                        type="button"
+                        className={`newgame-option coach-opening-option ${selectedCoachOpeningId === opening.id ? 'is-selected' : ''}`}
+                        data-coach-opening={opening.id}
+                        aria-pressed={selectedCoachOpeningId === opening.id}
+                        onClick={() => chooseCoachOpening(opening.id)}
+                      >
+                        <span className="coach-opening-option-top">
+                          <strong>{opening.name}</strong>
+                          <span className="eco-code">{opening.eco}</span>
+                        </span>
+                        <small>{opening.summary}</small>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
 
           {category === 'legend' && (
             <>
@@ -368,21 +454,38 @@ export function NewGameSetup({
             </div>
           )}
 
-          <div className="field">
-            <span>{category === 'self' ? 'Board side' : 'Your side'}</span>
-            <div className="segmented">
-              {SIDE_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  className={color === option.value ? 'is-active' : ''}
-                  onClick={() => setColor(option.value)}
-                >
-                  {option.label}
-                </button>
-              ))}
+          {category === 'coach' ? (
+            <div className="field">
+              <span>Sides</span>
+              {selectedCoachOpening ? (
+                <div className="self-play-opponent">
+                  <strong>You play {sideName(playerColorForOpening(selectedCoachOpening))}</strong>
+                  <small>Coach Fen plays {sideName(selectedCoachOpening.side)} · {selectedCoachOpening.name}</small>
+                </div>
+              ) : (
+                <div className="self-play-opponent">
+                  <strong>Pick an opening</strong>
+                  <small>Your side follows the opening you choose.</small>
+                </div>
+              )}
             </div>
-          </div>
+          ) : (
+            <div className="field">
+              <span>{category === 'self' ? 'Board side' : 'Your side'}</span>
+              <div className="segmented">
+                {SIDE_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={color === option.value ? 'is-active' : ''}
+                    onClick={() => setColor(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <Button
             variant="primary"

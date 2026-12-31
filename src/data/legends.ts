@@ -1,3 +1,5 @@
+import { COACH_FEN } from './coachFen';
+
 /**
  * Legend bots: 20 famous players that can be played from the "Play Bot" page.
  *
@@ -31,6 +33,8 @@ export interface LegendBot {
   accent: string;
   /** Signature opening lines in SAN. */
   lines: string[];
+  /** True for Coach Fen, the opening trainer bot. */
+  isCoach?: boolean;
 }
 
 export const LEGENDS: LegendBot[] = [
@@ -434,6 +438,7 @@ export const LEGENDS: LegendBot[] = [
 
 export function getLegend(id: string | null | undefined): LegendBot | null {
   if (!id) return null;
+  if (id === COACH_FEN.id) return COACH_FEN;
   return LEGENDS.find((legend) => legend.id === id) ?? null;
 }
 

@@ -1,7 +1,6 @@
 import type { Chess, Move } from 'chess.js';
 import type { Color, Termination, TimeClass } from '../../types';
 import { START_FEN, describeGameOver, moveToUci } from '../../lib/chess';
-import { playCheckmate, playSound } from '../../lib/sounds';
 import type { BotMoveResult } from '../../lib/bot';
 import type { MoveExplanation } from '../../lib/explain';
 
@@ -104,11 +103,6 @@ export function outcomeForSelfResignation(resigningColor: Color, boardSide: Colo
     reason: `${resigningName} resigned`,
     termination: 'resignation',
   };
-}
-
-export function playGameEndSound(outcome: Outcome, termination: Termination, enabled: boolean) {
-  if (outcome === 'win' && termination === 'checkmate') playCheckmate(enabled);
-  else playSound(outcome === 'win' ? 'win' : outcome === 'loss' ? 'lose' : 'draw', enabled);
 }
 
 export function commitMoveState(base: PlayState, chess: Chess, move: Move, selfPlay = false): PlayState {

@@ -1,19 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, Bot, Cpu, Crown, Flag, FlipVertical2, Pause, Play as PlayIcon, RotateCcw, Sparkles, Swords, Trophy } from 'lucide-react';
+import { ArrowLeftRight, Bot, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Cpu, Crown, Flag, FlipVertical2, Pause, Play as PlayIcon, RotateCcw, Sparkles, Swords, Trophy } from 'lucide-react';
 import { Chess } from 'chess.js';
 import type { PageId } from '../nav';
 import type { BlendConfig, Color, Difficulty } from '../types';
 import { useApp } from '../state/AppContext';
-import { START_FEN, describeGameOver, moveToUci, uciToMove } from '../lib/chess';
+import { START_FEN, describeGameOver, moveToUci, replayUcis, uciToMove } from '../lib/chess';
 import { loadBuilderConfig } from '../lib/blendStorage';
 import { blendEntryCount, buildBlendData, normalizeBlendConfig, summarizeBlendElo } from '../lib/blend';
 import { buildLegendBook } from '../lib/legends';
 import { formatDifficulty, chooseBotMove } from '../lib/bot';
 import { LEGENDS, type LegendBot } from '../data/legends';
 import { legendPortrait } from '../lib/legendPortraits';
-import { Board } from '../components/Board';
-import { EvalBar, EvalToggle, PositionFactors, useBoardEval } from '../components/BoardEval';
+import { Board, type BoardMarker } from '../components/Board';
+import { EvalBar, EvalSymbolsToggle, EvalToggle, PositionFactors, PositionFactorsToggle, useBoardEval } from '../components/BoardEval';
 import { buildPositionFactors } from '../lib/positionFactors';
+import { getStockfish } from '../lib/engine';
+import { explainMove } from '../lib/explain';
+import { liveQualityClass, qualityMarkerFor, type ReviewMarkerClass } from '../lib/moveQuality';
+import { isKnownOpeningPosition } from '../lib/openings';
+import { moveAccuracy } from '../lib/analysis';
+import { playGameEndSound, playMoveSound, unlockSounds } from '../lib/sounds';
+import { AccuracyMeter, AccuracyToggle } from '../components/AccuracyMeter';
 import { Avatar, Badge, Button, Card, CardHeader, Notice } from '../components/ui';
 
 interface CustomOption {
@@ -63,6 +70,35 @@ interface ArenaState {
 interface MatchSetup {
   white: ArenaBot;
   black: ArenaBot;
+}
+
+interface MoveGrade {
+  color: Color;
+  accuracy: number;
+  cls: ReviewMarkerClass;
+  badge: { label: string; color: string } | null;
+}
+
+/** Minimum time for each side's turn so people can follow the match. */
+const MIN_MOVE_INTERVAL_MS = 3000;
+
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (ms <= 0 || signal?.aborted) {
+      resolve();
+      return;
+    }
+    const timer = window.setTimeout(done, ms);
+    function done() {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }
+    function onAbort() {
+      window.clearTimeout(timer);
+      resolve();
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 const IDLE_STATE: ArenaState = {
@@ -163,11 +199,13 @@ function BotSelect(props: {
 }
 
 export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
-  const { accounts, bots, settings, ready } = useApp();
+  const { accounts, bots, settings, updateSettings, ready } = useApp();
   const [whiteKey, setWhiteKey] = useState('');
   const [blackKey, setBlackKey] = useState('');
   const [flipped, setFlipped] = useState(false);
   const [showEval, setShowEval] = useState(true);
+  const [viewPly, setViewPly] = useState<number | null>(null);
+  const [moveGrades, setMoveGrades] = useState<Record<number, MoveGrade>>({});
   const [error, setError] = useState<string | null>(null);
   const [state, setState] = useState<ArenaState>(IDLE_STATE);
 
@@ -176,8 +214,12 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
   const tokenRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const matchRef = useRef<MatchSetup | null>(null);
+  const matchSeqRef = useRef(0);
+  const gradedPendingRef = useRef<Set<number>>(new Set());
   const accountsRef = useRef(accounts);
   accountsRef.current = accounts;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
 
   // Saved bots plus the blend currently built on the Create custom opponent page.
   const customBots = useMemo<CustomOption[]>(() => {
@@ -243,8 +285,28 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
   const shownWhite = activeMatch?.white ?? selectedWhite;
   const shownBlack = activeMatch?.black ?? selectedBlack;
   const isActive = state.status === 'playing' || state.status === 'paused';
-  const evalView = useBoardEval(state.fen, showEval);
-  const positionFactors = useMemo(() => buildPositionFactors(state.fen).factors, [state.fen]);
+  const totalPlies = state.moves.length;
+  const viewingPly = viewPly === null ? totalPlies : Math.max(0, Math.min(viewPly, totalPlies));
+  const viewingHistory = viewingPly < totalPlies;
+  const replay = useMemo(() => {
+    if (state.moves.length === 0) return null;
+    try {
+      return replayUcis(state.moves.map((move) => move.uci), START_FEN);
+    } catch {
+      return null;
+    }
+  }, [state.moves]);
+  const displayFen = viewingHistory ? replay?.positions[viewingPly] ?? state.fen : state.fen;
+  const displayLastMove = viewingHistory
+    ? viewingPly > 0
+      ? {
+          from: state.moves[viewingPly - 1].uci.slice(0, 2),
+          to: state.moves[viewingPly - 1].uci.slice(2, 4),
+        }
+      : null
+    : state.lastMove;
+  const evalView = useBoardEval(displayFen, showEval);
+  const positionFactors = useMemo(() => buildPositionFactors(displayFen).factors, [displayFen]);
 
   const commitState = (next: ArenaState) => {
     stateRef.current = next;
@@ -263,6 +325,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
       const match = matchRef.current;
       if (!match) return;
       const turn = chessRef.current.turn();
+      const turnStartedAt = Date.now();
       commitState({ ...live, thinkingSide: turn });
       const abort = new AbortController();
       abortRef.current = abort;
@@ -292,6 +355,11 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
           signal: abort.signal,
         });
         if (tokenRef.current !== token || abort.signal.aborted) return;
+        const remaining = MIN_MOVE_INTERVAL_MS - (Date.now() - turnStartedAt);
+        if (remaining > 0) {
+          await wait(remaining, abort.signal);
+          if (tokenRef.current !== token || abort.signal.aborted) return;
+        }
         const move = chessRef.current.move(uciToMove(result.uci));
         const current = stateRef.current;
         const info = describeGameOver(chessRef.current);
@@ -315,9 +383,12 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
           thinkingSide: null,
           result: outcome,
         });
+        const soundOn = settingsRef.current.sound;
+        if (info.over) playGameEndSound(info.result === 'draw' || !info.result ? 'draw' : 'win', info.termination, soundOn);
+        else playMoveSound(chessRef.current, move, soundOn);
         if (info.over) return;
         // Let the board paint before the next engine call.
-        await new Promise((resolve) => setTimeout(resolve, 250));
+        await wait(250, abort.signal);
         if (tokenRef.current !== token || abort.signal.aborted || stateRef.current.status !== 'playing') return;
       } catch (err) {
         if ((err as Error).name === 'AbortError' || abort.signal.aborted || tokenRef.current !== token) return;
@@ -333,12 +404,17 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
 
   const beginMatch = () => {
     if (!selectedWhite || !selectedBlack) return;
+    unlockSounds();
     stopEngine();
+    matchSeqRef.current += 1;
+    gradedPendingRef.current = new Set();
+    setMoveGrades({});
     const token = ++tokenRef.current;
     matchRef.current = { white: selectedWhite, black: selectedBlack };
     chessRef.current = new Chess();
     setError(null);
     setFlipped(false);
+    setViewPly(null);
     commitState({
       token,
       fen: START_FEN,
@@ -370,6 +446,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
 
   useEffect(() => {
     return () => {
+      matchSeqRef.current += 1;
       tokenRef.current++;
       abortRef.current?.abort();
       abortRef.current = null;
@@ -393,6 +470,91 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
     const bot = color === 'w' ? shownWhite : shownBlack;
     return bot?.name ?? `${sideLabel(color)} bot`;
   };
+
+  const accuracyByColor = useMemo(() => {
+    const totals: Record<Color, { sum: number; count: number }> = {
+      w: { sum: 0, count: 0 },
+      b: { sum: 0, count: 0 },
+    };
+    for (const grade of Object.values(moveGrades)) {
+      totals[grade.color].sum += grade.accuracy;
+      totals[grade.color].count += 1;
+    }
+    return {
+      w: totals.w.count ? totals.w.sum / totals.w.count : null,
+      b: totals.b.count ? totals.b.sum / totals.b.count : null,
+    } as Record<Color, number | null>;
+  }, [moveGrades]);
+
+  // Grade each move so both bots show live accuracy and the latest move can show its quality icon.
+  useEffect(() => {
+    if ((!settings.accuracyMeters && !settings.evalSymbols) || state.moves.length === 0) return;
+    const matchSeq = matchSeqRef.current;
+    let positions: string[];
+    try {
+      positions = replayUcis(state.moves.map((item) => item.uci), START_FEN).positions;
+    } catch {
+      return;
+    }
+    const match = matchRef.current;
+    for (let ply = 1; ply <= state.moves.length; ply++) {
+      if (gradedPendingRef.current.has(ply) || moveGrades[ply]) continue;
+      const move = state.moves[ply - 1];
+      const fenBefore = positions[ply - 1];
+      const fenAfter = positions[ply];
+      if (!move || !fenBefore || !fenAfter) continue;
+      gradedPendingRef.current.add(ply);
+      const moverName = (move.color === 'w' ? match?.white : match?.black)?.name ?? `${sideLabel(move.color)} bot`;
+      explainMove({
+        fenBefore,
+        san: move.san,
+        uci: move.uci,
+        ply,
+        mover: 'bot',
+        moverName,
+        evaluate: (fen, depth) => getStockfish().evaluate(fen, depth),
+        depth: 8,
+      })
+        .then((exp) => {
+          if (matchSeqRef.current !== matchSeq) return;
+          gradedPendingRef.current.delete(ply);
+          const cls = liveQualityClass({
+            cls: exp.cls,
+            cpl: exp.cpl,
+            evalBefore: exp.evalBefore,
+            evalAfter: exp.evalAfter,
+            knownOpening: isKnownOpeningPosition(fenAfter),
+          });
+          const marker = qualityMarkerFor(cls);
+          setMoveGrades((prev) => ({
+            ...prev,
+            [ply]: {
+              color: move.color,
+              accuracy: moveAccuracy(exp.evalBefore, exp.evalAfter),
+              cls,
+              badge: marker ? { label: marker.label, color: marker.color } : null,
+            },
+          }));
+        })
+        .catch(() => {
+          if (matchSeqRef.current === matchSeq) gradedPendingRef.current.delete(ply);
+        });
+    }
+  }, [state.moves, state.token, settings.accuracyMeters, settings.evalSymbols, moveGrades]);
+
+  const viewedGrade = viewingPly > 0 ? moveGrades[viewingPly] : null;
+  const viewedMove = viewingPly > 0 ? state.moves[viewingPly - 1] : null;
+  const symbolMarkers: BoardMarker[] =
+    settings.evalSymbols && viewedGrade?.badge && viewedMove
+      ? [
+          {
+            square: viewedMove.uci.slice(2, 4),
+            label: viewedGrade.badge.label,
+            color: viewedGrade.badge.color,
+            tone: viewedGrade.cls,
+          },
+        ]
+      : [];
 
   const renderBar = (color: Color) => {
     const bot = color === 'w' ? shownWhite : shownBlack;
@@ -422,8 +584,15 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
             {custom ? bot.detail : `${bot.legend.years} · ${bot.legend.title}`}
           </span>
         </div>
+        {settings.accuracyMeters && <AccuracyMeter accuracy={accuracyByColor[color]} />}
       </div>
     );
+  };
+
+  const goToPly = (ply: number) => {
+    const total = stateRef.current.moves.length;
+    const next = Math.max(0, Math.min(ply, total));
+    setViewPly(next >= total ? null : next);
   };
 
   const swapSides = () => {
@@ -466,7 +635,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
           <Notice tone="info" icon={<Swords size={16} />}>
             <strong>How AI vs AI works.</strong> Custom bots use your blend: their learned opening book, playing style, blended Elo
             and difficulty. Legend bots follow that player&apos;s signature opening lines and play at the legend&apos;s engine
-            strength. Both bots use the local Maia-3 and Stockfish engines, so a full game can take a few minutes.
+            strength. Both bots use the local Maia-3 and Stockfish engines. Each side takes at least 3 seconds per move so you can follow the game, and a full game can take a few minutes.
           </Notice>
 
           <div className="arena-layout">
@@ -474,24 +643,47 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
               <div className="arena-board-card">
                 {renderBar(topColor)}
                 <div className="arena-board-holder">
-                  <div className={`play-board-main${showEval ? ' has-eval' : ''}`}>
+                  <div className={`play-board-main${showEval ? ' has-eval' : ''}${settings.positionFactors ? ' has-factors' : ''}`}>
                     {showEval && <EvalBar label={evalView.label} pct={evalView.pct} whiteOnTop={orientation === 'b'} />}
-                    {showEval && <PositionFactors factors={positionFactors} />}
+                    {settings.positionFactors && <PositionFactors factors={positionFactors} />}
                     <div className="play-board-canvas">
                       <Board
-                        fen={state.fen}
+                        fen={displayFen}
                         orientation={orientation}
-                        lastMove={state.lastMove}
+                        lastMove={displayLastMove}
                         coordinates={settings.coordinates}
                         animations={settings.animations}
                         interactive={false}
                         size="viewer"
+                        markers={symbolMarkers}
+                        dimmedSquares={symbolMarkers.length ? [symbolMarkers[0].square] : []}
                         resetKey={state.token}
                       />
                     </div>
                   </div>
                 </div>
                 {renderBar(bottomColor)}
+
+                <div className="arena-nav" aria-label="Match navigation">
+                  <Button variant="ghost" size="icon" onClick={() => goToPly(0)} disabled={viewingPly === 0} title="First move" aria-label="First move">
+                    <ChevronsLeft size={18} />
+                  </Button>
+                  <Button variant="ghost" size="icon" onClick={() => goToPly(viewingPly - 1)} disabled={viewingPly === 0} title="Previous move" aria-label="Previous move">
+                    <ChevronLeft size={18} />
+                  </Button>
+                  <span className="arena-nav-ply">{viewingPly} / {totalPlies}</span>
+                  <Button variant="ghost" size="icon" onClick={() => goToPly(viewingPly + 1)} disabled={viewingPly >= totalPlies} title="Next move" aria-label="Next move">
+                    <ChevronRight size={18} />
+                  </Button>
+                  <Button variant="ghost" size="icon" onClick={() => goToPly(totalPlies)} disabled={viewingPly >= totalPlies} title="Last move" aria-label="Last move">
+                    <ChevronsRight size={18} />
+                  </Button>
+                  {viewingHistory && (
+                    <Button variant="secondary" size="sm" onClick={() => setViewPly(null)}>
+                      Back to live
+                    </Button>
+                  )}
+                </div>
 
                 {error && <Notice tone="warn" icon={<Flag size={15} />}>{error}</Notice>}
                 {state.result && (
@@ -523,6 +715,18 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
                     <FlipVertical2 size={15} /> Flip board
                   </Button>
                   <EvalToggle showEval={showEval} onToggle={() => setShowEval((value) => !value)} />
+                  <PositionFactorsToggle
+                    show={settings.positionFactors}
+                    onToggle={() => updateSettings({ positionFactors: !settings.positionFactors })}
+                  />
+                  <EvalSymbolsToggle
+                    show={settings.evalSymbols}
+                    onToggle={() => updateSettings({ evalSymbols: !settings.evalSymbols })}
+                  />
+                  <AccuracyToggle
+                    show={settings.accuracyMeters}
+                    onToggle={() => updateSettings({ accuracyMeters: !settings.accuracyMeters })}
+                  />
                   {state.status === 'playing' && state.thinkingSide && (
                     <span className="arena-status">
                       <span className="thinking-dots"><i /><i /><i /></span> {nameFor(state.thinkingSide)} is thinking…

@@ -31,9 +31,9 @@ function LegendCard({ legend, onNavigate }: { legend: LegendBot; onNavigate: (pa
       </div>
       <div className="legend-foot">
         <div className="legend-strength">
-          <span>Bot strength</span>
+          <span>{legend.name} strength</span>
           <strong>≈ {legend.strength}</strong>
-          <small>Maia-3 Elo target, not a historical rating</small>
+          <small>engine setting, not a historical rating</small>
         </div>
         <div className="legend-actions">
           <Button variant="primary" size="sm" onClick={() => onNavigate('play', { legendId: legend.id, playAs: 'w' })}>

@@ -16,6 +16,7 @@ import wilhelmSteinitz from '../assets/legends/wilhelm-steinitz.jpg';
 import vasilySmyslov from '../assets/legends/vasily-smyslov.jpg';
 import borisSpassky from '../assets/legends/boris-spassky.jpg';
 import janTimman from '../assets/legends/jan-timman.jpg';
+import coachFen from '../assets/legends/coach-fen.jpg';
 
 /** Public portrait photos for the historical player bots. Missing entries use the initials avatar. */
 const PORTRAITS: Record<string, string> = {
@@ -37,6 +38,7 @@ const PORTRAITS: Record<string, string> = {
   smyslov: vasilySmyslov,
   spassky: borisSpassky,
   timman: janTimman,
+  'coach-fen': coachFen,
 };
 
 export function legendPortrait(legendId: string | null | undefined): string | undefined {

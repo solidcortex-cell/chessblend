@@ -7,6 +7,12 @@
 .analysis-layout { align-items: start; }
 .analysis-board-head { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding: 0 2px; }
 .analysis-board-opening { font-size: 12px; color: var(--muted); line-height: 1.45; }
+.analysis-accuracy-row { display: flex; align-items: center; gap: 5px 8px; flex-wrap: wrap; padding: 0 2px; }
+.analysis-accuracy-side { display: inline-flex; align-items: center; gap: 4px; font-size: 9.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.side-dot { width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--border-strong); display: inline-block; flex: none; }
+.side-dot.is-white { background: #f4f4f4; border-color: #9a9a9a; }
+.side-dot.is-black { background: #1a1a1a; border-color: #d0d0d0; }
+.analysis-accuracy-meter { width: 96px; padding: 4px 7px; }
 .analysis-threats-btn { margin-left: auto; }
 .analysis-threats-panel { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 11px; border: 1px solid rgba(255, 159, 67, 0.3); background: rgba(255, 159, 67, 0.06); }
 .analysis-threats-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

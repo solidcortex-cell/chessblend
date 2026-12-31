@@ -1,4 +1,6 @@
+import type { Chess, Move } from 'chess.js';
 import checkmateClipUrl from '../assets/sounds/witty-alien-brilliant-move.mp3';
+import type { Termination } from '../types';
 
 export type SoundName = 'move' | 'capture' | 'check' | 'castle' | 'promote' | 'win' | 'lose' | 'draw' | 'illegal' | 'notify';
 
@@ -64,6 +66,33 @@ export function playCheckmate(enabled = true): void {
   } catch {
     // Sound is a bonus; ignore autoplay or decode errors.
   }
+}
+
+/** Wake the shared AudioContext from a user gesture so later bot moves can play sound. */
+export function unlockSounds(): void {
+  context();
+}
+
+type MoveSoundInput = Pick<Move, 'isPromotion' | 'isKingsideCastle' | 'isQueensideCastle' | 'isCapture'>;
+type CheckInput = Pick<Chess, 'inCheck'>;
+
+/** Pick the sound for one completed move: promotion, castle, capture, check or quiet move. */
+export function moveSoundName(chess: CheckInput, move: MoveSoundInput): SoundName {
+  if (move.isPromotion()) return 'promote';
+  if (move.isKingsideCastle() || move.isQueensideCastle()) return 'castle';
+  if (move.isCapture()) return 'capture';
+  if (chess.inCheck()) return 'check';
+  return 'move';
+}
+
+export function playMoveSound(chess: CheckInput, move: MoveSoundInput, enabled = true): void {
+  playSound(moveSoundName(chess, move), enabled);
+}
+
+/** Game-end sound for a finished match or analysis line. */
+export function playGameEndSound(outcome: 'win' | 'loss' | 'draw', termination: Termination, enabled = true): void {
+  if (outcome === 'win' && termination === 'checkmate') playCheckmate(enabled);
+  else playSound(outcome === 'win' ? 'win' : outcome === 'loss' ? 'lose' : 'draw', enabled);
 }
 
 /** Synthesised move sounds, plus the embedded checkmate clip. All work offline. */

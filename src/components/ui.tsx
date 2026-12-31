@@ -1,6 +1,6 @@
 import { useEffect, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Info, LoaderCircle, X } from 'lucide-react';
+import { ChevronDown, Info, LoaderCircle, X } from 'lucide-react';
 import type { GameResult, Platform } from '../types';
 
 export function cx(...parts: (string | false | null | undefined)[]): string {
@@ -35,6 +35,23 @@ export function Button({
     >
       {loading && <LoaderCircle size={16} className="spin" aria-hidden="true" />}
       {children}
+    </button>
+  );
+}
+
+/** Small chevron button that collapses or expands a menu card. */
+export function CollapseButton({ open, onToggle, controls }: { open: boolean; onToggle: () => void; controls?: string }) {
+  return (
+    <button
+      type="button"
+      className="collapse-btn"
+      onClick={onToggle}
+      aria-expanded={open}
+      aria-controls={controls}
+      aria-label={open ? 'Hide' : 'Show'}
+      title={open ? 'Hide' : 'Show'}
+    >
+      <ChevronDown size={16} className={open ? '' : 'is-collapsed'} />
     </button>
   );
 }

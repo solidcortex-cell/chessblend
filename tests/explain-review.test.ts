@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
 import { START_FEN, replayUcis } from '../src/lib/chess';
 import { explainMove, principleForMove } from '../src/lib/explain';
+import { LEGENDS } from '../src/data/legends';
+import { getLegendVoice } from '../src/lib/legendVoice';
 import { buildGameReview } from '../src/lib/review';
 import type { GameAnalysis, MoveAssessment, MoveClass } from '../src/types';
 import type { PositionEval } from '../src/lib/analysis';
@@ -29,10 +31,15 @@ describe('move explanations', () => {
         fen === START_FEN ? { cp: 30, bestMove: 'e2e4' } : { cp: -25, bestMove: 'e7e5' },
     });
     expect(exp.moveLabel).toBe('1. e4');
+    expect(exp.surface).toMatch(/^King Pawn Game plan: /);
     expect(exp.surface).toMatch(/pawn from e2 to e4/);
     expect(exp.surface).toMatch(/centre/);
     expect(exp.surface).toMatch(/controlling d5 and f5/);
+    expect(exp.surface).toMatch(/Key point: /);
     expect(exp.deeper).toMatch(/King Pawn Game/);
+    expect(exp.deeper).toMatch(/Opening plan \(King Pawn Game\): /);
+    expect(exp.deeper).toMatch(/Pawn plan: /);
+    expect(exp.deeper).toMatch(/Study tip: /);
     expect(exp.deeper).toMatch(/Philidor/);
     expect(exp.deeper).toMatch(/pawns are the soul of chess/);
     expect(exp.deeper).toMatch(/top choice|first choice/i);
@@ -55,6 +62,8 @@ describe('move explanations', () => {
       evaluate: async (fen) => (fen === start ? { cp: 0, bestMove: 'd2d4' } : { cp: 500, bestMove: 'd8h4' }),
     });
     expect(exp.surface).toMatch(/Advances the pawn from g2 to g4/);
+    expect(exp.surface).toMatch(/Key point: /);
+    expect(exp.deeper).toMatch(/Pawn plan: /);
     expect(exp.cls).toBe('blunder');
     expect(exp.cpl).toBe(500);
     expect(exp.bestSan).toBe('d4');
@@ -98,6 +107,59 @@ describe('move explanations', () => {
     expect(exp.deeper).toMatch(/takes the centre at once/);
     expect(exp.deeper).toMatch(/Mikhail Tal/);
     expect(exp.deeper).toMatch(/Stockfish/);
+  });
+
+  it('teaches a bot move in the legend voice with first-person mannerisms', async () => {
+    const exp = await explainMove({
+      fenBefore: START_FEN,
+      san: 'e4',
+      uci: 'e2e4',
+      ply: 1,
+      mover: 'bot',
+      moverName: 'Mikhail Tal',
+      voiceId: 'tal',
+      depth: 8,
+      evaluate: async (fen) =>
+        fen === START_FEN ? { cp: 30, bestMove: 'e2e4' } : { cp: -25, bestMove: 'e7e5' },
+    });
+    expect(exp.surface).toMatch(/Look at the fire! Key point: /);
+    expect(exp.deeper).toMatch(/welcome to the attack/);
+    expect(exp.deeper).toMatch(/music/);
+    expect(exp.deeper).toMatch(/I take the centre at once/);
+    expect(exp.deeper).not.toMatch(/Mikhail Tal takes/);
+    expect(exp.deeper).toMatch(/Stockfish/);
+  });
+
+  it('keeps the legend voice from praising a blunder', async () => {
+    const start = replayUcis(['f2f3', 'e7e5']).finalFen;
+    const exp = await explainMove({
+      fenBefore: start,
+      san: 'g4',
+      uci: 'g2g4',
+      ply: 3,
+      mover: 'bot',
+      moverName: 'Mikhail Tal',
+      voiceId: 'tal',
+      depth: 8,
+      evaluate: async (fen) => (fen === start ? { cp: 0, bestMove: 'd2d4' } : { cp: 500, bestMove: 'd8h4' }),
+    });
+    expect(exp.cls).toBe('blunder');
+    expect(exp.deeper).not.toMatch(/music|welcome/);
+    expect(exp.deeper).toMatch(/I shape the pawn structure/);
+    expect(exp.deeper).toMatch(/blunder/i);
+  });
+
+  it('gives every legend and Coach Fen a complete teaching voice', () => {
+    for (const legend of LEGENDS) {
+      const voice = getLegendVoice(legend.id);
+      expect(voice, legend.id).toBeTruthy();
+      for (const line of [voice!.greeting, voice!.attack, voice!.quiet]) {
+        expect(line.length).toBeGreaterThan(10);
+      }
+      expect(voice!.cue.length).toBeGreaterThan(2);
+    }
+    expect(getLegendVoice('coach-fen')?.quiet).toMatch(/Good habits/);
+    expect(getLegendVoice('unknown')).toBeUndefined();
   });
 
   it('explains a bot mating move with a reckless attacking idea', async () => {

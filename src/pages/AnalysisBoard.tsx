@@ -15,6 +15,7 @@ import {
   START_FEN,
   clamp,
   describeGameOver,
+  formatDate,
   formatEval,
   moveToUci,
   replayUcis,
@@ -22,7 +23,7 @@ import {
   seeGain,
   uciToMove,
 } from '../lib/chess';
-import { MATE_CP, classifyMove, evalBarWhitePercent, evalForWhite } from '../lib/analysis';
+import { MATE_CP, classifyMove, evalBarWhitePercent, evalForWhite, moveAccuracy } from '../lib/analysis';
 import { getStockfish, type StockfishResult } from '../lib/engine';
 import { classifyReviewMove } from '../lib/review';
 import { qualityMarkerFor } from '../lib/moveQuality';
@@ -31,7 +32,9 @@ import { buildCandidateLines, buildRefutationReport, buildTacticsPlan } from '..
 import { AnalysisInputError, parseAnalysisInput } from '../lib/analysisInput';
 import { buildTacticsFinder } from '../lib/tacticsFinder';
 import { buildThreatReport } from '../lib/threats';
+import type { HistoryGame } from '../lib/gameHistory';
 import { CHESS_PRINCIPLE_LABEL, principleForMove, type ChessPrinciple } from '../lib/explain';
+import { playGameEndSound, playMoveSound } from '../lib/sounds';
 import type { BoardMarker } from '../components/Board';
 import { Badge } from '../components/ui';
 import { BoardCard } from './analysis-board/BoardCard';
@@ -52,16 +55,20 @@ import type {
   UniquePrincipleItem,
 } from './analysis-board/types';
 
-export function AnalysisBoard() {
-  const { settings, repertoire, saveRepertoire, updateRepertoire, removeRepertoire, pushToast } = useApp();
+export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?: string } = {}) {
+  const { settings, repertoire, saveRepertoire, updateRepertoire, removeRepertoire, pushToast, historyGames } = useApp();
 
   const [baseFen, setBaseFen] = useState(START_FEN);
   const [historyUcis, setHistoryUcis] = useState<string[]>([]);
   const [viewPly, setViewPly] = useState(0);
   const [orientation, setOrientation] = useState<Color>('w');
   const [showEval, setShowEval] = useState(true);
+  const [showPositionFactors, setShowPositionFactors] = useState(true);
   const [showThreats, setShowThreats] = useState(false);
+  const [showEvalSymbols, setShowEvalSymbols] = useState(true);
+  const [showAccuracyMeters, setShowAccuracyMeters] = useState(true);
   const [clearMarksKey, setClearMarksKey] = useState(0);
+  const loadedHistoryRef = useRef<string | null>(null);
   // A custom move during review keeps the real game here; the active line holds the branch.
   const [variation, setVariation] = useState<{ fromPly: number; mainUcis: string[] } | null>(null);
   // Stockfish always runs on the analysis board at depth 12.
@@ -86,6 +93,16 @@ export function AnalysisBoard() {
   const [annotations, setAnnotations] = useState<AnnotationMap>({});
   const [annotationsHidden, setAnnotationsHidden] = useState(false);
   const [notationMenu, setNotationMenu] = useState<NotationMenuState | null>(null);
+
+  // Load a finished game from the History tab when the page opens with one.
+  useEffect(() => {
+    if (!initialHistoryGameId || loadedHistoryRef.current === initialHistoryGameId) return;
+    const game = historyGames.find((item) => item.id === initialHistoryGameId);
+    if (!game) return;
+    loadedHistoryRef.current = initialHistoryGameId;
+    loadHistoryGame(game);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialHistoryGameId, historyGames]);
 
   // Close the notation menu on an outside press, Escape, or a window resize.
   useEffect(() => {
@@ -361,6 +378,9 @@ export function AnalysisBoard() {
     try {
       for (const prev of prefix) chess.move(uciToMove(prev));
       const move = chess.move(uciToMove(uci));
+      const info = describeGameOver(chess);
+      if (info.over) playGameEndSound(info.result === 'draw' || !info.result ? 'draw' : 'win', info.termination, settings.sound);
+      else playMoveSound(chess, move, settings.sound);
       const playedUci = moveToUci(move);
       const next = [...prefix, playedUci];
       setPendingPromotion(null);
@@ -581,6 +601,42 @@ export function AnalysisBoard() {
     pushToast(`Deleted “${entry.name}” from your repertoire.`, 'info');
   };
 
+  function loadHistoryGame(game: HistoryGame) {
+    try {
+      const parsed = replayUcisToSan(game.moves.map((move) => move.uci), START_FEN);
+      setBaseFen(START_FEN);
+      setHistoryUcis(parsed.ucis);
+      setViewPly(0);
+      setOrientation(game.playerColor === 'b' ? 'b' : 'w');
+      setPendingPromotion(null);
+      setLoadError(null);
+      setLoadInput('');
+      setClearMarksKey((k) => k + 1);
+      const whiteName = game.selfPlay ? 'White' : game.playerColor === 'w' ? 'You' : game.botName;
+      const blackName = game.selfPlay ? 'Black' : game.playerColor === 'b' ? 'You' : game.botName;
+      setLoadedGame({
+        title: game.selfPlay ? 'Self-play game' : `Game vs ${game.botName}`,
+        white: whiteName,
+        black: blackName,
+        year: null,
+        event: `Played ${formatDate(game.playedAt)}`,
+        result: game.title,
+      });
+      setVariation(null);
+      setAnnotations({});
+      setAnnotationsHidden(false);
+      setNotationMenu(null);
+      pushToast(
+        game.moves.length
+          ? `Loaded ${game.selfPlay ? 'self-play game' : `game vs ${game.botName}`} from History with ${parsed.ucis.length} moves. Step through it with the move arrows or the move list.`
+          : `Loaded ${game.selfPlay ? 'self-play game' : `game vs ${game.botName}`} from History. No moves were played.`,
+        'info',
+      );
+    } catch {
+      pushToast('This history game could not be loaded.', 'error');
+    }
+  }
+
   const loadHistoricalGame = (game: HistoricalGame) => {
     try {
       const ucis = historicalGameUcis(game);
@@ -684,7 +740,36 @@ export function AnalysisBoard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [safePly, line.ucis, line.san, replay.positions, totalPlies, engine, engineLoading, depth]);
 
-  const qualityMarkers: BoardMarker[] = qualityBadge
+  const accuracyByColor = useMemo(() => {
+    const totals: Record<Color, { sum: number; count: number }> = {
+      w: { sum: 0, count: 0 },
+      b: { sum: 0, count: 0 },
+    };
+    for (let ply = 1; ply <= totalPlies; ply++) {
+      const beforeFen = replay.positions[ply - 1];
+      const afterFen = replay.positions[ply];
+      const uci = line.ucis[ply - 1];
+      const san = line.san[ply - 1] ?? '';
+      if (!beforeFen || !afterFen || !uci) continue;
+      const before = engineCacheRef.current.get(beforeFen)?.lines[0];
+      const checkmate = san.endsWith('#');
+      const after = engineCacheRef.current.get(afterFen)?.lines[0];
+      if (!before || (!checkmate && !after)) continue;
+      const evalBefore = clamp(Math.round(before.cp), -MATE_CP, MATE_CP);
+      const evalAfter = checkmate ? MATE_CP : -clamp(Math.round(after!.cp), -MATE_CP, MATE_CP);
+      const color: Color = ply % 2 === 1 ? 'w' : 'b';
+      totals[color].sum += moveAccuracy(evalBefore, evalAfter);
+      totals[color].count += 1;
+    }
+    return {
+      w: totals.w.count ? totals.w.sum / totals.w.count : null,
+      b: totals.b.count ? totals.b.sum / totals.b.count : null,
+    } as Record<Color, number | null>;
+    // The cache updates when the engine result changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, line.ucis, line.san, replay.positions, totalPlies]);
+
+  const qualityMarkers: BoardMarker[] = showEvalSymbols && qualityBadge
     ? [
         {
           square: qualityBadge.square,
@@ -789,6 +874,7 @@ export function AnalysisBoard() {
             orientation={orientation}
             engineOn={engineOn}
             showEval={showEval}
+            showPositionFactors={showPositionFactors}
             evalLabel={evalLabel}
             whiteOnTop={whiteOnTop}
             evalPct={evalPct}
@@ -797,6 +883,11 @@ export function AnalysisBoard() {
             threatReport={threatReport}
             threatSquares={threatSquares}
             onToggleThreats={() => setShowThreats((value) => !value)}
+            showEvalSymbols={showEvalSymbols}
+            onToggleEvalSymbols={() => setShowEvalSymbols((value) => !value)}
+            showAccuracyMeters={showAccuracyMeters}
+            onToggleAccuracyMeters={() => setShowAccuracyMeters((value) => !value)}
+            accuracyByColor={accuracyByColor}
             arrows={[...threatArrows, ...arrows]}
             boardMarkers={[...threatMarkers, ...boardMarkersAll]}
             dimmedSquares={qualityDimmedSquares}
@@ -809,6 +900,7 @@ export function AnalysisBoard() {
             onFlip={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
             onReset={resetBoard}
             onToggleEval={() => setShowEval((value) => !value)}
+            onTogglePositionFactors={() => setShowPositionFactors((value) => !value)}
             onClearMarks={() => setClearMarksKey((k) => k + 1)}
             onOpenSaveModal={openSaveModal}
             loadInput={loadInput}

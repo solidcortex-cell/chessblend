@@ -147,6 +147,16 @@ export interface AppSettings {
   sound: boolean;
   animations: boolean;
   coordinates: boolean;
+  /** Show move quality icons above pieces during matches. */
+  evalSymbols: boolean;
+  /** Show live accuracy meters beside players and bots during matches. */
+  accuracyMeters: boolean;
+  /** Show the position factor panel beside the board. */
+  positionFactors: boolean;
+  /** Show the short surface idea in the move explanation bar. */
+  surfaceIdea: boolean;
+  /** Show the detailed deeper idea in the move explanation bar. */
+  deeperIdea: boolean;
   autoAnalyze: boolean;
   analysisDepth: 8 | 10 | 12;
   defaultDifficulty: Difficulty;
@@ -181,6 +191,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   sound: true,
   animations: true,
   coordinates: true,
+  evalSymbols: true,
+  accuracyMeters: true,
+  positionFactors: true,
+  surfaceIdea: true,
+  deeperIdea: true,
   autoAnalyze: true,
   analysisDepth: 8,
   defaultDifficulty: 0,

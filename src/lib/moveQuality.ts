@@ -36,3 +36,20 @@ export function qualityMarkerFor(cls: string | null | undefined): QualityMarker 
   if (!cls) return null;
   return (QUALITY_MARKERS as Record<string, QualityMarker>)[cls] ?? null;
 }
+
+/** Refine a live engine grade into the icon shown above the moved piece. */
+export function liveQualityClass(input: {
+  cls: MoveClass;
+  cpl: number;
+  evalBefore: number;
+  evalAfter: number;
+  knownOpening: boolean;
+}): ReviewMarkerClass {
+  const { cls, cpl, evalBefore, evalAfter, knownOpening } = input;
+  if (cpl <= 50 && knownOpening) return 'book';
+  if (cls === 'best') {
+    const swing = evalAfter - evalBefore;
+    if (swing >= 120 || (evalBefore <= 50 && evalAfter >= 150)) return 'great';
+  }
+  return cls;
+}

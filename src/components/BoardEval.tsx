@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Chess } from 'chess.js';
-import { BarChart3 } from 'lucide-react';
+import { BarChart3, Sparkles } from 'lucide-react';
 import type { Color } from '../types';
 import { evalBarWhitePercent, evalForWhite } from '../lib/analysis';
 import { formatEval } from '../lib/chess';
@@ -84,7 +84,7 @@ export function EvalBar({
   );
 }
 
-/** Bottom-of-board toggle for the evaluation bar and position factors. */
+/** Bottom-of-board toggle for the evaluation bar. */
 export function EvalToggle({ showEval, onToggle }: { showEval: boolean; onToggle: () => void }) {
   return (
     <Button
@@ -92,9 +92,43 @@ export function EvalToggle({ showEval, onToggle }: { showEval: boolean; onToggle
       size="sm"
       aria-pressed={showEval}
       onClick={onToggle}
-      title="Show or hide the evaluation bar and position factors"
+      title="Show or hide the evaluation bar"
     >
       <BarChart3 size={15} /> Eval bar
+    </Button>
+  );
+}
+
+/** On/off slider for the position factor panel. */
+export function PositionFactorsToggle({ show, onToggle }: { show: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      className={`slider-toggle${show ? ' is-on' : ''}`}
+      role="switch"
+      aria-checked={show}
+      onClick={onToggle}
+      title="Show or hide position factors"
+    >
+      <span className="slider-toggle-track" aria-hidden="true">
+        <span className="slider-toggle-thumb" />
+      </span>
+      Position factors
+    </button>
+  );
+}
+
+/** Bottom-of-board toggle for move quality icons above the moved piece. */
+export function EvalSymbolsToggle({ show, onToggle }: { show: boolean; onToggle: () => void }) {
+  return (
+    <Button
+      variant={show ? 'secondary' : 'ghost'}
+      size="sm"
+      aria-pressed={show}
+      onClick={onToggle}
+      title="Show or hide move quality icons above pieces"
+    >
+      <Sparkles size={15} /> Eval symbols
     </Button>
   );
 }

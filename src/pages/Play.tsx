@@ -41,19 +41,28 @@ import {
   type BotDecisionPreview,
 } from '../lib/bot';
 import { getLegend } from '../data/legends';
+import {
+  COACH_FEN,
+  defaultCoachOpeningForPlayerColor,
+  getCoachOpening,
+  playerColorForOpening,
+  sideName,
+} from '../data/coachFen';
 import { legendPortrait } from '../lib/legendPortraits';
 import { buildLegendBook } from '../lib/legends';
-import { playSound } from '../lib/sounds';
+import { buildCoachBook, coachUpdateFor } from '../lib/coachFen';
+import { playGameEndSound, playMoveSound, playSound } from '../lib/sounds';
 import { analyzeGame, moveAccuracy, summarizeWeightedElo } from '../lib/analysis';
 import { classifyOpening, isKnownOpeningPosition } from '../lib/openings';
 import { explainMove, type MoveExplanation } from '../lib/explain';
 import { buildGameReview, type GameReview } from '../lib/review';
-import { qualityMarkerFor, type ReviewMarkerClass } from '../lib/moveQuality';
+import { liveQualityClass, qualityMarkerFor } from '../lib/moveQuality';
 import { buildHint, buildTopMoves, type TopHint, type TopMove } from '../lib/topMoves';
 import { buildThreatReport, type ThreatReport } from '../lib/threats';
 import { buildPositionFactors } from '../lib/positionFactors';
 import { buildTacticsFinder, type TacticsFinderReport } from '../lib/tacticsFinder';
 import { newActiveGameId, type ActiveGame } from '../lib/activeGames';
+import { AccuracyMeter } from '../components/AccuracyMeter';
 import { Board, type BoardMarker } from '../components/Board';
 import { GameReviewPanel } from '../components/GameReviewPanel';
 import { Avatar, Badge, Button, Card, CardHeader, Notice } from '../components/ui';
@@ -65,7 +74,6 @@ import {
   commitMoveState,
   makeInitialState,
   outcomeForSelfResignation,
-  playGameEndSound,
 } from './play/playCore';
 import { EvalBar, PositionFactors, useBoardEval } from '../components/BoardEval';
 import { MoveExplanationBalloon } from './play/MoveExplanationBalloon';
@@ -95,6 +103,7 @@ export function Play({
     accounts,
     bots,
     settings,
+    updateSettings,
     ready,
     activeGames,
     saveActiveGame,
@@ -114,6 +123,7 @@ export function Play({
   const [selectedBotId, setSelectedBotId] = useState('');
   const [blendInfoOpen, setBlendInfoOpen] = useState(false);
   const [legendId, setLegendId] = useState<string | null>(null);
+  const [coachOpeningId, setCoachOpeningId] = useState('');
   const [selfPlay, setSelfPlay] = useState(false);
   const [setupMode, setSetupMode] = useState(!hasDirectStart);
   const [sideChoice, setSideChoice] = useState<'w' | 'b' | 'random'>('w');
@@ -168,6 +178,7 @@ export function Play({
   const [resignOpen, setResignOpen] = useState(false);
   const [tcOverrides, setTcOverrides] = useState<Partial<Record<TimeClass, boolean>>>({});
   const [explainPly, setExplainPly] = useState<number | null>(null);
+  const [explanationCollapsed, setExplanationCollapsed] = useState(false);
   const [explanations, setExplanations] = useState<Record<number, MoveExplanation>>({});
   const [explainPending, setExplainPending] = useState<Record<number, boolean>>({});
   const [explainErrors, setExplainErrors] = useState<Record<number, string>>({});
@@ -237,6 +248,8 @@ export function Play({
     setSelfPlay(savedSelfPlay);
     const savedLegend = getLegend(saved.legendId);
     setLegendId(savedLegend ? savedLegend.id : null);
+    const savedCoachOpening = getCoachOpening(saved.coachOpeningId);
+    setCoachOpeningId(savedCoachOpening ? savedCoachOpening.id : '');
     setTcOverrides(saved.tcOverrides ?? {});
     setSideChoice(saved.sideChoice ?? saved.playerColor);
     activeIdRef.current = saved.id;
@@ -299,7 +312,7 @@ export function Play({
   /** Apply a chosen opponent (legend, saved blend or current builder blend). */
   const applyOpponent = (
     choice:
-      | { kind: 'legend'; legendId: string; difficulty?: Difficulty }
+      | { kind: 'legend'; legendId: string; difficulty?: Difficulty; coachOpeningId?: string }
       | { kind: 'blend'; botId?: string; difficulty?: Difficulty },
   ): boolean => {
     setTcOverrides({});
@@ -307,6 +320,12 @@ export function Play({
       const chosen = getLegend(choice.legendId);
       if (!chosen) return false;
       setLegendId(chosen.id);
+      if (chosen.isCoach) {
+        const opening = getCoachOpening(choice.coachOpeningId) ?? getCoachOpening(coachOpeningId) ?? defaultCoachOpeningForPlayerColor('w');
+        setCoachOpeningId(opening.id);
+      } else {
+        setCoachOpeningId('');
+      }
       setActiveBotName(null);
       setSelectedBotId('');
       setConfig(loadBuilderConfig(accounts));
@@ -404,7 +423,13 @@ export function Play({
       setConfig(nextConfig);
       applied = true;
     } else if (initialLegendId) {
-      applied = applyOpponent({ kind: 'legend', legendId: initialLegendId });
+      if (initialLegendId === COACH_FEN.id) {
+        const playerColor = initialColor === 'b' ? 'b' : 'w';
+        const opening = defaultCoachOpeningForPlayerColor(playerColor);
+        applied = applyOpponent({ kind: 'legend', legendId: initialLegendId, coachOpeningId: opening.id });
+      } else {
+        applied = applyOpponent({ kind: 'legend', legendId: initialLegendId });
+      }
     } else if (initialBotId) {
       applied = applyOpponent({ kind: 'blend', botId: initialBotId });
     }
@@ -414,7 +439,12 @@ export function Play({
     }
     selfPlayRef.current = false;
     setSelfPlay(false);
-    const color = initialColor ?? 'w';
+    const color =
+      initialLegendId === COACH_FEN.id
+        ? initialColor === 'b'
+          ? 'b'
+          : 'w'
+        : initialColor ?? 'w';
     setSideChoice(color);
     setConfigReady(true);
     startNewGame(color, false);
@@ -445,9 +475,19 @@ export function Play({
     [accounts, playConfig, state.botColor],
   );
   const legend = useMemo(() => getLegend(legendId), [legendId]);
+  const coachOpening = legend?.isCoach ? getCoachOpening(coachOpeningId) : null;
+  const coachUpdate = useMemo(
+    () => (coachOpening ? coachUpdateFor(coachOpening, state.botColor, state.moves.map((move) => move.san)) : null),
+    [coachOpening, state.botColor, state.moves],
+  );
   const legendBook = useMemo(
-    () => (legend ? buildLegendBook(legend, state.botColor) : null),
-    [legend, state.botColor],
+    () =>
+      legend
+        ? legend.isCoach
+          ? buildCoachBook(coachOpening, state.botColor)
+          : buildLegendBook(legend, state.botColor)
+        : null,
+    [legend, coachOpening, state.botColor],
   );
   const opponentBook = legendBook ?? blend.book;
   const baseSummary = useMemo(() => summarizeBlendElo(blend), [blend]);
@@ -598,6 +638,12 @@ export function Play({
   const rematch = () => {
     const cur = stateRef.current;
     if (!cur) return;
+    if (legend?.isCoach && coachOpening) {
+      const coachColor = playerColorForOpening(coachOpening);
+      setSideChoice(coachColor);
+      startNewGame(coachColor);
+      return;
+    }
     const nextColor: 'w' | 'b' = cur.playerColor === 'w' ? 'b' : 'w';
     setSideChoice(nextColor);
     startNewGame(nextColor);
@@ -605,8 +651,8 @@ export function Play({
 
   /** Start a fresh match from the New Game setup screen. */
   const startFromSetup = (input: NewGameStartInput) => {
-    setSideChoice(input.color);
     if (input.kind === 'self') {
+      setSideChoice(input.color);
       setLegendId(null);
       setSelectedBotId('');
       setActiveBotName(null);
@@ -616,6 +662,23 @@ export function Play({
       setSetupMode(false);
       return;
     }
+    if (input.kind === 'coach') {
+      const opening = getCoachOpening(input.openingId);
+      if (!opening) return;
+      const playerColor = playerColorForOpening(opening);
+      setSideChoice(playerColor);
+      const applied = applyOpponent({
+        kind: 'legend',
+        legendId: COACH_FEN.id,
+        difficulty: input.difficulty,
+        coachOpeningId: opening.id,
+      });
+      if (!applied) return;
+      startNewGame(playerColor, false);
+      setSetupMode(false);
+      return;
+    }
+    setSideChoice(input.color);
     const applied =
       input.kind === 'legend'
         ? applyOpponent({ kind: 'legend', legendId: input.legendId, difficulty: input.difficulty })
@@ -626,6 +689,16 @@ export function Play({
   };
 
   const selectOpponent = (value: string) => {
+    if (value === `legend:${COACH_FEN.id}`) {
+      const playerColor = sideChoice === 'b' ? 'b' : 'w';
+      const opening = getCoachOpening(coachOpeningId) && playerColorForOpening(getCoachOpening(coachOpeningId)!) === playerColor
+        ? getCoachOpening(coachOpeningId)!
+        : defaultCoachOpeningForPlayerColor(playerColor);
+      if (!applyOpponent({ kind: 'legend', legendId: COACH_FEN.id, coachOpeningId: opening.id })) return;
+      setSideChoice(playerColor);
+      startNewGame(playerColor, false);
+      return;
+    }
     const applied = value.startsWith('legend:')
       ? applyOpponent({ kind: 'legend', legendId: value.slice('legend:'.length) })
       : value.startsWith('bot:')
@@ -633,6 +706,23 @@ export function Play({
         : applyOpponent({ kind: 'blend' });
     if (!applied) return;
     startNewGame(sideChoice, false);
+  };
+
+  /** Change Coach Fen's opening from the New game card and start a fresh game with it. */
+  const changeCoachOpening = (id: string) => {
+    const opening = getCoachOpening(id);
+    if (!opening) return;
+    const playerColor = playerColorForOpening(opening);
+    setSideChoice(playerColor);
+    if (!applyOpponent({ kind: 'legend', legendId: COACH_FEN.id, coachOpeningId: opening.id })) return;
+    startNewGame(playerColor, false);
+  };
+
+  const retryCoachOpening = () => {
+    if (!coachOpening) return;
+    const playerColor = playerColorForOpening(coachOpening);
+    setSideChoice(playerColor);
+    startNewGame(playerColor, false);
   };
 
   const resign = () => {
@@ -689,6 +779,7 @@ export function Play({
       openingName,
       mover: !self && move.color === cur.botColor ? 'bot' : 'player',
       moverName: botName,
+      voiceId: legend?.id ?? null,
       evaluate: (fen, depth) => getStockfish().evaluate(fen, depth),
       depth: 9,
     })
@@ -793,6 +884,7 @@ export function Play({
       lastMove: state.lastMove,
       botName,
       legendId,
+      ...(coachOpening ? { coachOpeningId: coachOpening.id } : {}),
       selectedBotId,
       activeBotName,
       config,
@@ -803,7 +895,7 @@ export function Play({
       selfPlay,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, botInfo, config, difficulty, tcOverrides, legendId, selectedBotId, activeBotName, botName, sideChoice, ready, configReady, selfPlay, setupMode]);
+  }, [state, botInfo, config, difficulty, tcOverrides, legendId, coachOpening, selectedBotId, activeBotName, botName, sideChoice, ready, configReady, selfPlay, setupMode]);
 
   /* ------------------------------ post-game review --------------------------- */
   useEffect(() => {
@@ -972,14 +1064,6 @@ export function Play({
     setExplainPly(playedPly);
     requestExplanation(playedPly);
     playMoveSound(chess, move, settings.sound);
-  };
-
-  const playMoveSound = (chess: Chess, move: Move, enabled: boolean) => {
-    if (move.isPromotion()) playSound('promote', enabled);
-    else if (move.isKingsideCastle() || move.isQueensideCastle()) playSound('castle', enabled);
-    else if (move.isCapture()) playSound('capture', enabled);
-    else if (chess.inCheck()) playSound('check', enabled);
-    else playSound('move', enabled);
   };
 
   const choosePromotion = (piece: 'q' | 'r' | 'b' | 'n') => {
@@ -1491,14 +1575,15 @@ export function Play({
   const threatMarkers = threatReport ? threatReport.threats.map((t) => ({ square: t.to, label: '!', color: t.color })) : [];
   const threatSquares = threatReport ? [...new Set(threatReport.threats.map((t) => t.to))] : [];
 
-  // Tactics finder data for the move currently selected in the panel.
-  const tacticsMove = tacticsPly !== null && tacticsPly >= 1 ? state.moves[tacticsPly - 1] ?? null : null;
+  // Tactics data for the move currently shown in the explanation balloon.
+  const currentMovePly = activeViewPly ?? totalPlies;
+  const tacticsOpen = currentMovePly >= 1 && tacticsPly === currentMovePly;
+  const tacticsMove = tacticsOpen && tacticsPly !== null ? state.moves[tacticsPly - 1] ?? null : null;
   const tacticsForPly =
-    tacticsPly !== null && tacticsReport && tacticsReport.fen === (replay.positions[tacticsPly] ?? '')
+    tacticsOpen && tacticsPly !== null && tacticsReport && tacticsReport.fen === (replay.positions[tacticsPly] ?? '')
       ? tacticsReport
       : null;
   const tacticsArrows = tacticsForPly ? tacticsForPly.arrows : [];
-  const currentMovePly = activeViewPly ?? totalPlies;
 
   // Quality icon for the reviewed move, over the top-right corner of the moved piece.
   const activeReviewBadge = (() => {
@@ -1517,18 +1602,18 @@ export function Play({
     if (shownPly < 1 || shownPly > totalPlies) return null;
     const move = state.moves[shownPly - 1];
     if (!move) return null;
-    let cls: ReviewMarkerClass = shownExp.cls;
-    if (shownExp.cpl <= 50 && isKnownOpeningPosition(replay.positions[shownPly] ?? '')) {
-      cls = 'book';
-    } else if (shownExp.cls === 'best') {
-      const swing = shownExp.evalAfter - shownExp.evalBefore;
-      if (swing >= 120 || (shownExp.evalBefore <= 50 && shownExp.evalAfter >= 150)) cls = 'great';
-    }
+    const cls = liveQualityClass({
+      cls: shownExp.cls,
+      cpl: shownExp.cpl,
+      evalBefore: shownExp.evalBefore,
+      evalAfter: shownExp.evalAfter,
+      knownOpening: isKnownOpeningPosition(replay.positions[shownPly] ?? ''),
+    });
     const marker = qualityMarkerFor(cls);
     if (!marker) return null;
     return { square: move.uci.slice(2, 4), cls, label: marker.label, color: marker.color };
   })();
-  const activeQualityBadge = activeReviewBadge ?? liveMoveBadge;
+  const activeQualityBadge = settings.evalSymbols ? activeReviewBadge ?? liveMoveBadge : null;
   const reviewMarkers: BoardMarker[] = activeQualityBadge
     ? [
         {
@@ -1570,7 +1655,9 @@ export function Play({
           <p className="page-subtitle">
             {selfPlay
               ? 'Two-player local game. You control both White and Black on this device.'
-              : legend
+              : legend?.isCoach && coachOpening
+                ? `Coach Fen plays ${coachOpening.name} against you (${sideName(coachOpening.side)}) and explains the plan move by move. The opening follows a curated book, then normal Maia and Stockfish play takes over.`
+                : legend
                 ? `A stylised legend bot: it opens with ${legend.name}'s signature lines, then plays with Maia-3 human move predictions and a Stockfish quality check at the bot strength of about ${legend.strength} Elo.`
                 : `${customBlendName ? `${customBlendName}: ` : ''}${blend.style.summary} Every bot move combines Maia-3 human move predictions at the blended Elo, the players' learned history, and a Stockfish quality check for the chosen difficulty.`}
           </p>
@@ -1616,9 +1703,6 @@ export function Play({
                         <Badge tone="green">{effectiveElo} Elo</Badge>
                       </>
                     )}
-                    <span className="live-accuracy" title="Live accuracy from the moves played so far, using the same Stockfish formula as the game review">
-                      Accuracy {botAccuracy === null ? '—' : `${botAccuracy.toFixed(1)}%`}
-                    </span>
                     {selfPlay ? (
                       <span className="player-bar-hint">Both sides are yours</span>
                     ) : legend ? (
@@ -1636,11 +1720,14 @@ export function Play({
                     {state.botColor === 'w' ? 'White' : 'Black'} ·{' '}
                     {selfPlay
                       ? 'You control both sides'
-                      : legend
+                      : legend?.isCoach && coachOpening
+                        ? `${coachOpening.name} · Coach Fen plays ${sideName(coachOpening.side)} · ${opponentBook.positionsCount.toLocaleString()} book positions`
+                        : legend
                         ? `${legend.years} · ${legend.lines.length} signature opening lines · ${opponentBook.positionsCount.toLocaleString()} book positions`
                         : `${activeShares.length + activeLegendShares.length ? `${activeShares.length + activeLegendShares.length} player blend` : 'Maia baseline, no imported history'} · ${blend.book.positionsCount.toLocaleString()} book positions`}
                   </span>
                 </div>
+                {settings.accuracyMeters && <AccuracyMeter accuracy={botAccuracy} />}
                 <button
                   type="button"
                   className="icon-btn play-fs-btn"
@@ -1652,17 +1739,30 @@ export function Play({
                 </button>
               </div>
 
-              <div className="move-balloon-slot">
+              <div className={`move-balloon-slot${explanationCollapsed ? ' is-collapsed' : ''}`}>
                 <MoveExplanationBalloon
                   explanationView={explanationView}
                   selfPlay={selfPlay}
                   botColor={state.botColor}
                   botName={botName}
-                  tacticsOpen={currentMovePly >= 1 && tacticsPly === currentMovePly}
+                  botPortrait={botPortrait}
+                  botAccent={botAccent}
+                  showSurface={settings.surfaceIdea}
+                  showDeeper={settings.deeperIdea}
+                  onToggleSurface={() => updateSettings({ surfaceIdea: !settings.surfaceIdea })}
+                  onToggleDeeper={() => updateSettings({ deeperIdea: !settings.deeperIdea })}
+                  collapsed={explanationCollapsed}
+                  onToggleCollapsed={() => setExplanationCollapsed((value) => !value)}
+                  tacticsOpen={tacticsOpen}
                   onToggleTactics={() => {
                     if (currentMovePly < 1) return;
                     setTacticsPly((current) => (current === currentMovePly ? null : currentMovePly));
                   }}
+                  tacticsPly={tacticsPly}
+                  tacticsMove={tacticsMove}
+                  tacticsLoading={tacticsLoading}
+                  tacticsReport={tacticsForPly}
+                  tacticsError={tacticsError}
                   threatsOpen={threatsOpen}
                   threatPly={threatPly}
                   onToggleThreats={() => setThreatsPly((current) => (current === threatPly ? null : threatPly))}
@@ -1671,17 +1771,18 @@ export function Play({
                   onClose={() => {
                     setExplainPly(null);
                     setThreatsPly(null);
+                    setTacticsPly(null);
                   }}
                 />
               </div>
 
               <div className="play-board-holder">
                 <div className="play-board-stage">
-                  <div className={`play-board-main${showEval ? ' has-eval' : ''}`}>
+                  <div className={`play-board-main${showEval ? ' has-eval' : ''}${settings.positionFactors ? ' has-factors' : ''}`}>
                     {showEval && (
                       <EvalBar label={evalView.label} pct={evalView.pct} whiteOnTop={whiteOnTop} title="Stockfish 19 evaluation from White's view, depth 8" />
                     )}
-                    {showEval && <PositionFactors factors={positionFactors.factors} />}
+                    {settings.positionFactors && <PositionFactors factors={positionFactors.factors} />}
                     <div className="play-board-canvas">
                     <Board
                       fen={displayFen}
@@ -1745,9 +1846,6 @@ export function Play({
                   <div className="player-bar-name">
                     <strong>You</strong>
                     <Badge tone="neutral">{state.playerColor === 'w' ? 'White' : 'Black'}</Badge>
-                    <span className="live-accuracy" title="Live accuracy from the moves played so far, using the same Stockfish formula as the game review">
-                      Accuracy {playerAccuracy === null ? '—' : `${playerAccuracy.toFixed(1)}%`}
-                    </span>
                     {!selfPlay && live && state.turn === state.botColor && state.premove && (
                       <Badge tone="amber">Premove queued: {state.premove.from}–{state.premove.to}</Badge>
                     )}
@@ -1764,6 +1862,7 @@ export function Play({
                         : 'Make a move to start'} · no clock
                   </span>
                 </div>
+                {settings.accuracyMeters && <AccuracyMeter accuracy={playerAccuracy} />}
               </div>
             </div>
             </div>
@@ -1773,6 +1872,12 @@ export function Play({
               setFlipped={setFlipped}
               showEval={showEval}
               setShowEval={setShowEval}
+              positionFactors={settings.positionFactors}
+              onTogglePositionFactors={() => updateSettings({ positionFactors: !settings.positionFactors })}
+              evalSymbols={settings.evalSymbols}
+              onToggleEvalSymbols={() => updateSettings({ evalSymbols: !settings.evalSymbols })}
+              accuracyMeters={settings.accuracyMeters}
+              onToggleAccuracyMeters={() => updateSettings({ accuracyMeters: !settings.accuracyMeters })}
               legend={legend}
               showTopMoves={showTopMoves}
               setShowTopMoves={setShowTopMoves}
@@ -1794,15 +1899,9 @@ export function Play({
               setCustomBotMove={setCustomBotMove}
             />
 
-            {showEval && <PositionFactors factors={positionFactors.factors} className="play-fs-factors" />}
+            {settings.positionFactors && <PositionFactors factors={positionFactors.factors} className="play-fs-factors" />}
 
             <PlayExtrasCards
-              tacticsPly={tacticsPly}
-              setTacticsPly={setTacticsPly}
-              tacticsMove={tacticsMove}
-              tacticsLoading={tacticsLoading}
-              tacticsForPly={tacticsForPly}
-              tacticsError={tacticsError}
               legend={legend}
               showTopMoves={showTopMoves}
               setShowTopMoves={setShowTopMoves}
@@ -1894,11 +1993,14 @@ export function Play({
             setBlendInfoOpen={setBlendInfoOpen}
             legend={legend}
             legendBook={legendBook}
+            coachOpening={coachOpening}
+            coachUpdate={coachUpdate}
+            coachOpeningId={coachOpeningId}
+            onChangeCoachOpening={changeCoachOpening}
+            onRetryCoach={retryCoachOpening}
             difficulty={difficulty}
             setDifficulty={setDifficulty}
             effectiveElo={effectiveElo}
-            baseElo={baseElo}
-            baseUsed={baseUsed}
             baseSummary={baseSummary}
             blend={blend}
             activeShares={activeShares}
@@ -1960,7 +2062,6 @@ export function Play({
         difficulty={difficulty}
         effectiveElo={effectiveElo}
         legend={legend}
-        baseUsed={baseUsed}
         baseSummary={baseSummary}
         botInfo={botInfo}
         review={review}

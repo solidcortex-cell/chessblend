@@ -34,6 +34,8 @@ export interface ActiveGame {
   lastMove: { from: string; to: string } | null;
   botName: string;
   legendId: string | null;
+  /** Opening chosen for Coach Fen, e.g. "sicilian". */
+  coachOpeningId?: string;
   selectedBotId: string;
   activeBotName: string | null;
   config: BlendConfig;
@@ -144,6 +146,7 @@ export function sanitizeActiveGame(raw: unknown): ActiveGame | null {
     lastMove,
     botName: typeof r.botName === 'string' && r.botName ? r.botName : 'Bot',
     legendId: typeof r.legendId === 'string' ? r.legendId : null,
+    ...(typeof r.coachOpeningId === 'string' && r.coachOpeningId ? { coachOpeningId: r.coachOpeningId } : {}),
     selectedBotId: typeof r.selectedBotId === 'string' ? r.selectedBotId : '',
     activeBotName: typeof r.activeBotName === 'string' ? r.activeBotName : null,
     config: { ...(configName ? { name: configName } : {}), accounts, legends, tcInfluence },

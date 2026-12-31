@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { AppProvider, useApp } from './state/AppContext';
+import { unlockSounds } from './lib/sounds';
 import type { NavOptions, PageId } from './nav';
 import { Dashboard } from './pages/Dashboard';
 import { Players } from './pages/Players';
@@ -74,6 +75,18 @@ function Shell() {
   const [page, setPage] = useState<PageId>(() => parseHash() ?? 'dashboard');
   const [navOptions, setNavOptions] = useState<NavOptions>({});
   const [navSeq, setNavSeq] = useState(0);
+
+  // Browsers allow audio only after a user gesture. Prepare the audio context on
+  // the first click or key press so later bot moves can play their sounds.
+  useEffect(() => {
+    const unlock = () => unlockSounds();
+    window.addEventListener('pointerdown', unlock, { once: true, capture: true });
+    window.addEventListener('keydown', unlock, { once: true, capture: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock, true);
+      window.removeEventListener('keydown', unlock, true);
+    };
+  }, []);
 
   useEffect(() => {
     const onHash = () => {
@@ -223,7 +236,7 @@ function Shell() {
               {page === 'history' && <HistoryPage onNavigate={navigate} />}
               {page === 'playbot' && <PlayBot onNavigate={navigate} />}
               {page === 'aivai' && <AiVsAi onNavigate={navigate} />}
-              {page === 'board' && <AnalysisBoard />}
+              {page === 'board' && <AnalysisBoard initialHistoryGameId={navOptions.historyGameId} />}
               {page === 'scout' && <Scout initialAccountId={navOptions.accountId} initialTab={navOptions.scoutTab} onNavigate={navigate} />}
               {page === 'analysis' && <Analysis />}
               {page === 'settings' && <Settings onNavigate={navigate} />}
