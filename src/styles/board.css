@@ -2,7 +2,6 @@
 .cb-board-wrap { width: 100%; max-width: 720px; margin: 0 auto; position: relative; container-type: inline-size; }
 .cb-board { position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: 1.0714%; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; background: linear-gradient(180deg, #8b5a2b 0%, #5c3a1a 100%); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 24px 60px rgba(0, 0, 0, 0.5); transition: transform 0.55s cubic-bezier(.2, .8, .2, 1); }
 .cb-board.is-interactive { cursor: pointer; }
-.cb-board.is-annotating { cursor: crosshair; }
 /* Board colours and frame geometry follow the supplied 560x560 board SVG: a
    20/560 wooden frame (3.5714%) around the square field, with the file and
    rank coordinates printed on the frame. */

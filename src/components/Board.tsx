@@ -61,8 +61,6 @@ function BookMarkerIcon() {
   );
 }
 
-export type AnnotationTool = 'move' | 'arrow' | 'highlight';
-
 interface BoardProps {
   fen: string;
   orientation: Color;
@@ -77,8 +75,6 @@ interface BoardProps {
   coordinates?: boolean;
   animations?: boolean;
   interactive?: boolean;
-  /** Active annotation tool. In 'arrow' or 'highlight' mode, left clicks and drags draw marks instead of moving pieces. */
-  annotationTool?: AnnotationTool;
   size?: 'play' | 'viewer' | 'hero';
   arrows?: BoardArrow[];
   markers?: BoardMarker[];
@@ -157,7 +153,6 @@ export function Board({
   coordinates = true,
   animations = true,
   interactive = true,
-  annotationTool = 'move',
   size = 'play',
   arrows: externalArrows,
   markers,
@@ -175,7 +170,6 @@ export function Board({
   const [dragSource, setDragSource] = useState<string | null>(null);
   const dragRef = useRef<{ square: string; x: number; y: number; dragging: boolean; pointerId: number } | null>(null);
   const rightRef = useRef<{ square: string; pointerId: number } | null>(null);
-  const annotRef = useRef<{ square: string; pointerId: number; mode: 'arrow' | 'highlight' } | null>(null);
   const highlightRef = useRef<{ square: string; pointerId: number } | null>(null);
   const [rightPreview, setRightPreview] = useState<{ from: string; to: string } | null>(null);
   const [userArrows, setUserArrows] = useState<BoardArrow[]>([]);
@@ -320,15 +314,32 @@ export function Board({
 
   const toggleArrow = (from: string, to: string) => {
     setUserArrows((prev) => {
-      const exists = prev.some((a) => a.from === from && a.to === to && !a.color);
-      if (exists) return prev.filter((a) => !(a.from === from && a.to === to && !a.color));
-      return [...prev.filter((a) => !(a.from === from && a.to === to && !a.color)), { from, to }];
+      const index = prev.findIndex((a) => a.from === from && a.to === to && !a.color);
+      if (index >= 0) return prev.filter((_, i) => i !== index);
+      return [...prev, { from, to }];
     });
+  };
+
+  /** Stop any drag, arrow or highlight gesture owned by this pointer. */
+  const cancelPointer = (pointerId: number) => {
+    if (rightRef.current?.pointerId === pointerId) {
+      rightRef.current = null;
+      setRightPreview(null);
+    }
+    if (dragRef.current?.pointerId === pointerId) {
+      dragRef.current = null;
+      setGhost(null);
+      setDragSource(null);
+    }
+    if (highlightRef.current?.pointerId === pointerId) highlightRef.current = null;
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
     if (target.closest('[data-promotion-modal]')) return;
+    // A mouse uses the same pointer id for every button, so a new press must
+    // end any gesture left over from the other button.
+    cancelPointer(e.pointerId);
     if (e.button === 2) {
       e.preventDefault();
       const square = findSquareAt(e.clientX, e.clientY);
@@ -346,19 +357,6 @@ export function Board({
       return;
     }
     if (e.button !== 0) return;
-    if (interactive && annotationTool !== 'move') {
-      const square = findSquareAt(e.clientX, e.clientY);
-      if (!square) return;
-      e.preventDefault();
-      try {
-        rootRef.current?.setPointerCapture(e.pointerId);
-      } catch {
-        /* synthetic or already-released pointer */
-      }
-      annotRef.current = { square, pointerId: e.pointerId, mode: annotationTool };
-      if (annotationTool === 'arrow') setRightPreview({ from: square, to: square });
-      return;
-    }
     const square = findSquareAt(e.clientX, e.clientY);
     if (!square) {
       if (interactive) setSelected(null);
@@ -397,14 +395,7 @@ export function Board({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (annotRef.current) {
-      if (annotRef.current.mode === 'arrow') {
-        const target = findSquareAt(e.clientX, e.clientY);
-        setRightPreview({ from: annotRef.current.square, to: target ?? annotRef.current.square });
-      }
-      return;
-    }
-    if (rightRef.current) {
+    if (rightRef.current?.pointerId === e.pointerId) {
       const target = findSquareAt(e.clientX, e.clientY);
       setRightPreview({ from: rightRef.current.square, to: target ?? rightRef.current.square });
       return;
@@ -429,34 +420,23 @@ export function Board({
   const finishPointer = (e: React.PointerEvent<HTMLDivElement>) => {
     if (highlightRef.current) {
       const { square, pointerId } = highlightRef.current;
-      highlightRef.current = null;
       if (e.pointerId !== pointerId) return;
+      highlightRef.current = null;
       const to = findSquareAt(e.clientX, e.clientY);
       if (to === square) toggleHighlight(square);
       return;
     }
-    if (annotRef.current) {
-      const { square: from, mode } = annotRef.current;
-      annotRef.current = null;
-      setRightPreview(null);
-      const to = findSquareAt(e.clientX, e.clientY);
-      if (mode === 'highlight') {
-        if (to) toggleHighlight(from);
-      } else if (to && to !== from) {
-        toggleArrow(from, to);
-      }
-      return;
-    }
     if (rightRef.current) {
-      const { square: from } = rightRef.current;
+      const { square: from, pointerId } = rightRef.current;
+      if (e.pointerId !== pointerId) return;
       const to = findSquareAt(e.clientX, e.clientY);
       setRightPreview(null);
       rightRef.current = null;
-      if (to && to !== from) {
-        toggleArrow(from, to);
-      } else {
+      if (to === from) {
         // A plain right-click clears every arrow and marker.
         clearAllAnnotations();
+      } else if (to) {
+        toggleArrow(from, to);
       }
       return;
     }
@@ -471,16 +451,6 @@ export function Board({
     const to = findSquareAt(e.clientX, e.clientY);
     if (to && to !== from) attemptMove(from, to);
     else setSelected(null);
-  };
-
-  const cancelPointer = () => {
-    rightRef.current = null;
-    annotRef.current = null;
-    highlightRef.current = null;
-    setRightPreview(null);
-    dragRef.current = null;
-    setGhost(null);
-    setDragSource(null);
   };
 
   const orientationWhite = orientation === 'w';
@@ -503,14 +473,14 @@ export function Board({
     <div className={`cb-board-wrap cb-board-${size} ${className}`}>
       <div
         ref={rootRef}
-        className={`cb-board ${interactive ? 'is-interactive' : 'is-static'} ${annotationTool !== 'move' ? 'is-annotating' : ''} ${
+        className={`cb-board ${interactive ? 'is-interactive' : 'is-static'} ${
           specialAnimation ? `is-special is-special-${specialAnimation.kind}` : ''
         }`}
         data-board-root
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={finishPointer}
-        onPointerCancel={cancelPointer}
+        onPointerCancel={(e) => cancelPointer(e.pointerId)}
         onContextMenu={(e) => e.preventDefault()}
         onDragStart={(e) => e.preventDefault()}
       >

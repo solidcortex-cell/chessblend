@@ -213,25 +213,6 @@ export function Play({
   const resultDelayRef = useRef(false);
   const resultReadyAtRef = useRef(0);
 
-  /**
-   * Open the post-game review dialog at once for a resignation or other
-   * non-move ending. A move that ends the game waits until it is graded and
-   * any special animation has finished, with a 2 second minimum for checkmate
-   * so the board badge is visible.
-   */
-  const openResultAfterGameEnd = (termination: Termination, afterMove = false) => {
-    const minimumDelay = termination === 'checkmate' ? 2000 : 0;
-    resultDelayRef.current = afterMove;
-    resultReadyAtRef.current = Date.now() + minimumDelay;
-    if (!afterMove && minimumDelay === 0) {
-      setResultPending(false);
-      setShowResult(true);
-      return;
-    }
-    setShowResult(false);
-    setResultPending(true);
-  };
-
   const commit = (next: PlayState) => {
     stateRef.current = next;
     setState(next);
@@ -268,6 +249,26 @@ export function Play({
     }, SPECIAL_ANIMATION_MS);
   }, []);
 
+  /**
+   * Open the post-game review dialog at once for a resignation or other
+   * non-move ending. A move that ends the game waits until it is graded and
+   * any special animation has finished, with a 2 second minimum for checkmate
+   * so the board badge is visible.
+   */
+  const openResultAfterGameEnd = (termination: Termination, afterMove = false) => {
+    clearSpecialAnimation();
+    const minimumDelay = termination === 'checkmate' ? 2000 : 0;
+    resultDelayRef.current = afterMove;
+    resultReadyAtRef.current = Date.now() + minimumDelay;
+    if (!afterMove && minimumDelay === 0) {
+      setResultPending(false);
+      setShowResult(true);
+      return;
+    }
+    setShowResult(false);
+    setResultPending(true);
+  };
+
   // More than five arrows on the board play the "just gonna castle" voice clip once.
   const handleUserArrowCount = useCallback(
     (count: number) => {
@@ -285,7 +286,7 @@ export function Play({
 
   /** Preview all three special animations one after another on the board. */
   const toggleExample = () => {
-    if (exampleIndex !== null) {
+    if (exampleTimerRef.current !== null) {
       clearSpecialAnimation();
       return;
     }
@@ -345,6 +346,7 @@ export function Play({
     setViewPly(null);
     setShowResult(false);
     setResultPending(false);
+    clearSpecialAnimation();
     setMovesOpen(true);
     setFlipped(false);
     setResignOpen(false);
@@ -1715,6 +1717,7 @@ export function Play({
     const key = `${state.token}:${latestGradedPly}`;
     if (specialPlyRef.current === key) return;
     specialPlyRef.current = key;
+    cancelExamplePreview();
     if (!specialAnimations) return;
     const exp = explanations[latestGradedPly];
     const move = state.moves[latestGradedPly - 1];
@@ -1729,7 +1732,6 @@ export function Play({
     });
     const next = pickSpecialAnimation({ cls, fenBefore, uci: move.uci });
     if (!next) return;
-    cancelExamplePreview();
     triggerSpecialAnimation(next);
     if (next.kind === 'brilliant') playBrilliantMove(settings.sound);
   }, [specialAnimations, latestGradedPly, state.token, state.moves, explanations, replay.positions, triggerSpecialAnimation, cancelExamplePreview, settings.sound]);
