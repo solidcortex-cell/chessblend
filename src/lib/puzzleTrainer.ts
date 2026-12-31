@@ -2,6 +2,7 @@ import { Chess } from 'chess.js';
 import rawPool from '../data/puzzlePool.json';
 import type { Color, MoveClass } from '../types';
 import { replayUcisToSan, uciToMove } from './chess';
+import { CHESS_PRINCIPLE_LABEL, principleForMove } from './explain';
 
 export type PuzzleTier = 'beginner' | 'hard' | 'grandmaster';
 export type PuzzleSource = 'open-pgn' | 'lichess-daily' | 'personal' | 'breakthrough';
@@ -386,4 +387,15 @@ export function puzzleTitle(puzzle: TrainerPuzzle): string {
   if (puzzle.personal) return `Your move ${puzzle.personal.moveLabel}`;
   if (puzzle.tier) return `${TIER_META[puzzle.tier].label} puzzle`;
   return 'Chess puzzle';
+}
+
+/** Label of the chess principle behind the puzzle's first solution move. */
+export function puzzlePrinciple(puzzle: Pick<TrainerPuzzle, 'fen' | 'solution'>): string | null {
+  const uci = puzzle.solution[0];
+  if (!uci) return null;
+  const parts = puzzle.fen.split(' ');
+  const fullmove = Math.max(1, Math.trunc(Number(parts[5])) || 1);
+  const ply = (fullmove - 1) * 2 + (parts[1] === 'b' ? 2 : 1);
+  const key = principleForMove(puzzle.fen, uci, ply);
+  return key ? CHESS_PRINCIPLE_LABEL[key] : null;
 }

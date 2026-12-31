@@ -4,7 +4,7 @@ import {
   verifyBreakthroughLines,
   MAX_BREAKTHROUGH_PUZZLES,
 } from '../src/lib/breakthroughPuzzles';
-import { isLegalSolution, type TrainerPuzzle } from '../src/lib/puzzleTrainer';
+import { isLegalSolution, puzzlePrinciple, type TrainerPuzzle } from '../src/lib/puzzleTrainer';
 import { applySolverMove, initialSolverState } from '../src/lib/puzzleSolver';
 import { replayMoves } from '../src/lib/chess';
 import type {
@@ -154,6 +154,7 @@ describe('Breakthrough Puzzles analysis', () => {
     expect(puzzle.themes).toEqual(expect.arrayContaining(['breakthrough', 'stalemate', 'lowQuality', 'longThink', 'backtracking']));
     expect(puzzle.breakthrough?.opponent).toBe('Rival');
     expect(puzzle.sourceUrl).toBe('https://lichess.org/stuck');
+    expect(puzzlePrinciple(puzzle)).toBe('Control the centre');
 
     // Before engine verification, only the stored best move for the puzzle position is shown.
     expect(puzzle.solution).toEqual(['e2e4']);
@@ -224,6 +225,14 @@ describe('Breakthrough Puzzles analysis', () => {
     expect(first.solution).toEqual(['g1f3']);
     expect(first.san).toEqual(['Nf3']);
     expect(isLegalSolution(first.fen, first.solution)).toBe(true);
+    expect(puzzlePrinciple(first)).toBe('Development');
+    expect(puzzlePrinciple({ fen: first.fen, solution: [] })).toBeNull();
+    expect(puzzlePrinciple({ fen: first.fen, solution: ['e2e5'] })).toBeNull();
+    // Black to move at fullmove 9 is ply 18, which is still an opening move.
+    const blackToMove = (fullmove: number) => `1n2k3/8/8/8/8/8/8/4K3 b - - 0 ${fullmove}`;
+    expect(puzzlePrinciple({ fen: blackToMove(9), solution: ['b8c6'] })).toBe('Development');
+    // At fullmove 10, the same move is ply 20, which is no longer an opening move.
+    expect(puzzlePrinciple({ fen: blackToMove(10), solution: ['b8c6'] })).toBe('Control the centre');
 
     // Engine analysis from the puzzle position supplies the continuation.
     const [verifiedFirst] = await verifyBreakthroughLines([first], async (fen) => {

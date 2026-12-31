@@ -11,6 +11,7 @@ import type { BoardArrow } from './Board';
 import { Board } from './Board';
 import { Badge, Button, Modal } from './ui';
 import {
+  puzzlePrinciple,
   puzzleTitle,
   themeLabel,
   TIER_META,
@@ -126,16 +127,17 @@ export function PuzzleTrainerModal({
   if (puzzle.breakthrough) {
     metaTags.push(puzzle.breakthrough.kind === 'stalemate' ? 'Stalemate position' : 'Slippage point');
     for (const pattern of puzzle.breakthrough.patterns) metaTags.push(pattern);
-    metaTags.push(`${sideName(puzzle.side)} to move`);
   } else if (puzzle.personal) {
     metaTags.push(CLASS_LABEL[puzzle.personal.cls] ?? puzzle.personal.cls);
     if (puzzle.personal.missedWin) metaTags.push('Missed win');
   } else {
     if (puzzle.tier) metaTags.push(TIER_META[puzzle.tier].label);
     if (puzzle.rating) metaTags.push(`${puzzle.rating} rated`);
-    metaTags.push(`${sideName(puzzle.side)} to move`);
     for (const theme of puzzle.themes.slice(0, 3)) metaTags.push(themeLabel(theme));
   }
+  const principle = puzzlePrinciple(puzzle);
+  if (principle) metaTags.push(`Principle: ${principle}`);
+  metaTags.push(`${sideName(puzzle.side)} to move`);
 
   const footer = (
     <>
