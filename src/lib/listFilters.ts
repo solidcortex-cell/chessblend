@@ -58,7 +58,7 @@ export function filterHistoryGames(games: HistoryGame[], query: string, result: 
 }
 
 export function filterSavedBots(bots: SavedBot[], query: string): SavedBot[] {
-  return bots.filter((bot) => matchesQuery(query, bot.name, bot.config.name ?? '', bot.difficulty));
+  return bots.filter((bot) => matchesQuery(query, bot.name, bot.config.name ?? ''));
 }
 
 export function filterAccounts(accounts: PlayerAccount[], query: string, platform: PlatformFilter): PlayerAccount[] {

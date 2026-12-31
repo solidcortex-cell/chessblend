@@ -90,6 +90,23 @@ describe('Coach Fen data', () => {
       expect(isCoachBookPosition(opening, opening.side === 'w' ? 'b' : 'w', START_FEN)).toBe(false);
     }
   });
+
+  it('keeps corrected training tips accurate', () => {
+    const french = getCoachOpening('french')!;
+    expect(french.tips.Qb6).toMatch(/c5 pawn blocks the diagonal to d4/);
+    expect(french.keyIdeas.join(' ')).not.toMatch(/Strike at d4 with \.\.\.c5, \.\.\.Nc6 and \.\.\.Qb6/);
+
+    const classical = getCoachOpening('french-classical')!;
+    expect(classical.tips.gxf6).toMatch(/Black doubled f-pawns/);
+    expect(classical.tips.gxf6).not.toMatch(/White doubled f-pawns/);
+    expect(classical.tips.Qb6).toMatch(/c5 pawn blocks the diagonal to d4/);
+    expect(classical.keyIdeas.join(' ')).not.toMatch(/Qb6 and \.\.\.c5 to pile up pressure on d4/);
+
+    const caro = getCoachOpening('caro-kann')!;
+    expect(caro.tips.Qb6).toMatch(/c5 pawn blocks the diagonal to d4/);
+    expect(caro.tips.Bg4).not.toMatch(/Pin the knight on f3/);
+    expect(caro.tips.Bg4).toMatch(/attacks? the queen on d1/);
+  });
 });
 
 describe('Coach Fen lesson updates', () => {

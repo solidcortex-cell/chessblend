@@ -284,6 +284,21 @@ describe('Chess Wrapped report', () => {
     expect(report.topTimeClass).toBe('rapid');
   });
 
+  it('does not name a nemesis when repeated rivals and openings never troubled the player', () => {
+    const win1 = makeGame({ id: 'w1', recordId: 'rw1', opponent: 'Rival', result: 'win', opening: 'Italian Game' });
+    const win2 = makeGame({
+      id: 'w2',
+      recordId: 'rw2',
+      opponent: 'Rival',
+      result: 'win',
+      opening: 'Italian Game',
+      date: Date.UTC(2025, 3, 10),
+    });
+    const report = buildChessWrapped(makeAccount([win1, win2]), filter);
+    expect(report.nemesis.opponent).toBeNull();
+    expect(report.nemesis.opening).toBeNull();
+  });
+
   it('uses a results-only metric and returns empty moments when data is missing', () => {
     const win = makeGame({ id: 'g1', recordId: 'r1', opponent: 'Equal', opponentRating: 1500, playerRating: 1500, result: 'win' });
     const loss = makeGame({ id: 'g2', recordId: 'r2', opponent: 'Equal', opponentRating: 1500, playerRating: 1500, result: 'loss' });

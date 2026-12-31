@@ -178,9 +178,12 @@ export function ChessWrapped({
             <span><strong>{Math.round(report.scorePct)}%</strong>Score</span>
           </div>
           <p className="wrapped-body wrapped-cover-line">
-            Your chess story in eight chapters: personality, identity, comebacks, upsets, rivals, mistakes and your
-            detailed performance metric.
+            Your chess story in seven chapters: style, identity, comebacks, upsets, rivals, mistakes and a performance
+            score built from this sample.
           </p>
+          {report.gameCount < 5 && (
+            <p className="wrapped-note"><TriangleAlert size={13} /> Small sample: {report.gameCount} game{report.gameCount === 1 ? '' : 's'}. Treat these chapters as a first look.</p>
+          )}
         </>
       );
       break;
@@ -206,7 +209,7 @@ export function ChessWrapped({
                 </div>
               </div>
               <p className="wrapped-legend-caption">
-                You play like <strong>{a.legend}</strong> ({a.legendYears}), the model player for this style.
+                Your style in this sample is closest to <strong>{a.legend}</strong> ({a.legendYears}), the model player for this style. It is a best fit, not a direct comparison.
               </p>
               <div className="wrapped-chip-row">
                 <Badge tone="purple">Model: {a.legend}</Badge>
@@ -283,7 +286,7 @@ export function ChessWrapped({
               <h3>You took down a higher-rated opponent</h3>
               <p className="wrapped-body">
                 You beat <strong>{u.opponent}</strong> (rated {u.opponentRating}) while you were rated {u.playerRating}.
-                That is a rating gap of <strong>{u.ratingGap} points</strong> in your favour.
+                The opponent was <strong>{u.ratingGap} points</strong> higher rated.
               </p>
               <div className="wrapped-fact-grid">
                 <div><span>Rating gap</span><strong>+{u.ratingGap}</strong></div>
@@ -332,17 +335,20 @@ export function ChessWrapped({
               )}
               {n.opening && (
                 <div className="wrapped-callout">
-                  <span className="wrapped-mini-label">Opening that hurts you</span>
+                  <span className="wrapped-mini-label">Lowest-scoring opening in this sample</span>
                   <strong>{n.opening.name}{n.opening.eco ? ` (${n.opening.eco})` : ''}</strong>
                   <p>
                     With {n.opening.color === 'w' ? 'White' : 'Black'}: {n.opening.games} game{n.opening.games === 1 ? '' : 's'},{' '}
                     {n.opening.wins}W {n.opening.draws}D {n.opening.losses}L · score {Math.round(n.opening.scorePct)}%.
                   </p>
+                  {n.opening.games < 5 && (
+                    <p className="wrapped-small">Small sample: {n.opening.games} game{n.opening.games === 1 ? '' : 's'}. This is a lead, not proof that the opening causes the losses.</p>
+                  )}
                 </div>
               )}
             </>
           ) : (
-            <EmptyChapter text="No opponent or opening has appeared at least twice in this sample yet, so a nemesis cannot be named." />
+            <EmptyChapter text="No repeated opponent or opening in this sample has scored you below 50%, so a nemesis cannot be named." />
           )}
         </>
       );
@@ -361,12 +367,13 @@ export function ChessWrapped({
                 {m.cls === 'blunder' ? 'was your costliest blunder' : 'was your costliest move'}
               </h3>
               <p className="wrapped-body">
-                In the {m.opening} against <strong>{m.opponent}</strong>, Stockfish dropped your evaluation from{' '}
-                <strong>{formatEval(m.evalBefore)}</strong> to <strong>{formatEval(m.evalAfter)}</strong>. That cost about{' '}
-                <strong>{m.cpl >= 1000 ? 'a forced result' : pawnText(m.cpl)}</strong>.
+                In the {m.opening} against <strong>{m.opponent}</strong>, Stockfish’s evaluation for you fell from{' '}
+                <strong>{formatEval(m.evalBefore)}</strong> to <strong>{formatEval(m.evalAfter)}</strong>. The move cost about{' '}
+                <strong>{m.cpl >= 1000 ? '10 or more pawns of value' : pawnText(m.cpl)}</strong>. Replay the game and find the
+                better move.
               </p>
               <div className="wrapped-fact-grid">
-                <div><span>Cost</span><strong>{Math.round(m.cpl)} cp</strong></div>
+                <div><span>Cost</span><strong>{(m.cpl / 100).toFixed(1)} pawns</strong></div>
                 <div><span>Evaluation</span><strong>{formatEval(m.evalBefore)} → {formatEval(m.evalAfter)}</strong></div>
                 <div><span>Game result</span><strong>{m.result === 'win' ? 'Win' : m.result === 'draw' ? 'Draw' : 'Loss'}</strong></div>
                 <div><span>Date</span><strong>{formatDate(m.date || 0)}</strong></div>
@@ -384,7 +391,7 @@ export function ChessWrapped({
       const p = report.performance;
       body = (
         <>
-          <span className="wrapped-kicker"><Activity size={14} /> Chapter 7 · Performance metric</span>
+          <span className="wrapped-kicker"><Activity size={14} /> Chapter 7 · Performance score</span>
           <div className="wrapped-score-row">
             <div
               className="wrapped-score-ring"
@@ -415,7 +422,7 @@ export function ChessWrapped({
                 </strong>
                 <p>
                   {split.analyzedGames > 0
-                    ? `${split.analyzedGames} of ${split.games} game${split.games === 1 ? '' : 's'} analyzed · ACPL ${Math.round(split.acpl ?? 0)} cp`
+                    ? `${split.analyzedGames} of ${split.games} game${split.games === 1 ? '' : 's'} analyzed · average loss ${((split.acpl ?? 0) / 100).toFixed(2)} pawns per move`
                     : split.games === 0
                       ? `No ${split.label} games in this filter`
                       : `No analyzed ${split.label} game${split.games === 1 ? '' : 's'} yet`}
@@ -432,9 +439,9 @@ export function ChessWrapped({
             <div><span>Analyzed games</span><strong>{p.analyzedGames} / {report.gameCount}</strong></div>
             <div><span>Your moves analyzed</span><strong>{p.analyzedMoves}</strong></div>
             <div><span>Overall accuracy</span><strong>{p.accuracy !== null ? `${Math.round(p.accuracy)}%` : 'Not analyzed'}</strong></div>
-            <div><span>Average centipawn loss</span><strong>{p.acpl !== null ? `${Math.round(p.acpl)} cp` : 'Not analyzed'}</strong></div>
-            <div><span>Best-move rate</span><strong>{p.bestMoveRate !== null ? `${Math.round(p.bestMoveRate)}%` : 'Not analyzed'}</strong></div>
-            <div><span>Estimated performance</span><strong>{p.estElo !== null ? `${Math.round(p.estElo)} Elo` : 'Not analyzed'}</strong></div>
+            <div><span>Average loss per move</span><strong>{p.acpl !== null ? `${(p.acpl / 100).toFixed(2)} pawns` : 'Not analyzed'}</strong></div>
+            <div><span>Stockfish top move rate</span><strong>{p.bestMoveRate !== null ? `${Math.round(p.bestMoveRate)}%` : 'Not analyzed'}</strong></div>
+            <div><span>Estimated Elo from moves</span><strong>{p.estElo !== null ? `${Math.round(p.estElo)} Elo` : 'Not analyzed'}</strong></div>
           </div>
 
           <div className="wrapped-breakdown">
@@ -466,6 +473,7 @@ export function ChessWrapped({
 
           <details className="wrapped-method">
             <summary>How this score is calculated</summary>
+            <p className="wrapped-small">This score is for fun and review. It is not a rating, a prediction, or proof of skill. Small samples are less reliable.</p>
             <ul>
               {p.methodology.map((line, i) => (
                 <li key={i}>{line}</li>

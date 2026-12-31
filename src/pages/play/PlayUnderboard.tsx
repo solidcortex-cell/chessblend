@@ -7,13 +7,20 @@ import {
   Info,
   Lightbulb,
   LoaderCircle,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { AccuracyToggle } from '../../components/AccuracyMeter';
 import { EvalSymbolsToggle, EvalToggle, PositionFactorsToggle } from '../../components/BoardEval';
 import { Button } from '../../components/ui';
 import type { LegendBot } from '../../data/legends';
 import type { TopHint } from '../../lib/topMoves';
-import type { PlayState } from './playCore';
+import {
+  BOARD_ZOOM_MAX,
+  BOARD_ZOOM_MIN,
+  boardZoomPercent,
+  type PlayState,
+} from './playCore';
 
 export interface PlayUnderboardProps {
   setFlipped: Dispatch<SetStateAction<boolean>>;
@@ -44,6 +51,10 @@ export interface PlayUnderboardProps {
   live: boolean;
   hintError: string | null;
   setCustomBotMove: Dispatch<SetStateAction<boolean>>;
+  boardZoom: number;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onResetZoom: () => void;
 }
 
 export function PlayUnderboard(props: PlayUnderboardProps) {
@@ -76,7 +87,12 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
     live,
     hintError,
     setCustomBotMove,
+    boardZoom,
+    onZoomIn,
+    onZoomOut,
+    onResetZoom,
   } = props;
+  const zoomPercent = boardZoomPercent(boardZoom);
   return (
     <>
             <div className="play-underboard">
@@ -84,6 +100,37 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
                 <Button variant="ghost" size="sm" onClick={() => setFlipped((f) => !f)}>
                   <FlipVertical2 size={15} /> Flip board
                 </Button>
+                <div className="board-zoom" role="group" aria-label="Board zoom">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={onZoomOut}
+                    disabled={boardZoom <= BOARD_ZOOM_MIN}
+                    aria-label="Zoom out"
+                    title="Zoom out"
+                  >
+                    <ZoomOut size={15} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="board-zoom-value"
+                    onClick={onResetZoom}
+                    aria-label={`Board zoom ${zoomPercent} percent. Reset to 100 percent.`}
+                    title="Reset board zoom to 100%"
+                  >
+                    {zoomPercent}%
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={onZoomIn}
+                    disabled={boardZoom >= BOARD_ZOOM_MAX}
+                    aria-label="Zoom in"
+                    title="Zoom in"
+                  >
+                    <ZoomIn size={15} aria-hidden="true" />
+                  </button>
+                </div>
                 <EvalToggle showEval={showEval} onToggle={() => setShowEval((v) => !v)} />
                 <PositionFactorsToggle show={positionFactors} onToggle={onTogglePositionFactors} />
                 <EvalSymbolsToggle show={evalSymbols} onToggle={onToggleEvalSymbols} />

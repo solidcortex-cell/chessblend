@@ -22,7 +22,7 @@ const FACTOR_LABELS: Record<PositionFactorKey, string> = {
   'king-safety': 'King Safety',
   'piece-activity': 'Piece Activity',
   'centre-control': 'Centre Control',
-  'pawn-structure': 'Pawn Structural Integrity',
+  'pawn-structure': 'Pawn Structure',
 };
 
 const FACTOR_ORDER: PositionFactorKey[] = [

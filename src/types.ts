@@ -3,10 +3,8 @@ export type Color = 'w' | 'b';
 export type GameResult = 'win' | 'loss' | 'draw';
 export type TimeClass = 'bullet' | 'blitz' | 'rapid' | 'classical' | 'correspondence' | 'other';
 export type Termination = 'checkmate' | 'resignation' | 'timeout' | 'draw' | 'abandoned' | 'other';
-export type Difficulty = -600 | -400 | -200 | 0 | 200 | 400 | 600;
 
 export const TIME_CLASSES: TimeClass[] = ['bullet', 'blitz', 'rapid', 'classical', 'correspondence', 'other'];
-export const DIFFICULTIES: Difficulty[] = [-600, -400, -200, 0, 200, 400, 600];
 
 export interface RawGame {
   /** Stable per-platform identifier. */
@@ -139,7 +137,6 @@ export interface SavedBot {
   id: string;
   name: string;
   config: BlendConfig;
-  difficulty: Difficulty;
   createdAt: number;
 }
 
@@ -159,7 +156,6 @@ export interface AppSettings {
   deeperIdea: boolean;
   autoAnalyze: boolean;
   analysisDepth: 8 | 10 | 12;
-  defaultDifficulty: Difficulty;
   botThink: 'realistic' | 'quick';
 }
 
@@ -198,7 +194,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   deeperIdea: true,
   autoAnalyze: true,
   analysisDepth: 8,
-  defaultDifficulty: 0,
   botThink: 'realistic',
 };
 

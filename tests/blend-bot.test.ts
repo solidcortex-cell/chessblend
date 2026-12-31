@@ -3,10 +3,10 @@ import { Chess } from 'chess.js';
 import { blendEntryCount, buildBlendData, buildBook, defaultBlendConfig, effectiveAccountShares, lookupBook, normalizeBlendConfig, sanitizeConfig, summarizeBlendElo } from '../src/lib/blend';
 import { buildLegendBook } from '../src/lib/legends';
 import { getLegend } from '../src/data/legends';
-import { blendCandidates, chooseBotMove, effectiveMaiaElo, estimateThinkTimeMs, formatDifficulty, isDifficulty, lookupBook as lookupBookBot, topBotMoves, type BotCandidateInput } from '../src/lib/bot';
+import { actualMaiaElo, blendCandidates, chooseBotMove, estimateThinkTimeMs, lookupBook as lookupBookBot, topBotMoves, type BotCandidateInput } from '../src/lib/bot';
 import type { MaiaClient, StockfishClient } from '../src/lib/engine';
 import { START_FEN, normalizeFenKey, phaseForPly, replayUcis } from '../src/lib/chess';
-import { DEFAULT_TC_INFLUENCE, DIFFICULTIES, TIME_CLASSES, type BlendConfig, type PlayerAccount, type StoredGame, type TimeClass } from '../src/types';
+import { DEFAULT_TC_INFLUENCE, TIME_CLASSES, type BlendConfig, type PlayerAccount, type StoredGame, type TimeClass } from '../src/types';
 
 function game(id: string, overrides: Partial<StoredGame> = {}): StoredGame {
   const idPart = id;
@@ -229,7 +229,6 @@ describe('blend configuration and weights', () => {
       const result = await chooseBotMove({
         chess,
         book,
-        difficulty: 600,
         baseElo: 2600,
         historyUcis: ['e2e4'],
         remainingSec: 0,
@@ -352,41 +351,26 @@ describe('bot candidate blending', () => {
     { uci: 'g2g4', san: 'g4', maiaProb: 0.05, cpl: 600, historyWeight: 0 },
   ];
 
-  it('produces normalized probabilities and blocks gross blunders at every difficulty', () => {
-    for (const difficulty of DIFFICULTIES) {
-      const decision = blendCandidates(inputs, difficulty, () => 0.5);
-      const sum = decision.candidates.reduce((s, c) => s + c.probability, 0);
-      expect(sum).toBeCloseTo(1, 10);
-      expect(decision.chosen.allowed).toBe(true);
-      expect(decision.chosen.probability).toBeGreaterThan(0);
-      // 600 cp loss is far outside every quality cap (max 260 at -600).
-      const blunder = decision.candidates.find((c) => c.uci === 'g2g4')!;
-      expect(blunder.allowed).toBe(false);
-      expect(blunder.probability).toBe(0);
+  it('uses one fixed quality profile: normalized probabilities and a 70 cp cap', () => {
+    const decision = blendCandidates(inputs, () => 0.5);
+    const sum = decision.candidates.reduce((s, c) => s + c.probability, 0);
+    expect(sum).toBeCloseTo(1, 10);
+    expect(decision.cplCap).toBe(70);
+    expect(decision.chosen.allowed).toBe(true);
+    expect(decision.chosen.probability).toBeGreaterThan(0);
+    // 150 cp, 400 cp and 600 cp losses are outside the fixed 70 cp cap.
+    for (const uci of ['a2a3', 'h2h3', 'g2g4']) {
+      const candidate = decision.candidates.find((c) => c.uci === uci)!;
+      expect(candidate.allowed).toBe(false);
+      expect(candidate.probability).toBe(0);
     }
-  });
-
-  it('tightens quality as difficulty rises: lower caps, shorter odds on weaker moves', () => {
-    const caps = DIFFICULTIES.map((d) => blendCandidates(inputs, d, () => 0.5).cplCap);
-    expect(caps).toEqual([...caps].sort((a, b) => b - a));
-    expect(caps[0]).toBe(260);
-    expect(caps[caps.length - 1]).toBe(12);
-    const pBest = DIFFICULTIES.map((d) => blendCandidates(inputs, d, () => 0.5).candidates[0].probability);
-    expect(pBest[pBest.length - 1]).toBeGreaterThan(pBest[0]);
-    // At +600 only the 0-loss move is inside the 12 cp cap.
-    const hard = blendCandidates(inputs, 600, () => 0.5);
-    expect(hard.candidates.filter((c) => c.allowed).map((c) => c.uci)).toEqual(['e2e4']);
-    expect(hard.candidates[0].probability).toBeCloseTo(1, 10);
-    // At -600, the 150 cp move is still allowed (realistic inaccuracy).
-    const soft = blendCandidates(inputs, -600, () => 0.5);
-    expect(soft.candidates.find((c) => c.uci === 'a2a3')!.allowed).toBe(true);
+    expect(decision.candidates.find((c) => c.uci === 'd2d4')!.allowed).toBe(true);
   });
 
   it('mixes history with Maia and lets history steer toward a playable known move', () => {
-    const withoutHistory = blendCandidates(inputs, 0, () => 0.5);
+    const withoutHistory = blendCandidates(inputs, () => 0.5);
     const withHistory = blendCandidates(
       inputs.map((c) => ({ ...c, historyWeight: c.uci === 'd2d4' ? 120 : 0 })),
-      0,
       () => 0.5,
     );
     const pD4 = (d: ReturnType<typeof blendCandidates>) => d.candidates.find((c) => c.uci === 'd2d4')!.probability;
@@ -397,7 +381,6 @@ describe('bot candidate blending', () => {
     // A heavily known 900 cp blunder is still excluded by Stockfish quality filtering.
     const badHistory = blendCandidates(
       inputs.map((c) => ({ ...c, historyWeight: c.uci === 'g2g4' ? 5000 : 0 })),
-      0,
       () => 0.5,
     );
     expect(badHistory.candidates.find((c) => c.uci === 'g2g4')!.allowed).toBe(false);
@@ -412,8 +395,8 @@ describe('bot candidate blending', () => {
       { uci: 'a2a3', san: 'a3', maiaProb: 0.1, cpl: 50, historyWeight: 0, styleSignal: 0 },
     ];
     const prob = (d: ReturnType<typeof blendCandidates>, uci: string) => d.candidates.find((c) => c.uci === uci)!.probability;
-    const aggressive = blendCandidates(styleInputs, 0, () => 0.5, 80);
-    const calm = blendCandidates(styleInputs, 0, () => 0.5, 20);
+    const aggressive = blendCandidates(styleInputs, () => 0.5, 80);
+    const calm = blendCandidates(styleInputs, () => 0.5, 20);
     expect(prob(aggressive, 'd2d4')).toBeGreaterThan(prob(calm, 'd2d4'));
     expect(prob(aggressive, 'e2e4')).toBeLessThan(prob(calm, 'e2e4'));
   });
@@ -442,7 +425,6 @@ describe('bot candidate blending', () => {
     const result = await chooseBotMove({
       chess: new Chess(),
       book: data.book,
-      difficulty: 0,
       baseElo: 1700,
       historyUcis: [],
       remainingSec: 0,
@@ -457,13 +439,13 @@ describe('bot candidate blending', () => {
   });
 
   it('follows its opening book in the opening, even when Maia prefers another move', () => {
-    const decision = blendCandidates(
-      inputs,
-      600,
-      () => 0.99,
-      80,
-      { d2d4: 3, a2a3: 1 },
-    );
+    const bookInputs: BotCandidateInput[] = [
+      { uci: 'e2e4', san: 'e4', maiaProb: 0.5, cpl: 0, historyWeight: 0 },
+      { uci: 'd2d4', san: 'd4', maiaProb: 0.3, cpl: 20, historyWeight: 0 },
+      { uci: 'a2a3', san: 'a3', maiaProb: 0.1, cpl: 50, historyWeight: 0 },
+      { uci: 'g2g4', san: 'g4', maiaProb: 0.05, cpl: 600, historyWeight: 0 },
+    ];
+    const decision = blendCandidates(bookInputs, () => 0.99, 80, { d2d4: 3, a2a3: 1 });
     expect(decision.chosen.uci).toBe('a2a3');
     expect(decision.lambda).toBe(1);
     expect(decision.bookTopProb).toBeCloseTo(0.75, 10);
@@ -472,7 +454,13 @@ describe('bot candidate blending', () => {
   });
 
   it('lists the top 3 bot moves with their real play percentages', () => {
-    const bookDecision = blendCandidates(inputs, 600, () => 0.99, 80, { d2d4: 3, a2a3: 1 });
+    const bookInputs: BotCandidateInput[] = [
+      { uci: 'e2e4', san: 'e4', maiaProb: 0.5, cpl: 0, historyWeight: 0 },
+      { uci: 'd2d4', san: 'd4', maiaProb: 0.3, cpl: 20, historyWeight: 0 },
+      { uci: 'a2a3', san: 'a3', maiaProb: 0.1, cpl: 50, historyWeight: 0 },
+      { uci: 'g2g4', san: 'g4', maiaProb: 0.05, cpl: 600, historyWeight: 0 },
+    ];
+    const bookDecision = blendCandidates(bookInputs, () => 0.99, 80, { d2d4: 3, a2a3: 1 });
     const bookTop = topBotMoves(bookDecision, bookDecision.chosen.uci);
     expect(bookTop.map((m) => m.san)).toEqual(['d4', 'a3']);
     expect(bookTop.map((m) => m.rank)).toEqual([1, 2]);
@@ -481,9 +469,9 @@ describe('bot candidate blending', () => {
     expect(bookTop[0].chosen).toBe(false);
     expect(bookTop[1].chosen).toBe(true);
 
-    const blended = blendCandidates(inputs, -600, () => 0.5);
+    const blended = blendCandidates(inputs, () => 0.5);
     const top = topBotMoves(blended, blended.chosen.uci);
-    expect(top).toHaveLength(3);
+    expect(top).toHaveLength(2);
     expect(top.map((m) => m.probability)).toEqual([...top].map((m) => m.probability).sort((a, b) => b - a));
     expect(top.reduce((sum, m) => sum + m.probability, 0)).toBeLessThanOrEqual(1);
     expect(top.every((m) => m.probability > 0)).toBe(true);
@@ -512,7 +500,6 @@ describe('bot candidate blending', () => {
     const result = await chooseBotMove({
       chess,
       book,
-      difficulty: 600,
       baseElo: 2580,
       historyUcis: ['e2e4', 'c7c5'],
       remainingSec: 0,
@@ -553,7 +540,6 @@ describe('bot candidate blending', () => {
     const result = await chooseBotMove({
       chess,
       book,
-      difficulty: 600,
       baseElo: 2580,
       historyUcis: ['e2e4', 'c7c5'],
       remainingSec: 0,
@@ -564,6 +550,7 @@ describe('bot candidate blending', () => {
     expect(result.usedBook).toBe(true);
     expect(result.uci).toBe('g1f3');
     expect(result.decision.lambda).toBe(1);
+    expect(result.maiaElo).toBe(2580);
   });
 
   it('keeps following the legend book after the opening phase while still in the line', async () => {
@@ -592,7 +579,6 @@ describe('bot candidate blending', () => {
     const result = await chooseBotMove({
       chess,
       book,
-      difficulty: 600,
       baseElo: 2600,
       historyUcis,
       remainingSec: 0,
@@ -606,24 +592,18 @@ describe('bot candidate blending', () => {
   });
 
   it('samples deterministically from the blended distribution', () => {
-    const low = blendCandidates(inputs, 0, () => 0);
+    const low = blendCandidates(inputs, () => 0);
     expect(low.chosen.uci).toBe('e2e4');
-    const high = blendCandidates(inputs, -600, () => 0.999999);
+    const high = blendCandidates(inputs, () => 0.999999);
     const lastAllowed = [...high.candidates].reverse().find((c) => c.allowed)!;
     expect(high.chosen.uci).toBe(lastAllowed.uci);
   });
 
-  it('maps difficulty offsets onto the Maia Elo conditioning and labels', () => {
-    expect(effectiveMaiaElo(1500, -600)).toBe(900);
-    expect(effectiveMaiaElo(1500, 0)).toBe(1500);
-    expect(effectiveMaiaElo(1500, 600)).toBe(2100);
-    expect(effectiveMaiaElo(2400, 600)).toBe(2600); // upper clamp
-    expect(effectiveMaiaElo(700, -600)).toBe(600); // lower clamp
-    expect(formatDifficulty(-200)).toBe('−200');
-    expect(formatDifficulty(400)).toBe('+400');
-    expect(formatDifficulty(0)).toBe('±0');
-    for (const d of DIFFICULTIES) expect(isDifficulty(d)).toBe(true);
-    expect(isDifficulty(100)).toBe(false);
+  it('conditions Maia on the real bot strength with no offset', () => {
+    expect(actualMaiaElo(1500)).toBe(1500);
+    expect(actualMaiaElo(2580)).toBe(2580);
+    expect(actualMaiaElo(3000)).toBe(2600); // upper clamp
+    expect(actualMaiaElo(400)).toBe(600); // lower clamp
   });
 });
 

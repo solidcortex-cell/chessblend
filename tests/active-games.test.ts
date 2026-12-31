@@ -27,7 +27,6 @@ function makeGame(id: string, overrides: Partial<ActiveGame> = {}): ActiveGame {
     selectedBotId: '',
     activeBotName: null,
     config: { accounts: [{ accountId: 'a1', percent: 100 }], tcInfluence: { ...DEFAULT_TC_INFLUENCE } },
-    difficulty: 0,
     tcOverrides: {},
     sideChoice: 'w',
     botInfo: null,
@@ -82,6 +81,6 @@ describe('active games list', () => {
     expect(sanitizeActiveGame({ id: 'x', fen: '', moves: [] })).toBeNull();
     expect(sanitizeActiveGame({ ...game, turn: 'x' })).toBeNull();
     expect(sanitizeActiveGame({ ...game, moves: [{ san: 'e4' }] })).toBeNull();
-    expect(sanitizeActiveGame({ ...game, difficulty: 999 })?.difficulty).toBe(0);
+    expect(sanitizeActiveGame({ ...game, difficulty: 999 })).not.toHaveProperty('difficulty');
   });
 });

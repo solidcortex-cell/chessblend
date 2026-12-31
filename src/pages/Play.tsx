@@ -17,7 +17,6 @@ import {
   defaultBlendConfig,
   type BlendConfig,
   type Color,
-  type Difficulty,
   type StoredGame,
   type Termination,
   type TimeClass,
@@ -33,13 +32,7 @@ import {
   normalizeBlendConfig,
   summarizeBlendElo,
 } from '../lib/blend';
-import {
-  chooseBotMove,
-  effectiveMaiaElo,
-  isDifficulty,
-  topBotMoves,
-  type BotDecisionPreview,
-} from '../lib/bot';
+import { actualMaiaElo, chooseBotMove, topBotMoves, type BotDecisionPreview } from '../lib/bot';
 import { getLegend } from '../data/legends';
 import {
   COACH_FEN,
@@ -68,6 +61,9 @@ import { GameReviewPanel } from '../components/GameReviewPanel';
 import { Avatar, Badge, Button, Card, CardHeader, Notice } from '../components/ui';
 
 import {
+  BOARD_ZOOM_STEP,
+  boardZoomPercent,
+  stepBoardZoom,
   type BotInfo,
   type Outcome,
   type PlayState,
@@ -90,6 +86,7 @@ export function Play({
   initialBotId,
   initialBlend,
   initialSelfPlay,
+  initialSetupCategory,
 }: {
   onNavigate: (page: PageId, opts?: NavOptions) => void;
   initialLegendId?: string;
@@ -98,6 +95,7 @@ export function Play({
   initialBotId?: string;
   initialBlend?: boolean;
   initialSelfPlay?: boolean;
+  initialSetupCategory?: 'coach' | 'legend' | 'blend' | 'self';
 }) {
   const {
     accounts,
@@ -118,7 +116,6 @@ export function Play({
 
   const [config, setConfig] = useState<BlendConfig>(() => defaultBlendConfig());
   const [configReady, setConfigReady] = useState(false);
-  const [difficulty, setDifficulty] = useState<Difficulty>(0);
   const [activeBotName, setActiveBotName] = useState<string | null>(null);
   const [selectedBotId, setSelectedBotId] = useState('');
   const [blendInfoOpen, setBlendInfoOpen] = useState(false);
@@ -179,6 +176,7 @@ export function Play({
   const [tcOverrides, setTcOverrides] = useState<Partial<Record<TimeClass, boolean>>>({});
   const [explainPly, setExplainPly] = useState<number | null>(null);
   const [explanationCollapsed, setExplanationCollapsed] = useState(false);
+  const [boardZoom, setBoardZoom] = useState(1);
   const [explanations, setExplanations] = useState<Record<number, MoveExplanation>>({});
   const [explainPending, setExplainPending] = useState<Record<number, boolean>>({});
   const [explainErrors, setExplainErrors] = useState<Record<number, string>>({});
@@ -240,7 +238,6 @@ export function Play({
     let restoredConfig = normalizeBlendConfig(accounts, saved.config);
     if (!blendEntryCount(restoredConfig) && accounts.length) restoredConfig = defaultBlendConfig(accounts);
     setConfig(restoredConfig);
-    setDifficulty(isDifficulty(saved.difficulty) ? saved.difficulty : 0);
     setActiveBotName(saved.activeBotName);
     setSelectedBotId(saved.selectedBotId);
     const savedSelfPlay = saved.selfPlay === true;
@@ -307,13 +304,11 @@ export function Play({
     return true;
   };
 
-  const defaultDifficulty = (): Difficulty => (isDifficulty(settings.defaultDifficulty) ? settings.defaultDifficulty : 0);
-
   /** Apply a chosen opponent (legend, saved blend or current builder blend). */
   const applyOpponent = (
     choice:
-      | { kind: 'legend'; legendId: string; difficulty?: Difficulty; coachOpeningId?: string }
-      | { kind: 'blend'; botId?: string; difficulty?: Difficulty },
+      | { kind: 'legend'; legendId: string; coachOpeningId?: string }
+      | { kind: 'blend'; botId?: string },
   ): boolean => {
     setTcOverrides({});
     if (choice.kind === 'legend') {
@@ -329,7 +324,6 @@ export function Play({
       setActiveBotName(null);
       setSelectedBotId('');
       setConfig(loadBuilderConfig(accounts));
-      setDifficulty(choice.difficulty ?? defaultDifficulty());
       try {
         localStorage.setItem(SELECTED_LEGEND_KEY, chosen.id);
         localStorage.removeItem(SELECTED_BOT_KEY);
@@ -352,7 +346,6 @@ export function Play({
       setConfig(cleaned);
       setActiveBotName(bot.name);
       setSelectedBotId(bot.id);
-      setDifficulty(choice.difficulty ?? (isDifficulty(bot.difficulty) ? bot.difficulty : 0));
       try {
         localStorage.setItem(SELECTED_BOT_KEY, bot.id);
       } catch {
@@ -364,7 +357,6 @@ export function Play({
     setSelectedBotId('');
     setActiveBotName(null);
     setConfig(loadBuilderConfig(accounts));
-    setDifficulty(choice.difficulty ?? defaultDifficulty());
     try {
       localStorage.removeItem(SELECTED_BOT_KEY);
     } catch {
@@ -411,7 +403,6 @@ export function Play({
       setLegendId(null);
       setSelectedBotId('');
       setActiveBotName(null);
-      setDifficulty(defaultDifficulty());
       try {
         localStorage.removeItem(SELECTED_BOT_KEY);
         localStorage.removeItem(SELECTED_LEGEND_KEY);
@@ -493,7 +484,7 @@ export function Play({
   const baseSummary = useMemo(() => summarizeBlendElo(blend), [blend]);
   const baseElo = legend ? legend.strength : baseSummary?.elo ?? null;
   const baseUsed = baseElo ?? 1500;
-  const effectiveElo = effectiveMaiaElo(baseUsed, difficulty);
+  const strengthElo = actualMaiaElo(baseUsed);
   const activeShares = blend.accountShares.filter((a) => a.share > 0);
   const activeLegendShares = blend.legendShares.filter((l) => l.share > 0);
   const blendNames = [...activeLegendShares.map((l) => l.name), ...activeShares.map((a) => a.name)];
@@ -657,7 +648,6 @@ export function Play({
       setSelectedBotId('');
       setActiveBotName(null);
       setConfig(loadBuilderConfig(accounts));
-      setDifficulty(defaultDifficulty());
       startNewGame(input.color, true);
       setSetupMode(false);
       return;
@@ -670,7 +660,6 @@ export function Play({
       const applied = applyOpponent({
         kind: 'legend',
         legendId: COACH_FEN.id,
-        difficulty: input.difficulty,
         coachOpeningId: opening.id,
       });
       if (!applied) return;
@@ -681,8 +670,8 @@ export function Play({
     setSideChoice(input.color);
     const applied =
       input.kind === 'legend'
-        ? applyOpponent({ kind: 'legend', legendId: input.legendId, difficulty: input.difficulty })
-        : applyOpponent({ kind: 'blend', botId: input.botId, difficulty: input.difficulty });
+        ? applyOpponent({ kind: 'legend', legendId: input.legendId })
+        : applyOpponent({ kind: 'blend', botId: input.botId });
     if (!applied) return;
     startNewGame(input.color, false);
     setSetupMode(false);
@@ -888,14 +877,13 @@ export function Play({
       selectedBotId,
       activeBotName,
       config,
-      difficulty,
       tcOverrides,
       sideChoice,
       botInfo,
       selfPlay,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, botInfo, config, difficulty, tcOverrides, legendId, coachOpening, selectedBotId, activeBotName, botName, sideChoice, ready, configReady, selfPlay, setupMode]);
+  }, [state, botInfo, config, tcOverrides, legendId, coachOpening, selectedBotId, activeBotName, botName, sideChoice, ready, configReady, selfPlay, setupMode]);
 
   /* ------------------------------ post-game review --------------------------- */
   useEffect(() => {
@@ -991,7 +979,6 @@ export function Play({
       legendId,
       selectedBotId,
       botConfig: config,
-      difficulty,
       playerColor: cur.playerColor,
       result: cur.result.outcome,
       title: cur.result.title,
@@ -1101,7 +1088,6 @@ export function Play({
       const res = await chooseBotMove({
         chess,
         book: opponentBook,
-        difficulty,
         baseElo: baseUsed,
         historyUcis: cur.historyUcis,
         remainingSec: null,
@@ -1639,7 +1625,7 @@ export function Play({
       <NewGameSetup
         accounts={accounts}
         bots={bots}
-        defaultDifficulty={defaultDifficulty()}
+        initialCategory={initialSetupCategory}
         onStart={startFromSetup}
         onNavigate={onNavigate}
       />
@@ -1659,7 +1645,7 @@ export function Play({
                 ? `Coach Fen plays ${coachOpening.name} against you (${sideName(coachOpening.side)}) and explains the plan move by move. The opening follows a curated book, then normal Maia and Stockfish play takes over.`
                 : legend
                 ? `A stylised legend bot: it opens with ${legend.name}'s signature lines, then plays with Maia-3 human move predictions and a Stockfish quality check at the bot strength of about ${legend.strength} Elo.`
-                : `${customBlendName ? `${customBlendName}: ` : ''}${blend.style.summary} Every bot move combines Maia-3 human move predictions at the blended Elo, the players' learned history, and a Stockfish quality check for the chosen difficulty.`}
+                : `${customBlendName ? `${customBlendName}: ` : ''}${blend.style.summary} Every bot move combines Maia-3 human move predictions at the blended Elo, the players' learned history, and a Stockfish quality check at a fixed quality bar.`}
           </p>
         </div>
         <div className="page-actions">
@@ -1700,7 +1686,7 @@ export function Play({
                             ?
                           </button>
                         )}
-                        <Badge tone="green">{effectiveElo} Elo</Badge>
+                        <Badge tone="green">{strengthElo} Elo</Badge>
                       </>
                     )}
                     {selfPlay ? (
@@ -1739,43 +1725,6 @@ export function Play({
                 </button>
               </div>
 
-              <div className={`move-balloon-slot${explanationCollapsed ? ' is-collapsed' : ''}`}>
-                <MoveExplanationBalloon
-                  explanationView={explanationView}
-                  selfPlay={selfPlay}
-                  botColor={state.botColor}
-                  botName={botName}
-                  botPortrait={botPortrait}
-                  botAccent={botAccent}
-                  showSurface={settings.surfaceIdea}
-                  showDeeper={settings.deeperIdea}
-                  onToggleSurface={() => updateSettings({ surfaceIdea: !settings.surfaceIdea })}
-                  onToggleDeeper={() => updateSettings({ deeperIdea: !settings.deeperIdea })}
-                  collapsed={explanationCollapsed}
-                  onToggleCollapsed={() => setExplanationCollapsed((value) => !value)}
-                  tacticsOpen={tacticsOpen}
-                  onToggleTactics={() => {
-                    if (currentMovePly < 1) return;
-                    setTacticsPly((current) => (current === currentMovePly ? null : currentMovePly));
-                  }}
-                  tacticsPly={tacticsPly}
-                  tacticsMove={tacticsMove}
-                  tacticsLoading={tacticsLoading}
-                  tacticsReport={tacticsForPly}
-                  tacticsError={tacticsError}
-                  threatsOpen={threatsOpen}
-                  threatPly={threatPly}
-                  onToggleThreats={() => setThreatsPly((current) => (current === threatPly ? null : threatPly))}
-                  threatMove={threatMove}
-                  threatReport={threatReport}
-                  onClose={() => {
-                    setExplainPly(null);
-                    setThreatsPly(null);
-                    setTacticsPly(null);
-                  }}
-                />
-              </div>
-
               <div className="play-board-holder">
                 <div className="play-board-stage">
                   <div className={`play-board-main${showEval ? ' has-eval' : ''}${settings.positionFactors ? ' has-factors' : ''}`}>
@@ -1783,27 +1732,29 @@ export function Play({
                       <EvalBar label={evalView.label} pct={evalView.pct} whiteOnTop={whiteOnTop} title="Stockfish 19 evaluation from White's view, depth 8" />
                     )}
                     {settings.positionFactors && <PositionFactors factors={positionFactors.factors} />}
-                    <div className="play-board-canvas">
-                    <Board
-                      fen={displayFen}
-                      orientation={orientation}
-                      lastMove={displayLastMove}
-                      movableColor={movableColor}
-                      premoveColor={premoveColor}
-                      premove={live ? state.premove : null}
-                      onMove={handlePlayerMove}
-                      onPremove={handlePremove}
-                      coordinates={settings.coordinates}
-                      animations={settings.animations}
-                      interactive={live}
-                      hintSquare={canHint ? hintForFen?.from ?? null : null}
-                      arrows={[...threatArrows, ...tacticsArrows]}
-                      markers={[...threatMarkers, ...reviewMarkers]}
-                      threatSquares={threatSquares}
-                      dimmedSquares={reviewDimmedSquares}
-                      size="play"
-                      resetKey={`${state.token}-${activeViewPly === null ? 'live' : activeViewPly}-${clearMarksKey}`}
-                    />
+                    <div className={`play-board-canvas${boardZoom > 1 ? ' is-zoomed' : ''}`}>
+                      <div className="play-board-zoom" style={{ width: `${boardZoomPercent(boardZoom)}%` }}>
+                        <Board
+                          fen={displayFen}
+                          orientation={orientation}
+                          lastMove={displayLastMove}
+                          movableColor={movableColor}
+                          premoveColor={premoveColor}
+                          premove={live ? state.premove : null}
+                          onMove={handlePlayerMove}
+                          onPremove={handlePremove}
+                          coordinates={settings.coordinates}
+                          animations={settings.animations}
+                          interactive={live}
+                          hintSquare={canHint ? hintForFen?.from ?? null : null}
+                          arrows={[...threatArrows, ...tacticsArrows]}
+                          markers={[...threatMarkers, ...reviewMarkers]}
+                          threatSquares={threatSquares}
+                          dimmedSquares={reviewDimmedSquares}
+                          size="play"
+                          resetKey={`${state.token}-${activeViewPly === null ? 'live' : activeViewPly}-${clearMarksKey}`}
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1897,6 +1848,10 @@ export function Play({
               live={live}
               hintError={hintError}
               setCustomBotMove={setCustomBotMove}
+              boardZoom={boardZoom}
+              onZoomIn={() => setBoardZoom((value) => stepBoardZoom(value, BOARD_ZOOM_STEP))}
+              onZoomOut={() => setBoardZoom((value) => stepBoardZoom(value, -BOARD_ZOOM_STEP))}
+              onResetZoom={() => setBoardZoom(1)}
             />
 
             {settings.positionFactors && <PositionFactors factors={positionFactors.factors} className="play-fs-factors" />}
@@ -1983,6 +1938,44 @@ export function Play({
             </div>
           </div>
 
+          <div className="play-side-column">
+          <div className={`move-balloon-slot${explanationCollapsed ? ' is-collapsed' : ''}`}>
+            <MoveExplanationBalloon
+              explanationView={explanationView}
+              selfPlay={selfPlay}
+              botColor={state.botColor}
+              botName={botName}
+              botPortrait={botPortrait}
+              botAccent={botAccent}
+              showSurface={settings.surfaceIdea}
+              showDeeper={settings.deeperIdea}
+              onToggleSurface={() => updateSettings({ surfaceIdea: !settings.surfaceIdea })}
+              onToggleDeeper={() => updateSettings({ deeperIdea: !settings.deeperIdea })}
+              collapsed={explanationCollapsed}
+              onToggleCollapsed={() => setExplanationCollapsed((value) => !value)}
+              tacticsOpen={tacticsOpen}
+              onToggleTactics={() => {
+                if (currentMovePly < 1) return;
+                setTacticsPly((current) => (current === currentMovePly ? null : currentMovePly));
+              }}
+              tacticsPly={tacticsPly}
+              tacticsMove={tacticsMove}
+              tacticsLoading={tacticsLoading}
+              tacticsReport={tacticsForPly}
+              tacticsError={tacticsError}
+              threatsOpen={threatsOpen}
+              threatPly={threatPly}
+              onToggleThreats={() => setThreatsPly((current) => (current === threatPly ? null : threatPly))}
+              threatMove={threatMove}
+              threatReport={threatReport}
+              onClose={() => {
+                setExplainPly(null);
+                setThreatsPly(null);
+                setTacticsPly(null);
+              }}
+            />
+          </div>
+
           <PlaySidePanel
             selfPlay={selfPlay}
             botName={botName}
@@ -1998,9 +1991,7 @@ export function Play({
             coachOpeningId={coachOpeningId}
             onChangeCoachOpening={changeCoachOpening}
             onRetryCoach={retryCoachOpening}
-            difficulty={difficulty}
-            setDifficulty={setDifficulty}
-            effectiveElo={effectiveElo}
+            strengthElo={strengthElo}
             baseSummary={baseSummary}
             blend={blend}
             activeShares={activeShares}
@@ -2034,6 +2025,7 @@ export function Play({
             startNewGame={startNewGame}
             rematch={rematch}
           />
+          </div>
         </div>
       )}
 
@@ -2059,8 +2051,7 @@ export function Play({
         onNewGame={() => { setShowResult(false); onNavigate('play'); }}
         onRematch={() => { setShowResult(false); rematch(); }}
         onResultReviewPly={(ply) => { setShowResult(false); jumpToPly(ply); }}
-        difficulty={difficulty}
-        effectiveElo={effectiveElo}
+        strengthElo={strengthElo}
         legend={legend}
         baseSummary={baseSummary}
         botInfo={botInfo}

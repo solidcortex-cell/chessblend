@@ -1,59 +1,10 @@
 import { Chess } from 'chess.js';
-import type { Difficulty, TimeClass } from '../types';
-import { DIFFICULTIES } from '../types';
+import type { TimeClass } from '../types';
 import type { BlendBook, ThinkPhase } from './blend';
 import { clamp, normalizeFenKey, phaseForPly } from './chess';
 import { getMaia, getStockfish, type MaiaClient, type StockfishClient } from './engine';
 
 export const BOT_MODE_LABEL = 'Maia-3 5M + Stockfish 19 + history blend';
-
-export const DIFFICULTY_INFO: Record<Difficulty, { label: string; title: string; description: string }> = {
-  [-600]: {
-    label: '−600',
-    title: '600 below base',
-    description: 'Looser quality filter and flatter Maia choices. Realistic inaccuracies, but Stockfish still blocks gross blunders.',
-  },
-  [-400]: {
-    label: '−400',
-    title: '400 below base',
-    description: 'More inaccuracies and a wider candidate pool. Known moves still appear when they are playable.',
-  },
-  [-200]: {
-    label: '−200',
-    title: '200 below base',
-    description: 'Slightly weaker than the blended base. Keeps human patterns with a moderate error allowance.',
-  },
-  [0]: {
-    label: '±0',
-    title: 'At the estimated base',
-    description: 'Plays at the blend\'s estimated Elo with the default balance of history, Maia and engine checks.',
-  },
-  [200]: {
-    label: '+200',
-    title: '200 above base',
-    description: 'Tighter quality filter and a stronger preference for Maia\'s leading moves.',
-  },
-  [400]: {
-    label: '+400',
-    title: '400 above base',
-    description: 'Only near-best candidates survive. Maia\'s strongest predictions carry more weight.',
-  },
-  [600]: {
-    label: '+600',
-    title: '600 above base',
-    description: 'Maximum sharpening. Very small error allowance; Maia-3 at the top of its range drives move choice.',
-  },
-};
-
-export function formatDifficulty(difficulty: number): string {
-  if (difficulty > 0) return `+${difficulty}`;
-  if (difficulty < 0) return `−${Math.abs(difficulty)}`;
-  return '±0';
-}
-
-export function isDifficulty(value: number): value is Difficulty {
-  return (DIFFICULTIES as number[]).includes(value);
-}
 
 export interface BookLookup {
   total: number;
@@ -148,29 +99,21 @@ export function topBotMoves(decision: BlendDecision, chosenUci: string, limit = 
 }
 
 /**
- * Difficulty table. `cplCap` is the largest Stockfish centipawn loss allowed
- * (unless every candidate is worse), `temperature` controls how strongly
- * engine loss is penalized, and `gamma` flattens (>1 sharpens) Maia's policy.
+ * One fixed quality profile for every bot. `cplCap` is the largest Stockfish
+ * centipawn loss allowed (unless every candidate is worse), `temperature`
+ * controls how strongly engine loss is penalized, and `gamma` flattens or
+ * sharpens Maia's policy. There are no difficulty offsets.
  */
-const QUALITY_TABLE: Record<Difficulty, { cplCap: number; temperature: number; gamma: number; lambdaMax: number }> = {
-  [-600]: { cplCap: 260, temperature: 200, gamma: 0.70, lambdaMax: 0.68 },
-  [-400]: { cplCap: 180, temperature: 140, gamma: 0.80, lambdaMax: 0.64 },
-  [-200]: { cplCap: 120, temperature: 90, gamma: 0.90, lambdaMax: 0.60 },
-  [0]: { cplCap: 70, temperature: 55, gamma: 1.0, lambdaMax: 0.56 },
-  [200]: { cplCap: 42, temperature: 30, gamma: 1.12, lambdaMax: 0.52 },
-  [400]: { cplCap: 24, temperature: 16, gamma: 1.25, lambdaMax: 0.48 },
-  [600]: { cplCap: 12, temperature: 8, gamma: 1.4, lambdaMax: 0.42 },
-};
+const BOT_QUALITY = { cplCap: 70, temperature: 55, gamma: 1.0, lambdaMax: 0.56 };
 
 export function blendCandidates(
   inputs: BotCandidateInput[],
-  difficulty: Difficulty,
   rng: () => number = Math.random,
   styleAggression: number | null = null,
   openingBook: Record<string, number> | null = null,
 ): BlendDecision {
   if (!inputs.length) throw new Error('No legal moves to choose from.');
-  const table = QUALITY_TABLE[difficulty] ?? QUALITY_TABLE[0];
+  const table = BOT_QUALITY;
   // In the opening, a bot follows its repertoire: the legend's signature
   // lines or the player's learned opening book. This is what makes a bot
   // open with the typical playstyle of the players in its blend.
@@ -275,32 +218,13 @@ export function blendCandidates(
   };
 }
 
-export function effectiveMaiaElo(baseElo: number, difficulty: Difficulty): number {
-  return clamp(Math.round(baseElo + difficulty), 600, 2600);
+/** Maia Elo conditioning from the opponent's real playing strength. */
+export function actualMaiaElo(baseElo: number): number {
+  return clamp(Math.round(baseElo), 600, 2600);
 }
 
-const SF_DEPTH: Record<Difficulty, number> = {
-  [-600]: 6,
-  [-400]: 6,
-  [-200]: 7,
-  [0]: 8,
-  [200]: 9,
-  [400]: 10,
-  [600]: 11,
-};
-const SF_MULTIPV: Record<Difficulty, number> = {
-  [-600]: 5,
-  [-400]: 5,
-  [-200]: 4,
-  [0]: 4,
-  [200]: 4,
-  [400]: 3,
-  [600]: 3,
-};
-
-export function stockfishSettingsFor(difficulty: Difficulty): { depth: number; multipv: number } {
-  return { depth: SF_DEPTH[difficulty] ?? 8, multipv: SF_MULTIPV[difficulty] ?? 4 };
-}
+/** One fixed Stockfish search setting for every bot move. */
+const BOT_STOCKFISH_SETTINGS = { depth: 8, multipv: 4 };
 
 export interface ThinkInput {
   legalCount: number;
@@ -354,7 +278,6 @@ export interface BotDecisionPreview {
 export interface BotMoveRequest {
   chess: Chess;
   book: BlendBook;
-  difficulty: Difficulty;
   baseElo: number;
   historyUcis: string[];
   startFen?: string;
@@ -433,8 +356,8 @@ export async function chooseBotMove(req: BotMoveRequest): Promise<BotMoveResult>
   const ply = req.historyUcis.length;
   const phase = phaseForPly(fen, ply) as ThinkPhase;
   const bookLookup = lookupBook(req.book, fen, legalUcis);
-  const maiaElo = effectiveMaiaElo(req.baseElo, req.difficulty);
-  const { depth, multipv } = stockfishSettingsFor(req.difficulty);
+  const maiaElo = actualMaiaElo(req.baseElo);
+  const { depth, multipv } = BOT_STOCKFISH_SETTINGS;
 
   req.onStage?.('Comparing Maia-3 predictions with Stockfish');
   const maiaPromise = maia
@@ -519,7 +442,7 @@ export async function chooseBotMove(req: BotMoveRequest): Promise<BotMoveResult>
   // Follow the book whenever the current position is in it, even after the
   // opening phase, so a legend keeps its characteristic line while possible.
   const openingBook = bookLookup.total > 0 ? bookLookup.moves : null;
-  const decision = blendCandidates(inputs, req.difficulty, rng, req.book.style.aggression, openingBook);
+  const decision = blendCandidates(inputs, rng, req.book.style.aggression, openingBook);
   const usedBook = bookLookup.total > 0;
   req.onDecision?.({ fen, uci: decision.chosen.uci, san: decision.chosen.san, usedBook, mode, decision });
   const targetMs = estimateThinkTimeMs({

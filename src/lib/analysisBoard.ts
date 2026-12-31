@@ -102,13 +102,13 @@ function ideaForMove(fenBefore: string, uci: string): string {
   }
   if (victim) {
     const recapture = seeGain(before.fen(), move.to as Square);
-    const value = PIECE_VALUES[victim.type] + (move.promotion ? 8 : 0);
+    const value = PIECE_VALUES[victim.type] + (move.promotion ? PIECE_VALUES[move.promotion] - 1 : 0);
     const gain = value - recapture;
-    if (gain >= 1) bits.push(`Wins about ${gain} point${gain === 1 ? '' : 's'} of material with the capture on ${move.to}.`);
+    if (gain >= 1) bits.push(`Wins about ${gain} pawn${gain === 1 ? '' : 's'} of material with the capture on ${move.to}.`);
     else bits.push(`Captures on ${move.to}, but the opponent can recapture.`);
   }
   if (move.san.includes('+')) bits.push('Gives check, so the opponent must answer at once.');
-  if (move.flags.includes('k') || move.flags.includes('q')) bits.push('Castles the king to safety.');
+  if (move.flags.includes('k') || move.flags.includes('q')) bits.push('Moves the king away from the centre and brings the rook into play.');
   if (!bits.length) {
     const enemyQueen = pieces.find((p) => p.type === 'q' && p.color === opponent);
     if (enemyQueen) {
@@ -289,6 +289,8 @@ export interface OpeningPlan {
   family: string | null;
   variation: string | null;
   plans: string[];
+  /** Which side the plan ideas are written for, or null when unclear. */
+  planSide: Color | null;
 }
 
 export interface TacticsPlan {
@@ -307,7 +309,7 @@ export interface TacticsPlan {
 
 const GENERIC_OPENING_PLANS = [
   'Develop the knights and bishops toward the centre before you start an attack.',
-  'Castle early so the king is safe, then connect the rooks.',
+  'Castle early to move the king away from the centre, then connect the rooks.',
   'Contest or control the four central squares: d4, e4, d5 and e5.',
   'Put rooks on open or half-open files and look for a useful pawn break.',
 ];
@@ -319,9 +321,10 @@ const GAMBIT_PLANS = [
   'If the attack slows down, be ready to win the pawn back.',
 ];
 
-const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
+const OPENING_RULES: { test: RegExp; plans: string[]; side: Color }[] = [
   {
     test: /italian/i,
+    side: 'w',
     plans: [
       'Develop with Nf3 and Bc4, then castle short. The bishop on c4 looks at the weak f7 square.',
       'Build a pawn centre with c3 and d4, or play d3 and Re1 for a slow build-up.',
@@ -331,6 +334,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /ruy lopez/i,
+    side: 'w',
     plans: [
       'The bishop on b5 puts pressure on the knight c6, which guards e5. Castle short early.',
       'Play d4 at the right time to open the centre, and put a rook on e1.',
@@ -340,24 +344,27 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /sicilian/i,
+    side: 'b',
     plans: [
-      'Fight for the d4 square. A pawn on d4 gives you space and open files.',
-      'Develop quickly and castle short. Use the half-open c-file for your rooks.',
-      'If White castles long, attack on the queenside with ...b5 and ...a5.',
-      'Trade the c-pawn for the d-pawn when it opens the centre for your pieces.',
+      'Fight for the d4 square with ...c5 and ...d6, so White cannot build a big centre without a challenge.',
+      'Trade on d4 to open the half-open c-file, then put a rook on c8.',
+      'Attack on the queenside with ...b5 and ...a5, especially if White castles long.',
+      'Trade the c-pawn for White’s d-pawn when it opens lines for your pieces.',
     ],
   },
   {
     test: /french/i,
+    side: 'b',
     plans: [
       'Build a solid pawn chain with ...d5 and ...e6, then hit the centre with ...c5.',
-      'Develop the light-squared bishop before ...e6 closes it in (for example ...Bd7 or ...b6).',
+      'The ...e6 pawn locks the light-squared bishop behind the chain. Free it with ...b6 and ...Ba6, or ...Bd7–...Bb5.',
       'Castle short and put rooks on the c-file and e-file.',
       'If White pushes e5, play ...c5 at once to attack the base of the chain.',
     ],
   },
   {
     test: /caro-kann/i,
+    side: 'b',
     plans: [
       'Support the pawn on d5 with ...c6 and put the light-squared bishop on f5 before ...e6.',
       'Castle short, then aim for ...c5 or ...e6 to free the position.',
@@ -367,6 +374,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /scandinavian/i,
+    side: 'b',
     plans: [
       'The early queen sortie costs time. Move the queen to a5 or d6, then develop and castle short.',
       'Put pressure on d4 with ...Nf6 and ...c5 or ...e6.',
@@ -376,6 +384,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /king's indian attack/i,
+    side: 'w',
     plans: [
       'Set up Nf3, g3, Bg2 and castle short, then build with d3 and e4.',
       'Use e5 to gain space and attack on the kingside.',
@@ -385,15 +394,17 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /king's indian/i,
+    side: 'b',
     plans: [
-      'Fianchetto the king\u2019s bishop with ...g6 and ...Bg7, then castle short.',
+      'Fianchetto the king’s bishop with ...g6 and ...Bg7, then castle short.',
       'Strike the centre with ...e5, or ...c5 against a queenside build-up.',
-      'Attack on the queenside with ...b5 and ...c5 when White castles short.',
-      'Keep the dark-squared bishop; it is your strongest long-diagonal piece.',
+      'Attack on the kingside with ...f5 when White castles short.',
+      'Attack on the queenside with ...b5 and ...c5 when White castles long.',
     ],
   },
   {
     test: /nimzo-?indian/i,
+    side: 'b',
     plans: [
       'Pin the knight on c3 with ...Bb4 to fight for control of e4.',
       'Build a solid centre with ...d5 and ...c5, then castle short.',
@@ -403,15 +414,17 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /queen's gambit/i,
+    side: 'w',
     plans: [
-      'Contest the c4/d5 pawn tension to fight for the centre.',
+      'Play c4 to challenge the d5 pawn and fight for the centre.',
       'Develop the bishop and knight before you castle short.',
-      'Use a minority attack or a central break (c5, e4 or d5) to create a target.',
+      'Use a minority attack with b4–b5 or a central break with e4 to create a target.',
       'Put rooks on the c-file and d-file once the centre opens.',
     ],
   },
   {
     test: /benko/i,
+    side: 'b',
     plans: [
       'Give the b-pawn for open files and long-lasting queenside pressure with ...a6 and ...b5.',
       'Put rooks on the a-file and b-file and attack c3 and d4.',
@@ -421,6 +434,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /catalan/i,
+    side: 'w',
     plans: [
       'Fianchetto the bishop with g3 and Bg2; it aims at b7 and the long diagonal.',
       'Support the centre with d4 and castle short.',
@@ -430,6 +444,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /slav/i,
+    side: 'b',
     plans: [
       'Support the pawn on d5 with ...c6 and develop the light-squared bishop to f5 before ...e6.',
       'Castle short and aim for ...c5 or ...e6 to free the position.',
@@ -439,6 +454,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /grünfeld|grunfeld/i,
+    side: 'b',
     plans: [
       'Strike the centre with ...d5 and ...c5 against White\u2019s d4 pawn.',
       'Fianchetto the bishop with ...g6 and ...Bg7; it watches the long diagonal.',
@@ -448,6 +464,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /dutch/i,
+    side: 'b',
     plans: [
       'Play ...f5 to take space and control e4.',
       'Develop with ...Nf6, ...e6 and ...Be7 or ...Bd6, then castle short.',
@@ -457,6 +474,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /pirc/i,
+    side: 'b',
     plans: [
       'Fianchetto with ...g6 and ...Bg7, then castle short.',
       'Hit the centre with ...c5 or ...e5 after your pieces are active.',
@@ -466,6 +484,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /modern defense/i,
+    side: 'b',
     plans: [
       'Fianchetto with ...g6 and ...Bg7 and stay flexible.',
       'Strike the centre with ...c5 or ...e5 after you castle short.',
@@ -475,6 +494,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /benoni/i,
+    side: 'b',
     plans: [
       'Fight for the d4 square with ...c5 and ...e6.',
       'Fianchetto the bishop and put pressure on d4 with ...Bg7 and ...Nf6.',
@@ -484,6 +504,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /english opening/i,
+    side: 'w',
     plans: [
       'Control d5 and the dark squares. Fianchetto the bishop with g3 and Bg2, or b3 and Bb2.',
       'Castle short, then build a centre with d4 or e4.',
@@ -493,6 +514,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /london system/i,
+    side: 'w',
     plans: [
       'Build the triangle: d4, Nf3, Bf4, e3 and c3. Then castle short.',
       'Develop the knight to d2 and aim for e5 or a queenside attack with b4.',
@@ -502,6 +524,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /vienna/i,
+    side: 'w',
     plans: [
       'Develop with e4, Nc3 and Bc4, then castle short.',
       'Push f4 or d4 to open lines against the f7 square.',
@@ -511,6 +534,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /scotch/i,
+    side: 'w',
     plans: [
       'Play d4 to open the centre and exchange pawns on d4.',
       'Develop the bishop to c4 and castle short quickly.',
@@ -520,6 +544,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /petrov/i,
+    side: 'w',
     plans: [
       'The symmetrical position is solid; avoid early queen sorties.',
       'Develop pieces, castle short and look for a later d4 or c4 to gain space.',
@@ -529,6 +554,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /philidor/i,
+    side: 'b',
     plans: [
       'Keep a solid centre with ...d6 and ...Nf6, then develop with ...Be7 and castle short.',
       'Free the game with ...c6 or ...c5 at the right time.',
@@ -538,6 +564,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /king's gambit/i,
+    side: 'w',
     plans: [
       'Offer the f-pawn to open the f-file and fight for the centre.',
       'Develop the knight to f3 and the bishop to c4 before you castle short.',
@@ -546,9 +573,20 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
     ],
   },
   {
-    test: /queen's pawn|queen's indian|trompowsky|colle|torre/i,
+    test: /queen's indian/i,
+    side: 'b',
     plans: [
-      'Support the pawn on d4 and contest the centre with ...d5 or ...Nf6.',
+      'Fight for the centre with ...e6, ...b6 and ...Bb7.',
+      'Develop the bishop to b7 and put pressure on d4 along the long diagonal.',
+      'Use ...Bb4 or ...Ba6 to trade off an active White bishop.',
+      'Castle short and aim for ...c5 or ...d5 to free the position.',
+    ],
+  },
+  {
+    test: /queen's pawn|trompowsky|colle|torre/i,
+    side: 'w',
+    plans: [
+      'Support the pawn on d4 and contest the centre with e4 or c4.',
       'Develop the bishop to f4, g5 or g2, then castle short.',
       'Use e4 or c4 to gain space and open lines for your pieces.',
       'Trade off the opponent\u2019s active pieces to reach a good endgame.',
@@ -556,6 +594,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /r[eé]ti/i,
+    side: 'w',
     plans: [
       'Control d5 with Nf3 and c4 or b3 and Bb2.',
       'Castle short and keep the centre flexible.',
@@ -565,6 +604,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /nimzo-larsen/i,
+    side: 'w',
     plans: [
       'Develop the bishop to b2 with b3; it controls e5 and the long diagonal.',
       'Castle short and keep the pawn centre flexible with c4 or e4.',
@@ -574,6 +614,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /bird opening/i,
+    side: 'w',
     plans: [
       'Push f4 to control e5, then develop with Nf3, b3, Bb2 and g3 with Bg2.',
       'Castle short and attack on the kingside with f5 or Ne5.',
@@ -583,8 +624,9 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /polish opening/i,
+    side: 'w',
     plans: [
-      'Push b4 to take space on the queenside and control e4 and c5.',
+      'Push b4 to take space on the queenside and control a5 and c5.',
       'Fianchetto the bishop to b2 and keep the centre flexible with d4 or e4.',
       'Castle short and develop the knight to f3 and the bishop to e2 or c4.',
       'Use a queenside attack with a4 and b5 if Black castles short.',
@@ -592,6 +634,7 @@ const OPENING_RULES: { test: RegExp; plans: string[] }[] = [
   },
   {
     test: /king's pawn/i,
+    side: 'w',
     plans: [
       'Take space in the centre with e4 and support the pawn with Nf3, Bc4 and d4 (or d3).',
       'Develop the knights and bishops before you attack.',
@@ -609,6 +652,15 @@ export function openingPlansFor(name: string): string[] {
   }
   if (/gambit/i.test(name)) return GAMBIT_PLANS;
   return GENERIC_OPENING_PLANS;
+}
+
+/** Which side the opening plan ideas are written for. */
+export function openingPlanSideFor(name: string): Color | null {
+  if (!name) return null;
+  for (const rule of OPENING_RULES) {
+    if (rule.test.test(name)) return rule.side;
+  }
+  return null;
 }
 
 function passedPawnsFor(pieces: SimplePiece[], color: Color): string[] {
@@ -636,11 +688,11 @@ function captureGains(fen: string, moves: Move[]): { san: string; gain: number }
     if (!captured) continue;
     try {
       const next = new Chess(fen);
-      next.move({ from: move.from, to: move.to, promotion: move.promotion ? 'q' : undefined });
+      const played = next.move({ from: move.from, to: move.to, promotion: move.promotion });
       const recapture = seeGain(next.fen(), move.to as Square);
-      const value = PIECE_VALUES[captured] + (move.promotion ? 8 : 0);
-      const gain = value - recapture;
-      if (gain >= 1) out.push({ san: move.san, gain });
+      const value = PIECE_VALUES[captured] + (move.promotion ? PIECE_VALUES[move.promotion] - 1 : 0);
+      const gain = Math.round((value - recapture) * 10) / 10;
+      if (gain >= 1) out.push({ san: played.san, gain });
     } catch {
       /* skip a move that cannot be replayed */
     }
@@ -670,6 +722,7 @@ export function buildTacticsPlan(input: {
       family: null,
       variation: null,
       plans: GENERIC_OPENING_PLANS,
+      planSide: null,
     };
     return {
       fen: input.fen,
@@ -698,6 +751,7 @@ export function buildTacticsPlan(input: {
         family: openingFamily(openingInfo.name),
         variation: openingVariation(openingInfo.name),
         plans: openingPlansFor(openingInfo.name),
+        planSide: openingPlanSideFor(openingInfo.name),
       }
     : {
         known: false,
@@ -706,6 +760,7 @@ export function buildTacticsPlan(input: {
         family: null,
         variation: null,
         plans: GENERIC_OPENING_PLANS,
+        planSide: null,
       };
 
   const positionIdeas: PlanIdea[] = [];
@@ -736,12 +791,12 @@ export function buildTacticsPlan(input: {
   } else if (diff > 0) {
     positionIdeas.push({
       title: 'Material',
-      detail: `${sideName} is ahead by about ${diff} point${diff === 1 ? '' : 's'}. Trade pieces when it helps you convert the advantage.`,
+      detail: `${sideName} is ahead by about ${diff} pawn${diff === 1 ? '' : 's'}. Trade pieces when it helps you convert the advantage.`,
     });
   } else {
     positionIdeas.push({
       title: 'Material',
-      detail: `${sideName} is behind by about ${Math.abs(diff)} point${Math.abs(diff) === 1 ? '' : 's'}. Look for activity, a tactic, or a way to win the material back.`,
+      detail: `${sideName} is behind by about ${Math.abs(diff)} pawn${Math.abs(diff) === 1 ? '' : 's'}. Look for activity, a tactic, or a way to win the material back.`,
     });
   }
 
@@ -751,7 +806,7 @@ export function buildTacticsPlan(input: {
   if (canCastle && phase !== 'endgame') {
     positionIdeas.push({
       title: 'King safety',
-      detail: `${sideName} can still castle. Castling early protects the king and brings a rook toward the centre.`,
+      detail: `${sideName} can still castle. Castling moves the king away from the centre and brings a rook into play.`,
     });
   }
 
@@ -771,7 +826,7 @@ export function buildTacticsPlan(input: {
     const shown = passed.slice(0, 2).join(' and ');
     positionIdeas.push({
       title: 'Passed pawn',
-      detail: `No enemy pawn can stop the pawn on ${shown}. Push it or support it with a rook.`,
+      detail: `No enemy pawn blocks or guards the pawn on ${shown}. Push it or support it with a rook.`,
     });
   }
 
@@ -792,7 +847,14 @@ export function buildTacticsPlan(input: {
     legal = [];
   }
 
-  const checks = legal.filter((m) => m.san.includes('+') || m.san.includes('#'));
+  const mates = legal.filter((m) => m.san.includes('#'));
+  if (mates.length) {
+    positionIdeas.push({
+      title: 'Checkmates to look at',
+      detail: `${mates.slice(0, 3).map((m) => m.san).join(', ')}. These moves end the game at once.`,
+    });
+  }
+  const checks = legal.filter((m) => m.san.includes('+'));
   if (checks.length) {
     positionIdeas.push({
       title: 'Checks to look at',
@@ -804,7 +866,7 @@ export function buildTacticsPlan(input: {
   if (gains.length) {
     positionIdeas.push({
       title: 'Winning captures',
-      detail: `${gains.slice(0, 3).map((g) => `${g.san} (about ${g.gain})`).join(', ')}. These captures win material.`,
+      detail: `${gains.slice(0, 3).map((g) => `${g.san} (about ${g.gain} pawn${g.gain === 1 ? '' : 's'})`).join(', ')}. These captures win material.`,
     });
   }
 

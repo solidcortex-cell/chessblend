@@ -1,4 +1,13 @@
 /* ============================== Responsive ============================== */
+@media (max-width: 1400px) {
+  /* Move position factors below the board so a board beside the coaching
+     panel stays large enough. */
+  .page-play:not(:fullscreen) .position-factors.play-fs-factors { display: grid; }
+  .page-play .play-board-main.has-eval { grid-template-columns: 20px minmax(0, 1fr); }
+  .page-play .play-board-main.has-factors:not(.has-eval) { grid-template-columns: minmax(0, 1fr); }
+  .page-play .play-board-main .position-factors { display: none; }
+}
+
 @media (max-width: 1320px) {
   .content { padding: 26px 26px 68px; }
   .hero-card { padding: 36px 34px; }
@@ -7,9 +16,8 @@
 }
 
 @media (max-width: 1240px) {
-  .dashboard-grid { grid-template-columns: 1fr; }
-  .dash-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .players-two-col { grid-template-columns: 1fr; }
+  .quick-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .players-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .analysis-two-col { grid-template-columns: 1fr; }
   .settings-grid { grid-template-columns: 1fr; }
@@ -18,9 +26,9 @@
   .psych-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .psych-side .notice { grid-column: 1 / -1; }
   .rivals-main-grid { grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.2fr); }
-  .play-layout { grid-template-columns: 1fr; }
-  .play-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-  .play-side .opponent-card { grid-column: 1 / -1; }
+  /* Keep the coaching panel to the right of the board on laptop widths. */
+  .page-play .play-layout { grid-template-columns: minmax(0, 1.45fr) minmax(260px, 0.75fr); grid-template-areas: "main side"; gap: 16px; }
+  .page-play:not(:fullscreen) .move-balloon-ideas { grid-template-columns: 1fr; }
   .play-board-holder { max-width: 720px; }
 }
 
@@ -55,6 +63,11 @@
 }
 
 @media (max-width: 900px) {
+  .page-play .play-layout { grid-template-columns: 1fr; grid-template-areas: "balloon" "main" "side"; gap: 14px; }
+  .page-play .play-side-column { display: contents; }
+  .move-balloon-slot { height: 136px; min-height: 136px; max-height: 136px; }
+  .move-balloon-slot.is-collapsed { height: 42px; min-height: 42px; max-height: 42px; }
+  .move-balloon::after { display: block; }
   .hero-card { grid-template-columns: 1fr; padding: 30px 26px 26px; gap: 14px; }
   .hero-copy { align-items: flex-start; }
   .hero-text { max-width: 640px; }
@@ -62,7 +75,6 @@
   .hero-board { width: min(80%, 340px); }
   .floating-chip { padding: 7px 10px; }
   .stats-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dash-side { grid-template-columns: 1fr; }
   .players-side { grid-template-columns: 1fr; }
   .play-side { grid-template-columns: 1fr; }
   .advice-grid { grid-template-columns: 1fr; }
@@ -172,6 +184,7 @@
 @media (max-width: 520px) {
   .asset-list li { flex-wrap: wrap; }
   .blend-summary-side { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quick-actions { grid-template-columns: 1fr; }
   .result-banner-actions { width: 100%; }
   .result-banner-actions .btn { flex: 1; }
   .modal-footer .btn { flex: 1 1 100%; }
@@ -203,7 +216,7 @@
 }
 
 @media (max-width: 900px) {
-  .play-layout.analysis-layout { grid-template-columns: 1fr; }
+  .play-layout.analysis-layout { grid-template-columns: 1fr; grid-template-areas: "main" "side"; }
   .play-layout.analysis-layout .play-board-holder { max-width: 720px; }
 }
 
@@ -264,8 +277,10 @@ input, select, textarea { max-width: 100%; }
   .btn-sm { min-height: 40px; padding-top: 6px; padding-bottom: 6px; }
   .btn-icon, .btn-sm.btn-icon { width: 42px; min-width: 42px; height: 42px; min-height: 42px; padding: 0; }
   .icon-btn { width: 42px; height: 42px; }
+  .board-zoom { height: 44px; padding: 0 3px; }
+  .board-zoom .icon-btn { width: 38px; height: 38px; }
+  .board-zoom-value { height: 38px; min-width: 46px; font-size: 11.5px; }
   .segmented button { min-height: 40px; padding: 8px 12px; }
-  .difficulty-btn { min-height: 46px; }
   .tab { min-height: 40px; }
   .add-chip, .play-tc-chip, .tc-toggle { min-height: 32px; }
   .move-san, .viewer-san { min-height: 38px; padding-top: 8px; padding-bottom: 8px; }

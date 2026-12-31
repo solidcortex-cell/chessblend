@@ -5,6 +5,7 @@ import {
   REVIEW_CLASS_INFO,
   REVIEW_CLASS_ORDER,
   buildGameReview,
+  classifyReviewMove,
   type ReviewClass,
 } from '../src/lib/review';
 
@@ -177,6 +178,67 @@ describe('game review categories', () => {
       [['f3e5', 'd2d4', 'f1c4', 'b1c3', 'd2d3']],
     );
     expect(firstClassFor(review, 'Nc3')).toBe('miss');
+  });
+
+  it('uses one set of centipawn thresholds even when the best move starts on another square', () => {
+    const moves = ['e4', 'e5', 'Ke2', 'Ke7', 'Ke1', 'Ke8', 'Nh3'];
+    const replay = replayMoves(moves);
+    const fenBefore = replay.positions[6];
+    const fenAfter = replay.positions[7];
+    const cases: [number, MoveClass, ReviewClass][] = [
+      [30, 'good', 'excellent'],
+      [50, 'good', 'excellent'],
+      [51, 'inaccuracy', 'inaccuracy'],
+      [100, 'inaccuracy', 'inaccuracy'],
+      [101, 'mistake', 'mistake'],
+      [250, 'mistake', 'mistake'],
+      [251, 'blunder', 'blunder'],
+      [260, 'blunder', 'blunder'],
+    ];
+    for (const [cpl, cls, expected] of cases) {
+      const a: MoveAssessment = {
+        ply: 6,
+        uci: 'g1h3',
+        san: 'Nh3',
+        cpl,
+        cls,
+        evalBefore: 20,
+        evalAfter: 20 - cpl,
+        sacrifice: false,
+      };
+      expect(
+        classifyReviewMove({
+          a,
+          move: replay.moves[6],
+          fenBefore,
+          fenAfter,
+          bestUci: 'd2d4',
+          topUci: [],
+        }),
+        `${cpl} cp`,
+      ).toBe(expected);
+    }
+    // A best move from the same square does not change the grade either.
+    const nearBest: MoveAssessment = {
+      ply: 6,
+      uci: 'g1h3',
+      san: 'Nh3',
+      cpl: 70,
+      cls: 'inaccuracy',
+      evalBefore: 20,
+      evalAfter: -50,
+      sacrifice: false,
+    };
+    expect(
+      classifyReviewMove({
+        a: nearBest,
+        move: replay.moves[6],
+        fenBefore,
+        fenAfter,
+        bestUci: 'g1f3',
+        topUci: [],
+      }),
+    ).toBe('inaccuracy');
   });
 
   it('labels a lost advantage as a blunder and keeps lists sorted by ply', () => {

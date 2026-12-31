@@ -6,6 +6,7 @@ import {
   buildRefutationReport,
   buildTacticsPlan,
   formatPvSan,
+  openingPlanSideFor,
   openingPlansFor,
 } from '../src/lib/analysisBoard';
 
@@ -128,8 +129,12 @@ describe('tactics planner', () => {
     });
     expect(plan.engineMoves[0].san).toBe('Qxf7#');
     expect(plan.engineMoves[0].idea).toMatch(/Checkmate/i);
+    const mates = plan.positionIdeas.find((i) => i.title === 'Checkmates to look at');
+    expect(mates?.detail).toMatch(/Qxf7#/);
+    expect(mates?.detail).toMatch(/end the game at once/);
+    // Ordinary checks stay in their own list, and a checkmate is not listed there.
     const checks = plan.positionIdeas.find((i) => i.title === 'Checks to look at');
-    expect(checks?.detail).toMatch(/Qxf7#/);
+    expect(checks?.detail ?? '').not.toMatch(/Qxf7#/);
     const captures = plan.positionIdeas.find((i) => i.title === 'Winning captures');
     expect(captures?.detail).toMatch(/Qxf7#/);
   });
@@ -153,5 +158,24 @@ describe('tactics planner', () => {
     expect(openingPlansFor('Sicilian Defense: Najdorf').join(' ')).toMatch(/d4/i);
     expect(openingPlansFor('Danish Gambit').join(' ')).toMatch(/Gambit idea/);
     expect(openingPlansFor('Unknown Line')).toHaveLength(4);
+    expect(openingPlansFor('Polish Opening').join(' ')).toMatch(/a5 and c5/);
+    expect(openingPlansFor('Polish Opening').join(' ')).not.toMatch(/control e4/);
+    expect(openingPlansFor('French Defense').join(' ')).toMatch(/e6 pawn locks the light-squared bishop/);
+    expect(openingPlansFor('Polish Opening')).not.toBe(openingPlansFor('Queen\'s Indian Defense'));
+    expect(openingPlanSideFor("Queen's Gambit")).toBe('w');
+    expect(openingPlanSideFor('Petrov Defense')).toBe('w');
+    expect(openingPlanSideFor("Queen's Indian Defense")).toBe('b');
+  });
+
+  it('lists checkmates separately from checks', () => {
+    const plan = buildTacticsPlan({
+      fen: '6k1/5ppp/8/8/8/8/8/R6K w - - 0 1',
+      movesSan: [],
+      depth: 10,
+      analysis: null,
+    });
+    const titles = plan.positionIdeas.map((idea) => idea.title);
+    expect(titles).toContain('Checkmates to look at');
+    expect(titles).not.toContain('Checks to look at');
   });
 });

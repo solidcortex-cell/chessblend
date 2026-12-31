@@ -1,13 +1,6 @@
 import { LoaderCircle, Plus, Save, Swords, Users, X } from 'lucide-react';
-import {
-  DIFFICULTIES,
-  TIME_CLASSES,
-  defaultBlendConfig,
-  type Difficulty,
-  type PlayerAccount,
-} from '../../types';
+import { TIME_CLASSES, defaultBlendConfig, type PlayerAccount } from '../../types';
 import { GAME_PHASES, PHASE_LABEL } from '../../lib/analysis';
-import { formatDifficulty } from '../../lib/bot';
 import { LEGENDS, getLegend } from '../../data/legends';
 import { legendPortrait } from '../../lib/legendPortraits';
 import {
@@ -37,8 +30,6 @@ export function BlendBuilder({
 }) {
   const {
     config,
-    difficulty,
-    setDifficulty,
     legendToAdd,
     setLegendToAdd,
     tcCounts,
@@ -286,7 +277,7 @@ export function BlendBuilder({
                 <div><span>Games in blend</span><strong>{rawSelected.toLocaleString()}</strong></div>
                 <div><span>Analyzed</span><strong>{analyzedGames}</strong></div>
                 <div><span>Avg. accuracy</span><strong>{blendElo && blendElo.games ? `${blendElo.accuracy.toFixed(1)}%` : '—'}</strong></div>
-                <div><span>Avg. ACPL</span><strong>{blendElo && blendElo.games ? `${blendElo.acpl.toFixed(0)} cp` : '—'}</strong></div>
+                <div><span>Avg. loss / move</span><strong>{blendElo && blendElo.games ? `${(blendElo.acpl / 100).toFixed(2)} pawns` : '—'}</strong></div>
               </div>
             </div>
             <div className="phase-elo-grid blend-phase-grid">
@@ -341,16 +332,6 @@ export function BlendBuilder({
             <label className="field field-grow">
               <span>Bot name (optional)</span>
               <input type="text" value={config.name ?? ''} onChange={(e) => updateConfig((prev) => ({ ...prev, name: e.target.value }))} placeholder="e.g. Club Blend 1700" maxLength={40} />
-            </label>
-            <label className="field">
-              <span>Default difficulty</span>
-              <select value={difficulty} onChange={(e) => setDifficulty(Number(e.target.value) as Difficulty)}>
-                {DIFFICULTIES.map((d) => (
-                  <option key={d} value={d}>
-                    {formatDifficulty(d)} Elo
-                  </option>
-                ))}
-              </select>
             </label>
             <Button variant="primary" onClick={() => void saveBot()} disabled={!selectedCount || !ready}>
               <Save size={16} /> Save custom bot

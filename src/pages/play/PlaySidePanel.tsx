@@ -1,7 +1,6 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import {
   Bot,
-  Brain,
   Check,
   Clock,
   Crown,
@@ -27,11 +26,10 @@ import {
 } from '../../data/coachFen';
 import type { CoachUpdate } from '../../lib/coachFen';
 import { CoachFenCard } from './CoachFenCard';
-import { DIFFICULTY_INFO, formatDifficulty } from '../../lib/bot';
 import { formatDate } from '../../lib/chess';
 import type { OpeningInfo } from '../../lib/openings';
 import type { PageId } from '../../nav';
-import { DIFFICULTIES, TIME_CLASSES, type BlendConfig, type Difficulty, type SavedBot, type TimeClass } from '../../types';
+import { TIME_CLASSES, type BlendConfig, type SavedBot, type TimeClass } from '../../types';
 import { TC_LABEL, type BlendMember, type BotInfo, type PlayState } from './playCore';
 
 export interface PlaySidePanelProps {
@@ -49,9 +47,7 @@ export interface PlaySidePanelProps {
   coachOpeningId: string;
   onChangeCoachOpening: (openingId: string) => void;
   onRetryCoach: () => void;
-  difficulty: Difficulty;
-  setDifficulty: Dispatch<SetStateAction<Difficulty>>;
-  effectiveElo: number;
+  strengthElo: number;
   baseSummary: ReturnType<typeof summarizeBlendElo> | null;
   blend: BlendData;
   activeShares: BlendData['accountShares'];
@@ -102,9 +98,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
     coachOpeningId,
     onChangeCoachOpening,
     onRetryCoach,
-    difficulty,
-    setDifficulty,
-    effectiveElo,
+    strengthElo,
     baseSummary,
     blend,
     activeShares,
@@ -138,8 +132,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
     startNewGame,
     rematch,
   } = props;
-  const [opponentOpen, setOpponentOpen] = useState(true);
-  const [difficultyOpen, setDifficultyOpen] = useState(true);
+  const [opponentOpen, setOpponentOpen] = useState(false);
   const [newGameOpen, setNewGameOpen] = useState(true);
   const [decisionOpen, setDecisionOpen] = useState(true);
   return (
@@ -194,7 +187,6 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                     ) : (
                       <Badge tone="green">Maia-3 + Stockfish</Badge>
                     )}
-                    <Badge tone="neutral">{formatDifficulty(difficulty)} offset</Badge>
                   </div>
                 </div>
                 <CollapseButton open={opponentOpen} onToggle={() => setOpponentOpen((v) => !v)} />
@@ -220,8 +212,8 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                   <div className="elo-pair">
                     <div>
                       <span>{legend.name} strength</span>
-                      <strong>{effectiveElo}</strong>
-                      <small>engine setting; use difficulty to adjust</small>
+                      <strong>{strengthElo}</strong>
+                      <small>real playing strength</small>
                     </div>
                   </div>
                   <div className="legend-note">
@@ -241,7 +233,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                   <div className="elo-pair">
                     <div>
                       <span>{legend.name} strength</span>
-                      <strong>{effectiveElo}</strong>
+                      <strong>{strengthElo}</strong>
                       <small>engine setting, not a historical rating</small>
                     </div>
                   </div>
@@ -260,7 +252,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                     </div>
                   </div>
                   <div className="legend-note">
-                    Stylised legend bot. The opening book follows this player&apos;s signature lines, and the style tags tilt move choice toward attacking or quiet play. Other moves come from Maia-3 and Stockfish at the strength above. It does not replay career games or use real career statistics.
+                    Stylised legend bot. The opening book follows this player&apos;s signature lines, and the style tags move the choice toward attacking or quiet play. Other moves come from Maia-3 and Stockfish at the strength above. It does not replay career games or use real career statistics.
                   </div>
                   <div className="legend-note">
                     Time-control exclusions apply to blend and saved bots, which use your imported games. This legend bot uses fixed signature lines and the strength above, so it has no imported time controls to exclude.
@@ -298,7 +290,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                   <div className="elo-pair">
                     <div>
                       <span>{botName} strength</span>
-                      <strong>{effectiveElo}</strong>
+                      <strong>{strengthElo}</strong>
                       <small>{baseSummary ? (baseSummary.games > 0 ? `${baseSummary.games} analyzed of ${blend.rawSelectedGames} selected games` : 'historical player strength targets') : 'no analyzed games: baseline 1500 used'}</small>
                     </div>
                   </div>
@@ -473,46 +465,11 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
               )}
             </Card>
 
-            {!selfPlay && (
-            <Card className="difficulty-card">
-              <CardHeader
-                icon={<Brain size={18} />}
-                title="Difficulty"
-                subtitle={`${botName} strength: ${effectiveElo} Elo. Stockfish filters unrealistic moves.`}
-                action={<CollapseButton open={difficultyOpen} onToggle={() => setDifficultyOpen((v) => !v)} />}
-              />
-              {difficultyOpen && (<>
-              <div className="difficulty-grid" role="group" aria-label="Difficulty offset">
-                {DIFFICULTIES.map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    className={`difficulty-btn ${difficulty === d ? 'is-active' : ''}`}
-                    onClick={() => setDifficulty(d)}
-                    aria-pressed={difficulty === d}
-                  >
-                    {formatDifficulty(d)}
-                    <span>Elo</span>
-                  </button>
-                ))}
-              </div>
-              <p className="difficulty-desc">
-                <strong>{DIFFICULTY_INFO[difficulty].title}.</strong> {DIFFICULTY_INFO[difficulty].description}
-              </p>
-              <div className="difficulty-scale" aria-hidden="true">
-                <span>More inaccuracies</span>
-                <div><i style={{ width: `${((difficulty + 600) / 1200) * 100}%` }} /></div>
-                <span>Sharper play</span>
-              </div>
-              </>)}
-            </Card>
-            )}
-
             <Card className="newgame-card">
               <CardHeader
                 icon={<Swords size={18} />}
                 title="New game"
-                subtitle={selfPlay ? 'Start a new two-player local game.' : 'Settings apply when you start. Difficulty can change at any time.'}
+                subtitle={selfPlay ? 'Start a new two-player local game.' : 'Settings apply when you start.'}
                 action={<CollapseButton open={newGameOpen} onToggle={() => setNewGameOpen((v) => !v)} />}
               />
               {newGameOpen && (<>
@@ -538,7 +495,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                     {bots.length > 0 && (
                       <optgroup label="Saved bots">
                         {bots.map((b) => (
-                          <option key={b.id} value={`bot:${b.id}`}>{b.name} · {formatDifficulty(b.difficulty)}</option>
+                          <option key={b.id} value={`bot:${b.id}`}>{b.name}</option>
                         ))}
                       </optgroup>
                     )}
@@ -623,11 +580,11 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                     </div>
                   </div>
                   <div className="decision-grid">
-                    <div><span>Maia policy for move</span><strong>{(botInfo.decision.chosen.maiaProb * 100).toFixed(1)}%</strong></div>
-                    <div><span>Stockfish loss vs best</span><strong>{botInfo.decision.chosen.cpl} cp</strong></div>
-                    <div><span>Final blended weight</span><strong>{(botInfo.decision.chosen.probability * 100).toFixed(1)}%</strong></div>
-                    <div><span>History mix λ</span><strong>{(botInfo.decision.lambda * 100).toFixed(0)}%</strong></div>
-                    <div><span>Quality cap / temp</span><strong>{botInfo.decision.cplCap} cp / {botInfo.decision.temperature}</strong></div>
+                    <div><span>Maia probability for this move</span><strong>{(botInfo.decision.chosen.maiaProb * 100).toFixed(1)}%</strong></div>
+                    <div><span>Stockfish loss vs best</span><strong>{(botInfo.decision.chosen.cpl / 100).toFixed(2)} pawns</strong></div>
+                    <div><span>Final move weight</span><strong>{(botInfo.decision.chosen.probability * 100).toFixed(1)}%</strong></div>
+                    <div><span>History mix</span><strong>{(botInfo.decision.lambda * 100).toFixed(0)}%</strong></div>
+                    <div><span>Loss cap / variety</span><strong>{(botInfo.decision.cplCap / 100).toFixed(2)} pawns / {botInfo.decision.temperature}</strong></div>
                     <div><span>Think target / actual</span><strong>{(botInfo.targetMs / 1000).toFixed(1)}s / {(botInfo.elapsedMs / 1000).toFixed(1)}s</strong></div>
                     <div><span>Book hit</span><strong>{botInfo.usedBook ? `Yes · top ${(botInfo.decision.bookTopProb * 100).toFixed(0)}%` : 'No'}</strong></div>
                     <div><span>Stockfish lines / Maia Elo</span><strong>{botInfo.sfLines} / {botInfo.maiaElo}</strong></div>
@@ -642,7 +599,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                           <span className="candidate-san">{c.san}</span>
                           <div className="candidate-bar"><i style={{ width: `${Math.max(2, c.probability * 100)}%` }} /></div>
                           <span className="candidate-pct">{(c.probability * 100).toFixed(1)}%</span>
-                          <span className="candidate-meta">Maia {(c.maiaShare * 100).toFixed(0)}% · hist {(c.historyShare * 100).toFixed(0)}% · −{Math.round(c.cpl)} cp</span>
+                          <span className="candidate-meta">Maia {(c.maiaShare * 100).toFixed(0)}% · history {(c.historyShare * 100).toFixed(0)}% · −{(c.cpl / 100).toFixed(2)} pawns</span>
                         </div>
                       ))}
                   </div>

@@ -265,13 +265,13 @@ function findUpset(games: StoredGame[]): WrappedUpset | null {
   return best;
 }
 
-/** Opponent and opening family that give the player the most trouble. */
+/** Repeated opponent or opening family where the player scored below 50%. */
 function findNemesis(scout: ScoutData): WrappedNemesis {
-  const rivals = scout.rivals.all.filter((r) => r.games >= 2);
+  const rivals = scout.rivals.all.filter((r) => r.games >= 2 && r.scorePct < 50);
   const rival = [...rivals].sort(
     (a, b) => a.scorePct - b.scorePct || b.games - a.games || b.losses - a.losses,
   )[0];
-  const openings = scout.openings.families.filter((o) => o.games >= 2);
+  const openings = scout.openings.families.filter((o) => o.games >= 2 && o.scorePct < 50);
   const opening = [...openings].sort((a, b) => a.scorePct - b.scorePct || b.games - a.games)[0];
   return {
     opponent: rival
@@ -376,7 +376,7 @@ function colorAccuracyComponents(
   overallAccuracy: number,
 ): Omit<WrappedPerformanceComponent, 'points'>[] {
   const describe = (split: WrappedColorSplit, note?: string): string =>
-    `${split.analyzedGames} ${split.label.toLowerCase()} game${split.analyzedGames === 1 ? '' : 's'} analyzed · ACPL ${Math.round(split.acpl ?? 0)} cp · ${split.blunders} blunder${split.blunders === 1 ? '' : 's'}${note ? ` · ${note}` : ''}`;
+    `${split.analyzedGames} ${split.label.toLowerCase()} game${split.analyzedGames === 1 ? '' : 's'} analyzed · average loss ${((split.acpl ?? 0) / 100).toFixed(2)} pawns per move · ${split.blunders} blunder${split.blunders === 1 ? '' : 's'}${note ? ` · ${note}` : ''}`;
   if (white.accuracy !== null && black.accuracy !== null) {
     return [
       { key: 'white-accuracy', label: 'Accuracy as White', score: white.accuracy, weightPct: 10, value: `${Math.round(white.accuracy)}%`, detail: describe(white) },
@@ -478,7 +478,7 @@ function buildPerformance(games: StoredGame[], scout: ScoutData): WrappedPerform
           score: clamp(accuracy ?? 50, 0, 100),
           weightPct: 20,
           value: `${Math.round(accuracy ?? 0)}%`,
-          detail: `Mean game accuracy across ${sample.analyzedGames} analyzed game${sample.analyzedGames === 1 ? '' : 's'} · ACPL ${Math.round(acpl ?? 0)} cp`,
+          detail: `Average game accuracy across ${sample.analyzedGames} analyzed game${sample.analyzedGames === 1 ? '' : 's'} · average loss ${((acpl ?? 0) / 100).toFixed(2)} pawns per move`
         },
         ...colorAccuracyComponents(white, black, accuracy ?? 0),
         stylePart('consistency', 'Consistency', consistency, 12, 'Score rate and avoidance of blunders'),
@@ -490,13 +490,13 @@ function buildPerformance(games: StoredGame[], scout: ScoutData): WrappedPerform
           value: `${Math.round(blunderControl)}/100`,
           detail: `${(blunderRate * 100).toFixed(1)}% blunders, ${(mistakeRate * 100).toFixed(1)}% mistakes, ${(inaccuracyRate * 100).toFixed(1)}% inaccuracies per analyzed move`,
         },
-        stylePart('tactics', 'Tacticality', tactics, 8, 'Forks, pins and skewers created'),
+        stylePart('tactics', 'Tactical play', tactics, 8, 'New forks, pins and skewers created'),
         stylePart('endgame', 'Endgame frequency', endgame, 8, 'How often your games reach an endgame'),
       ]
     : [
         resultsPart(45),
         stylePart('consistency', 'Consistency', consistency, 25, 'Score rate and avoidance of blunders'),
-        stylePart('tactics', 'Tacticality', tactics, 15, 'Forks, pins and skewers created'),
+        stylePart('tactics', 'Tactical play', tactics, 15, 'New forks, pins and skewers created'),
         stylePart('endgame', 'Endgame frequency', endgame, 15, 'How often your games reach an endgame'),
       ];
 
@@ -521,7 +521,7 @@ function buildPerformance(games: StoredGame[], scout: ScoutData): WrappedPerform
 
   const weightList = components.map((c) => `${c.label.toLowerCase()} ${c.weightPct}%`).join(', ');
   const summary = hasAnalysis
-    ? `A weighted score from ${components.length} parts: ${weightList}. Each part is scored 0–100 and adds its score times its weight.`
+    ? `A weighted score from ${components.length} parts: ${weightList}. Each part is scored 0–100 and adds its score times its weight. This is a fun summary of this sample, not a rating or a prediction.`
     : `A results-only score from ${components.length} parts: ${weightList}. Analyze the games in this filter to add move accuracy, separate White and Black accuracy, and blunder control.`;
 
   const highlights: string[] = [];
@@ -553,17 +553,19 @@ function buildPerformance(games: StoredGame[], scout: ScoutData): WrappedPerform
   const methodology = hasAnalysis
     ? [
         'Results = your match score: win = 1, draw = 0.5, loss = 0. Scaled to 0–100 and given 20% weight.',
-        'Move accuracy = mean per-game Stockfish accuracy using the Lichess accuracy formula. Given 20% weight.',
-        'Accuracy as White and as Black = mean per-game accuracy in games with that colour. Each colour has 10% weight. If only one colour has analyzed games, that colour gets the full 20% colour weight.',
-        'Consistency, tacticality and endgame frequency are the Player Insights style indices (0–100), with 12%, 8% and 8% weight.',
+        'Move accuracy = average per-game Stockfish accuracy using the Lichess accuracy formula. Given 20% weight.',
+        'Accuracy as White and as Black = average per-game accuracy in games with that colour. Each colour has 10% weight. If only one colour has analyzed games, that colour gets the full 20% colour weight.',
+        'Consistency, tactical play and endgame frequency are the Player Insights style scores (0–100), with 12%, 8% and 8% weight.',
         'Blunder control = 100 − (6 × blunder % + 2 × mistake % + 0.5 × inaccuracy %) across your analyzed moves. Given 12% weight.',
         'Final score = sum of each part score × its weight. Grades: S ≥ 85, A ≥ 75, B ≥ 65, C ≥ 55, else D.',
+        'This score is a summary for fun and review. It is not a rating, a prediction, or proof of skill. Small samples are less reliable.',
       ]
     : [
         'Results = your match score: win = 1, draw = 0.5, loss = 0. Scaled to 0–100 and given 45% weight.',
-        'Consistency, tacticality and endgame frequency are the Player Insights style indices (0–100), with 25%, 15% and 15% weight.',
+        'Consistency, tactical play and endgame frequency are the Player Insights style scores (0–100), with 25%, 15% and 15% weight.',
         'Engine analysis adds move accuracy, separate White and Black accuracy, blunder control and estimated performance. You can run it from the banner above or the Analysis page.',
         'Final score = sum of each part score × its weight. Grades: S ≥ 85, A ≥ 75, B ≥ 65, C ≥ 55, else D.',
+        'This score is a summary for fun and review. It is not a rating, a prediction, or proof of skill. Small samples are less reliable.',
       ];
 
   return {
@@ -600,7 +602,7 @@ function buildIdentity(report: {
     .sort((a, b) => (b.value ?? 0) - (a.value ?? 0))[0];
   const topFamily = [...scout.openings.families].sort((a, b) => b.games - a.games || b.scorePct - a.scorePct)[0];
   const strongestText = strongest ? `${strongest.label.toLowerCase()} at ${strongest.value}/100` : 'balanced play across all styles';
-  const summary = `You are ${title} — ${archetype.tagline.toLowerCase()}. In this sample you scored ${sample.scorePct.toFixed(0)}% (${sample.wins}W ${sample.draws}D ${sample.losses}L) and your strongest signal was ${strongestText}${topFamily ? `, with the ${topFamily.family} as your most played opening` : ''}.`;
+  const summary = `You are ${title} — ${archetype.tagline.toLowerCase()}. In this sample you scored ${sample.scorePct.toFixed(0)}% (${sample.wins}W ${sample.draws}D ${sample.losses}L). Your strongest signal was ${strongestText}${topFamily ? `, with the ${topFamily.family} as your most played opening` : ''}. ${archetype.legend} is the model player for this style, not a direct comparison.`;
   const traits = [
     archetype.name.replace(/^The /, ''),
     `${archetype.legend} model`,

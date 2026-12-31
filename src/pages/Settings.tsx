@@ -13,18 +13,11 @@ import {
   Upload,
   Volume2,
 } from 'lucide-react';
-import {
-  DIFFICULTIES,
-  type AppSettings,
-  type PlayerAccount,
-  type SavedBot,
-  type ScoutPreset,
-} from '../types';
+import type { AppSettings, PlayerAccount, SavedBot, ScoutPreset } from '../types';
 import { useApp } from '../state/AppContext';
 import { fenFromLine } from '../components/Board';
 import { Board } from '../components/Board';
 import { playSound } from '../lib/sounds';
-import { formatDifficulty } from '../lib/bot';
 import { Badge, Button, Card, CardHeader, Notice } from '../components/ui';
 
 const PREVIEW_LINE = ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'a6', 'Be3', 'e6', 'f3', 'Be7'];
@@ -193,15 +186,6 @@ export function Settings({ onNavigate }: { onNavigate: (page: 'dashboard') => vo
                   <option value={12}>12 · Deep</option>
                 </select>
                 <small>Used for the next analysis start. Games analyzed at a lower depth are re-queued when you start analysis at a higher depth.</small>
-              </label>
-              <label className="field">
-                <span>Default bot difficulty</span>
-                <select value={settings.defaultDifficulty} onChange={(e) => set('defaultDifficulty', Number(e.target.value) as AppSettings['defaultDifficulty'])}>
-                  {DIFFICULTIES.map((d) => (
-                    <option key={d} value={d}>{formatDifficulty(d)} Elo</option>
-                  ))}
-                </select>
-                <small>Starting offset for new games. The Play page lets you change it between −600 and +600.</small>
               </label>
               <div className="field">
                 <span>Bot thinking time</span>

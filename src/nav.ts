@@ -15,6 +15,8 @@ export interface NavOptions {
   blend?: boolean;
   /** Start a local two-player game where the player moves both sides. */
   selfPlay?: boolean;
+  /** Open the New Game setup on this opponent tab. */
+  setupCategory?: 'coach' | 'legend' | 'blend' | 'self';
   /** Load this finished game from History into the Analysis board. */
   historyGameId?: string;
 }

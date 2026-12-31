@@ -2,10 +2,16 @@ import { useMemo, useState } from 'react';
 import {
   Activity,
   ArrowRight,
+  Bot,
   Clock,
+  Crown,
   Database,
+  GraduationCap,
+  History,
   Play,
+  Puzzle,
   Radar,
+  Search,
   ShieldCheck,
   Swords,
   Upload,
@@ -27,7 +33,7 @@ function tcSummary(counts: Partial<Record<TimeClass, number>>): string {
 }
 
 export function Dashboard({ onNavigate }: { onNavigate: (page: PageId, opts?: NavOptions) => void }) {
-  const { accounts, bots, analysis, analysis: _a } = useApp();
+  const { accounts, bots, analysis, activeGames, historyGames } = useApp();
   const [playerQuery, setPlayerQuery] = useState('');
 
   const totalGames = accounts.reduce((s, a) => s + a.games.length, 0);
@@ -37,6 +43,20 @@ export function Dashboard({ onNavigate }: { onNavigate: (page: PageId, opts?: Na
   const hasPlayerFilter = playerQuery.trim() !== '';
   const displayedAccounts = hasPlayerFilter ? filterAccounts(accounts, playerQuery, 'all') : recentAccounts;
   const defaultActive = Math.min(6, accounts.length);
+
+  const quickActions: { id: string; label: string; hint: string; icon: React.ReactNode; page: PageId; opts?: NavOptions }[] = [
+    { id: 'puzzles', label: 'Daily Puzzles', hint: '3 beginner · 3 hard · 3 master', icon: <Puzzle size={18} />, page: 'puzzles' },
+    { id: 'coach', label: 'Coach Fen', hint: 'Learn an opening move by move', icon: <GraduationCap size={18} />, page: 'play', opts: { setupCategory: 'coach' } },
+    { id: 'legends', label: 'Legend Bots', hint: 'Play 20 famous players', icon: <Crown size={18} />, page: 'playbot' },
+    { id: 'blend', label: 'Play your blend', hint: bots.length ? `${bots.length} saved bot${bots.length === 1 ? '' : 's'}` : 'Play your custom opponent', icon: <Swords size={18} />, page: 'play', opts: { setupCategory: 'blend' } },
+    { id: 'aivai', label: 'AI vs AI', hint: 'Watch two bots battle', icon: <Bot size={18} />, page: 'aivai' },
+    { id: 'players', label: 'Create custom opponent', hint: defaultActive ? `${defaultActive} account${defaultActive === 1 ? '' : 's'} ready to blend` : 'Import games · blend up to 6 accounts', icon: <Upload size={18} />, page: 'players' },
+    { id: 'scout', label: 'Player Insights', hint: 'Style · openings · tactics · Wrapped', icon: <Radar size={18} />, page: 'scout' },
+    { id: 'board', label: 'Analysis board', hint: 'Try lines · replay classics · save ideas', icon: <Search size={18} />, page: 'board' },
+    { id: 'games', label: 'Active games', hint: activeGames.length ? `${activeGames.length} game${activeGames.length === 1 ? '' : 's'} in progress` : 'Continue a saved game', icon: <Clock size={18} />, page: 'games' },
+    { id: 'history', label: 'History', hint: historyGames.length ? `${historyGames.length} finished game${historyGames.length === 1 ? '' : 's'}` : 'Review your finished games', icon: <History size={18} />, page: 'history' },
+    { id: 'analysis', label: 'Accuracy & Elo test', hint: analysis.running ? analysis.current || 'Analysis running in the background' : 'Analyze games and test the blend', icon: <Activity size={18} />, page: 'analysis' },
+  ];
 
   return (
     <div className="page page-dashboard">
@@ -61,8 +81,7 @@ export function Dashboard({ onNavigate }: { onNavigate: (page: PageId, opts?: Na
         />
       </section>
 
-      <div className="dashboard-grid">
-        <Card className="dash-players">
+      <Card className="dash-players">
           <div className="card-header">
             <div className="card-header-main">
               <span className="card-header-icon"><Users size={18} /></span>
@@ -160,79 +179,34 @@ export function Dashboard({ onNavigate }: { onNavigate: (page: PageId, opts?: Na
               })}
             </div>
           )}
-        </Card>
+      </Card>
 
-        <div className="dash-side">
-          <Card className="dash-pipeline">
-            <div className="card-header">
-              <div className="card-header-main">
-                <span className="card-header-icon"><Swords size={18} /></span>
-                <div>
-                  <h3 className="card-title">How the blend works</h3>
-                  <p className="card-subtitle">No ratings or game dates enter the bot&apos;s Elo estimate.</p>
-                </div>
-              </div>
+      <Card className="dash-quick">
+        <div className="card-header">
+          <div className="card-header-main">
+            <span className="card-header-icon"><Radar size={18} /></span>
+            <div>
+              <h3 className="card-title">Quick actions</h3>
+              <p className="card-subtitle">Everything runs locally after the assets load.</p>
             </div>
-            <ol className="pipeline-list">
-              <li>
-                <span className="pipeline-no">1</span>
-                <div>
-                  <strong>Import &amp; deduplicate</strong>
-                  <p>All completed standard games, equal weight regardless of age. Duplicates are removed by game ID.</p>
-                </div>
-              </li>
-              <li>
-                <span className="pipeline-no">2</span>
-                <div>
-                  <strong>Engine analysis</strong>
-                  <p>Stockfish 19 scores every position. Average centipawn loss per game becomes an estimated performance — rounded, never taken from account ratings.</p>
-                </div>
-              </li>
-              <li>
-                <span className="pipeline-no">3</span>
-                <div>
-                  <strong>Play human-like moves</strong>
-                  <p>Maia-3 predicts moves at the blended Elo. The player&apos;s historical choices are mixed in, then Stockfish removes unrealistic blunders for the chosen difficulty.</p>
-                </div>
-              </li>
-            </ol>
-          </Card>
-
-          <Card className="dash-quick">
-            <div className="card-header">
-              <div className="card-header-main">
-                <span className="card-header-icon"><Radar size={18} /></span>
-                <div>
-                  <h3 className="card-title">Quick actions</h3>
-                  <p className="card-subtitle">Everything runs locally after the assets load.</p>
-                </div>
-              </div>
-            </div>
-            <div className="quick-actions">
-              <button type="button" className="quick-action" onClick={() => onNavigate('players')}>
-                <span className="quick-icon"><Upload size={18} /></span>
-                <span><strong>Import &amp; blend</strong><small>{defaultActive ? `${defaultActive} account${defaultActive === 1 ? '' : 's'} ready to blend` : 'Up to 6 accounts with sliders'}</small></span>
-                <ArrowRight size={16} />
-              </button>
-              <button type="button" className="quick-action" onClick={() => onNavigate('scout')}>
-                <span className="quick-icon"><Radar size={18} /></span>
-                <span><strong>Analyze a player</strong><small>Overview · Psychology · Openings · Tactics · Rivals</small></span>
-                <ArrowRight size={16} />
-              </button>
-              <button type="button" className="quick-action" onClick={() => onNavigate('analysis')}>
-                <span className="quick-icon"><Activity size={18} /></span>
-                <span><strong>Accuracy &amp; Elo test</strong><small>{analysis.running ? analysis.current || 'Background analysis running' : 'Estimated Elo, held-out move test'}</small></span>
-                <ArrowRight size={16} />
-              </button>
-              <button type="button" className="quick-action" onClick={() => onNavigate('play')}>
-                <span className="quick-icon"><Play size={18} /></span>
-                <span><strong>Play the blend</strong><small>{bots.length ? `${bots.length} saved bot${bots.length === 1 ? '' : 's'}` : 'Seven difficulty offsets from −600 to +600'}</small></span>
-                <ArrowRight size={16} />
-              </button>
-            </div>
-          </Card>
+          </div>
         </div>
-      </div>
+        <div className="quick-actions">
+          {quickActions.map((action) => (
+            <button
+              key={action.id}
+              type="button"
+              className="quick-action"
+              data-quick-action={action.id}
+              onClick={() => onNavigate(action.page, action.opts)}
+            >
+              <span className="quick-icon">{action.icon}</span>
+              <span><strong>{action.label}</strong><small>{action.hint}</small></span>
+              <ArrowRight size={16} />
+            </button>
+          ))}
+        </div>
+      </Card>
 
       {analysis.running && (
         <Card className="dash-analysis-strip">

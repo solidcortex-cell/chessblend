@@ -16,7 +16,6 @@ function entry(id: string, playedAt: number): HistoryGame {
     legendId: null,
     selectedBotId: '',
     botConfig: { name: 'Club Blend', accounts: [{ accountId: 'a', percent: 100 }], legends: [], tcInfluence: { bullet: 100, blitz: 100, rapid: 100, classical: 100, correspondence: 100, other: 60 } },
-    difficulty: 0,
     playerColor: 'w',
     result: 'win',
     title: 'You win',
@@ -29,7 +28,8 @@ function entry(id: string, playedAt: number): HistoryGame {
 describe('game history records', () => {
   it('sanitizes a stored finished game and rejects broken records', () => {
     const clean = sanitizeHistoryGame({ ...entry('g1', 100), extra: 'ignored' });
-    expect(clean).toMatchObject({ id: 'g1', botName: 'Club Blend', result: 'win', difficulty: 0 });
+    expect(clean).toMatchObject({ id: 'g1', botName: 'Club Blend', result: 'win' });
+    expect(clean).not.toHaveProperty('difficulty');
     expect(clean!.botConfig.name).toBe('Club Blend');
     expect(sanitizeHistoryGame({ id: '', botName: 'x', playerColor: 'w', result: 'win', moves: [] })).toBeNull();
     expect(sanitizeHistoryGame({ id: 'x', botName: 'Bot', playerColor: 'w', result: 'nope', moves: [] })).toBeNull();

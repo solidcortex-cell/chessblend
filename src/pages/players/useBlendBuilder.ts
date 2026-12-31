@@ -3,7 +3,6 @@ import {
   DEFAULT_TC_INFLUENCE,
   defaultBlendConfig,
   type BlendConfig,
-  type Difficulty,
   type PlayerAccount,
   type SavedBot,
   type TimeClass,
@@ -18,7 +17,6 @@ import {
   summarizeWeightedGames,
 } from '../../lib/blend';
 import { BLEND_CONFIG_KEY, SELECTED_BOT_KEY, SELECTED_LEGEND_KEY, loadBuilderConfig } from '../../lib/blendStorage';
-import { isDifficulty } from '../../lib/bot';
 import type { AnalysisState, Toast } from '../../state/AppContext';
 
 /** Blend builder state, derived numbers and actions (save, load and play bots). */
@@ -32,7 +30,6 @@ export function useBlendBuilder(input: {
 }) {
   const { accounts, ready, addBot, pushToast, analysis, onNavigate } = input;
   const [config, setConfig] = useState<BlendConfig>(() => defaultBlendConfig());
-  const [difficulty, setDifficulty] = useState<Difficulty>(0);
   const [legendToAdd, setLegendToAdd] = useState('');
   const [initialized, setInitialized] = useState(false);
 
@@ -202,7 +199,6 @@ export function useBlendBuilder(input: {
       id: `bot:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`,
       name,
       config: savedConfig,
-      difficulty,
       createdAt: Date.now(),
     };
     await addBot(bot);
@@ -213,7 +209,6 @@ export function useBlendBuilder(input: {
 
   const loadBot = (bot: SavedBot) => {
     setConfig(normalizeBlendConfig(accounts, { ...bot.config, name: bot.name }));
-    setDifficulty(isDifficulty(bot.difficulty) ? bot.difficulty : 0);
     // Loading only fills the builder. Play should use the edited builder blend.
     try {
       localStorage.removeItem(SELECTED_BOT_KEY);
@@ -227,7 +222,6 @@ export function useBlendBuilder(input: {
   const playBot = (bot?: SavedBot) => {
     if (bot) {
       setConfig(normalizeBlendConfig(accounts, { ...bot.config, name: bot.name }));
-      setDifficulty(isDifficulty(bot.difficulty) ? bot.difficulty : 0);
       try {
         localStorage.setItem(SELECTED_BOT_KEY, bot.id);
         localStorage.removeItem(SELECTED_LEGEND_KEY);
@@ -249,8 +243,6 @@ export function useBlendBuilder(input: {
 
   return {
     config,
-    difficulty,
-    setDifficulty,
     legendToAdd,
     setLegendToAdd,
     tcCounts,

@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js';
 import type { BlendBook, WeightedGame } from './blend';
 import { buildBlendData, buildBook, lookupBook } from './blend';
-import { blendCandidates, effectiveMaiaElo } from './bot';
+import { actualMaiaElo, blendCandidates } from './bot';
 import type { MaiaClient } from './engine';
 import { hashString, replayUcis, uciToMove } from './chess';
 
@@ -66,7 +66,6 @@ export async function runHeldOutValidation(options: {
   weightedGames: WeightedGame[];
   maia: MaiaClient;
   baseElo: number | null;
-  difficulty?: -600 | -400 | -200 | 0 | 200 | 400 | 600;
   maxPositions?: number;
   signal?: AbortSignal;
   onProgress?: (progress: ValidationProgress) => void;
@@ -129,8 +128,7 @@ export async function runHeldOutValidation(options: {
 
   const baseElo = options.baseElo ?? 1500;
   const usedBaselineElo = options.baseElo === null;
-  const difficulty = options.difficulty ?? 0;
-  const maiaElo = effectiveMaiaElo(baseElo, difficulty);
+  const maiaElo = actualMaiaElo(baseElo);
   let maiaTop1 = 0;
   let maiaTop3 = 0;
   let maiaLoss = 0;
@@ -167,7 +165,6 @@ export async function runHeldOutValidation(options: {
         cpl: 0,
         historyWeight: (lookup.moves[uci] ?? 0) * historyScale,
       })),
-      difficulty,
       Math.random,
       trainBook.style.aggression,
     );
@@ -196,7 +193,7 @@ export async function runHeldOutValidation(options: {
     usedBaselineElo,
     note: usedBaselineElo
       ? 'No engine-estimated base Elo was available, so Maia-3 was conditioned on 1500. Run game analysis to condition on the blend estimate.'
-      : 'Maia-3 was conditioned on the blend\'s engine-estimated base Elo at the selected difficulty offset.',
+      : 'Maia-3 was conditioned on the blend\'s engine-estimated base Elo.',
   };
 }
 

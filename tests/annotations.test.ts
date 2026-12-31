@@ -85,10 +85,11 @@ describe('brilliant move explanation', () => {
     expect(explanation!.moveLabel).toBe('11. Qxh7+!!');
     expect(explanation!.mover).toBe('w');
     expect(explanation!.surface).toMatch(/Captures the black pawn on h7/);
-    expect(explanation!.surface).toMatch(/Gives check/);
-    expect(explanation!.why).toMatch(/gives up about/);
-    expect(explanation!.why).toMatch(/graded brilliant/);
+    expect(explanation!.surface).toMatch(/gives check/i);
+    expect(explanation!.why).toMatch(/gives up about 9 pawns/);
+    expect(explanation!.why).toMatch(/sacrifice is sound/);
     expect(explanation!.engine).toMatch(/Stockfish \(depth 8\)/);
+    expect(explanation!.engine).toMatch(/White is winning/);
     expect(explanation!.seeSacrifice).toBeGreaterThanOrEqual(1);
   });
 
@@ -97,7 +98,7 @@ describe('brilliant move explanation', () => {
     const move = chess.move('e4');
     const explanation = describeBrilliantMove({ fenBefore: new Chess().fen(), uci: `${move.from}${move.to}`, ply: 1 });
     expect(explanation).not.toBeNull();
-    expect(explanation!.why).toMatch(/graded this sacrifice brilliant/);
+    expect(explanation!.why).toMatch(/puts material at risk|sacrifice is sound/);
     expect(explanation!.engine).toBe('');
     expect(describeBrilliantMove({ fenBefore: 'not a fen', uci: 'e2e4', ply: 1 })).toBeNull();
     expect(describeBrilliantMove({ fenBefore: new Chess().fen(), uci: 'e2e5', ply: 1 })).toBeNull();

@@ -109,11 +109,12 @@ export function MoveExplanationBalloon(props: MoveExplanationBalloonProps) {
       type="button"
       className="icon-btn balloon-collapse-btn"
       onClick={onToggleCollapsed}
-      aria-label={collapsed ? 'Show' : 'Hide'}
-      title={collapsed ? 'Show' : 'Hide'}
+      aria-label={collapsed ? 'Expand coaching advice' : 'Collapse coaching advice'}
+      title={collapsed ? 'Expand coaching advice' : 'Collapse coaching advice'}
       aria-expanded={!collapsed}
     >
-      {collapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+      {collapsed ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronUp size={15} aria-hidden="true" />}
+      <span>{collapsed ? 'Show' : 'Hide'}</span>
     </button>
   );
 

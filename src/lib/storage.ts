@@ -87,6 +87,24 @@ function sortGames(games: StoredGame[]): StoredGame[] {
   return games.sort((a, b) => (b.date || 0) - (a.date || 0));
 }
 
+/** Keep only known settings fields, so old stored difficulty values are dropped. */
+function cleanSettings(raw: unknown): AppSettings {
+  const r = raw && typeof raw === 'object' ? (raw as Partial<AppSettings>) : {};
+  return {
+    sound: typeof r.sound === 'boolean' ? r.sound : DEFAULT_SETTINGS.sound,
+    animations: typeof r.animations === 'boolean' ? r.animations : DEFAULT_SETTINGS.animations,
+    coordinates: typeof r.coordinates === 'boolean' ? r.coordinates : DEFAULT_SETTINGS.coordinates,
+    evalSymbols: typeof r.evalSymbols === 'boolean' ? r.evalSymbols : DEFAULT_SETTINGS.evalSymbols,
+    accuracyMeters: typeof r.accuracyMeters === 'boolean' ? r.accuracyMeters : DEFAULT_SETTINGS.accuracyMeters,
+    positionFactors: typeof r.positionFactors === 'boolean' ? r.positionFactors : DEFAULT_SETTINGS.positionFactors,
+    surfaceIdea: typeof r.surfaceIdea === 'boolean' ? r.surfaceIdea : DEFAULT_SETTINGS.surfaceIdea,
+    deeperIdea: typeof r.deeperIdea === 'boolean' ? r.deeperIdea : DEFAULT_SETTINGS.deeperIdea,
+    autoAnalyze: typeof r.autoAnalyze === 'boolean' ? r.autoAnalyze : DEFAULT_SETTINGS.autoAnalyze,
+    analysisDepth: r.analysisDepth === 10 || r.analysisDepth === 12 ? r.analysisDepth : 8,
+    botThink: r.botThink === 'quick' ? 'quick' : 'realistic',
+  };
+}
+
 export interface LoadedData {
   accounts: PlayerAccount[];
   bots: SavedBot[];
@@ -116,7 +134,7 @@ export async function loadAllData(): Promise<LoadedData> {
         accounts,
         bots: bots.sort((a, b) => b.createdAt - a.createdAt),
         presets: presets.sort((a, b) => b.createdAt - a.createdAt),
-        settings: { ...DEFAULT_SETTINGS, ...(kv?.value ?? {}) },
+        settings: cleanSettings(kv?.value),
       };
     });
     return { ...data, persistence: 'indexeddb' };
@@ -133,7 +151,7 @@ export async function loadAllData(): Promise<LoadedData> {
       accounts: metas.map((meta) => ({ ...meta, games: sortGames(byAccount.get(meta.id) ?? []) })),
       bots: [...memory.bots.values()] as SavedBot[],
       presets: [...memory.presets.values()] as ScoutPreset[],
-      settings: { ...DEFAULT_SETTINGS, ...((memory.kv.get('settings') as { value: AppSettings } | undefined)?.value ?? {}) },
+      settings: cleanSettings((memory.kv.get('settings') as { value: AppSettings } | undefined)?.value),
       persistence: 'memory',
     };
   }

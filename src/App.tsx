@@ -235,7 +235,7 @@ function Shell() {
               {page === 'dashboard' && <Dashboard onNavigate={navigate} />}
               {page === 'puzzles' && <DailyPuzzles onNavigate={navigate} />}
               {page === 'players' && <Players onNavigate={navigate} />}
-              {page === 'play' && <Play onNavigate={navigate} initialLegendId={navOptions.legendId} initialColor={navOptions.playAs} initialGameId={navOptions.gameId} initialBotId={navOptions.botId} initialBlend={navOptions.blend} initialSelfPlay={navOptions.selfPlay} />}
+              {page === 'play' && <Play onNavigate={navigate} initialLegendId={navOptions.legendId} initialColor={navOptions.playAs} initialGameId={navOptions.gameId} initialBotId={navOptions.botId} initialBlend={navOptions.blend} initialSelfPlay={navOptions.selfPlay} initialSetupCategory={navOptions.setupCategory} />}
               {page === 'games' && <ActiveGames onNavigate={navigate} />}
               {page === 'history' && <HistoryPage onNavigate={navigate} />}
               {page === 'playbot' && <PlayBot onNavigate={navigate} />}

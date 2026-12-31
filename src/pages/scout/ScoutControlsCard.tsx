@@ -132,11 +132,14 @@ export function ScoutControlsCard({
       {sample && (
         <div className="scout-sample-strip">
           <div className="sample-strip-main">
-            <Badge tone={sample.games === 0 ? 'red' : 'green'}>Sample: {sample.games} of {sample.totalAccountGames} stored games</Badge>
+            <Badge tone={sample.games === 0 ? 'red' : 'green'}>Games in sample: {sample.games} of {sample.totalAccountGames} stored</Badge>
             <span>{sample.wins}W {sample.draws}D {sample.losses}L · score {sample.scorePct.toFixed(0)}%</span>
             <span>{sample.analyzedGames} analyzed ({sample.analyzedMoves} player moves)</span>
             <span>{sample.whiteGames} as White · {sample.blackGames} as Black</span>
             {sample.firstDate && sample.lastDate && <span>{formatDate(sample.firstDate)} → {formatDate(sample.lastDate)}</span>}
+            {sample.games > 0 && sample.games < 5 && (
+              <span className="small-warning"><Info size={13} /> Small sample: fewer than 5 games. Treat these numbers as a first look.</span>
+            )}
           </div>
           <div className="sample-strip-bar">
             <ScoreBar wins={sample.wins} draws={sample.draws} losses={sample.losses} showLegend={false} height={6} />

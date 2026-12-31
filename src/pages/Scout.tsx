@@ -284,8 +284,8 @@ export function Scout({
         <div className="page-header">
           <div>
             <div className="eyebrow">Player Insights</div>
-            <h1 className="page-title">Know your opponent</h1>
-            <p className="page-subtitle">A five-part dossier built only from the games you import: overview, psychology, openings, tactics and rivals.</p>
+            <h1 className="page-title">Know any player</h1>
+            <p className="page-subtitle">Scout an opponent or study your own games. This dossier uses only imported games: overview, psychology, openings, tactics and rivals.</p>
           </div>
         </div>
         <Card>
@@ -315,9 +315,9 @@ export function Scout({
       <div className="page-header">
         <div>
           <div className="eyebrow">Player Insights</div>
-          <h1 className="page-title">Know your opponent</h1>
+          <h1 className="page-title">Know any player</h1>
           <p className="page-subtitle">
-            One player, scouted independently of any blend. Every number below is calculated from the imported games in the current filter; sample sizes and denominators are shown next to the statistic.
+            Scout an opponent or study your own games, separately from any blend. Every number comes from the imported games in the current filter, with its sample size beside it.
           </p>
         </div>
         <div className="page-actions">

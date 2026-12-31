@@ -46,6 +46,9 @@ export function RivalDetail({
         </div>
         <div className="rival-detail-score">{rival.scorePct.toFixed(0)}%</div>
       </div>
+      {rival.games < 5 && (
+        <p className="rival-sample-note">Only {rival.games} game{rival.games === 1 ? '' : 's'} against this opponent. Treat the record as a lead, not a pattern.</p>
+      )}
       <div className="rival-openings">
         <h4>Opening breakdown vs {rival.opponent}</h4>
         {rival.openings.length ? (

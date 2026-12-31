@@ -21,7 +21,7 @@ describe('position factors beside the evaluation bar', () => {
       'King Safety',
       'Piece Activity',
       'Centre Control',
-      'Pawn Structural Integrity',
+      'Pawn Structure',
     ]);
     for (const item of report.factors) {
       expect(['white', 'black', 'equal']).toContain(item.verdict);

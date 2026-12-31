@@ -3,7 +3,6 @@ import { ArrowRight, Play, Save, Swords, Trash2 } from 'lucide-react';
 import type { NavOptions, PageId } from '../../nav';
 import type { SavedBot } from '../../types';
 import { formatDate } from '../../lib/chess';
-import { formatDifficulty } from '../../lib/bot';
 import { filterSavedBots } from '../../lib/listFilters';
 import { Button, Card, CardHeader, EmptyState } from '../../components/ui';
 import { FilterBar, FilterSearch } from '../../components/Filters';
@@ -31,7 +30,7 @@ export function SavedBotsCard({
       <CardHeader icon={<Save size={18} />} title="Saved bots" subtitle={`${bots.length} saved on this device`} />
       {bots.length === 0 ? (
         <EmptyState icon={<Swords size={22} />} title="No saved bots yet" compact>
-          Configure a blend above and press “Save custom bot”. It keeps its account weights, time-control influences and default difficulty.
+          Configure a blend above and press “Save custom bot”. It keeps its account weights and time-control choices.
         </EmptyState>
       ) : (
         <>
@@ -55,7 +54,7 @@ export function SavedBotsCard({
                   <div className="saved-bot-main">
                     <strong>{bot.name}</strong>
                     <span>
-                      {bot.config.accounts.length} account{bot.config.accounts.length === 1 ? '' : 's'}{(bot.config.legends?.length ?? 0) > 0 ? ` · ${bot.config.legends!.length} historical player${bot.config.legends!.length === 1 ? '' : 's'}` : ''} · difficulty {formatDifficulty(bot.difficulty)} · saved {formatDate(bot.createdAt)}
+                      {bot.config.accounts.length} account{bot.config.accounts.length === 1 ? '' : 's'}{(bot.config.legends?.length ?? 0) > 0 ? ` · ${bot.config.legends!.length} historical player${bot.config.legends!.length === 1 ? '' : 's'}` : ''} · saved {formatDate(bot.createdAt)}
                     </span>
                   </div>
                   <div className="saved-bot-actions">

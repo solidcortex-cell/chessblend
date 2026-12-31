@@ -2,7 +2,7 @@ import { Chess, type Move, type Square } from 'chess.js';
 import type { Color, GameAnalysis, GamePhase, MoveAssessment } from '../types';
 import type { BlendBook } from './blend';
 import { GAME_PHASES, PHASE_LABEL, acplToElo, moveAccuracy } from './analysis';
-import { PIECE_VALUES, formatEval, normalizeFenKey, phaseForPly, replayMoves, seeGain, uciToMove } from './chess';
+import { PIECE_VALUES, normalizeFenKey, phaseForPly, replayMoves, seeGain, uciToMove } from './chess';
 import { moveLabel } from './explain';
 import { isKnownOpeningPosition } from './openings';
 import { buildThreatReport } from './threats';
@@ -36,14 +36,14 @@ export const REVIEW_CLASS_ORDER: ReviewClass[] = [
 export const REVIEW_CLASS_INFO: Record<ReviewClass, { label: string; description: string }> = {
   book: { label: 'Book moves', description: 'Moves from the opening book.' },
   brilliant: { label: 'Brilliant Moves', description: 'Sound sacrifices that keep a winning position.' },
-  great: { label: 'Great Moves', description: 'Moves that change the dynamic of the game.' },
-  best: { label: 'Best Moves', description: 'Top engine moves.' },
-  tricky: { label: 'Tricky Moves', description: 'Moves that come with traps if the opponent is not careful.' },
-  excellent: { label: 'Excellent Moves', description: 'Top 5 best moves.' },
-  inaccuracy: { label: 'Inaccuracy', description: 'The correct piece is moved, but not to the right square.' },
-  miss: { label: 'Miss', description: 'A free piece or pawn is missed.' },
-  mistake: { label: 'Mistakes', description: 'A positional mistake that worsens the position.' },
-  blunder: { label: 'Blunders', description: 'A mistake that turns the advantage to your opponent.' },
+  great: { label: 'Great Moves', description: 'A top move that makes the position much better for the player.' },
+  best: { label: 'Best Moves', description: 'Matches Stockfish’s first choice.' },
+  tricky: { label: 'Tricky Moves', description: 'Sets a trap: a careless reply can lose material or allow a strong attack.' },
+  excellent: { label: 'Excellent Moves', description: 'A sound move that keeps the position strong.' },
+  inaccuracy: { label: 'Inaccuracy', description: 'A small loss of advantage (about 0.5 to 1 pawn).' },
+  miss: { label: 'Miss', description: 'A free capture was available and was not played.' },
+  mistake: { label: 'Mistakes', description: 'A move that loses about 1 to 2.5 pawns.' },
+  blunder: { label: 'Blunders', description: 'A move that loses more than 2.5 pawns.' },
 };
 
 export interface ReviewItem {
@@ -106,25 +106,25 @@ function itemNote(a: MoveAssessment, cls: ReviewClass, bestSan: string | null, b
   const pawns = (a.cpl / 100).toFixed(1);
   switch (cls) {
     case 'book':
-      return `Opening book move${bestSan ? `; Stockfish also looks at ${bestSan}` : ''}.`;
+      return 'A known opening move.';
     case 'brilliant':
-      return `Sound sacrifice that keeps a winning position (${formatEval(a.evalAfter)}).`;
+      return 'A sound sacrifice that keeps a winning position.';
     case 'great':
-      return `Great move: it changes the dynamic of the game in your favour${bestSan ? `; Stockfish top choice is ${bestSan}` : ''}.`;
+      return 'A strong move that changes the game in your favour.';
     case 'best':
-      return 'Stockfish top choice.';
+      return 'The best move in the position.';
     case 'tricky':
-      return `Tricky move: it sets a trap if the opponent is not careful${bestSan ? `; Stockfish preferred ${bestSan}` : ''}.`;
+      return 'Sets a trap: a careless reply loses material or allows a strong attack.';
     case 'excellent':
-      return `Excellent: inside Stockfish's top 5 moves${bestSan ? ` (best: ${bestSan})` : ''}, so it loses almost nothing.`;
+      return 'A sound move that keeps the position strong.';
     case 'inaccuracy':
-      return `Inaccuracy: the right piece moved, but not to the right square${bestSan ? ` (${bestSan} was better)` : ''}; about ${pawns} pawns lost.`;
+      return bestSan ? `A small slip. ${bestSan} was better, and this costs about ${pawns} pawns.` : `A small slip that costs about ${pawns} pawns.`;
     case 'miss':
-      return `Miss: a free piece or pawn was available${bestSan ? ` (${bestSan})` : ''}.`;
+      return bestSan ? `Missed a free capture. ${bestSan} wins material.` : 'Missed a free piece or pawn.';
     case 'mistake':
-      return `Mistake: positional error that worsens the position${bestSan ? `; Stockfish preferred ${bestSan}` : ''} (about ${pawns} pawns).`;
+      return bestSan ? `A mistake. ${bestSan} was better, and this costs about ${pawns} pawns.` : `A mistake that costs about ${pawns} pawns.`;
     default:
-      return `${botName ? `${botName} blundered` : 'Blunder'}: about ${pawns} pawns lost${bestSan ? `; Stockfish preferred ${bestSan}` : ''}.`;
+      return `${botName ? `${botName} made a blunder` : 'A blunder'}. ${bestSan ? `${bestSan} was much better, and this` : 'This'} costs about ${pawns} pawns.`;
   }
 }
 
@@ -147,7 +147,8 @@ function bestCaptureGain(fen: string): number {
     try {
       const next = new Chess(fen);
       const played = next.move({ from: move.from, to: move.to, promotion: move.promotion });
-      const gain = PIECE_VALUES[move.captured] - seeGain(next.fen(), played.to as Square);
+      const value = PIECE_VALUES[move.captured] + (move.promotion ? PIECE_VALUES[move.promotion] - 1 : 0);
+      const gain = value - seeGain(next.fen(), played.to as Square);
       if (gain > best) best = gain;
     } catch {
       /* skip a move that cannot be replayed */
@@ -161,7 +162,8 @@ function actualCaptureGain(fenBefore: string, move: Move | undefined): number {
   try {
     const next = new Chess(fenBefore);
     const played = next.move({ from: move.from, to: move.to, promotion: move.promotion });
-    return PIECE_VALUES[move.captured] - seeGain(next.fen(), played.to as Square);
+    const value = PIECE_VALUES[move.captured] + (move.promotion ? PIECE_VALUES[move.promotion] - 1 : 0);
+    return value - seeGain(next.fen(), played.to as Square);
   } catch {
     return 0;
   }
@@ -201,22 +203,16 @@ export function classifyReviewMove(input: {
 
   const hasTop5 = topUci.length >= 2;
   const isTop5 = hasTop5 ? topUci.includes(a.uci) : a.cls === 'excellent' || a.cpl <= 20;
-  if (isTop5) return 'excellent';
-
-  if (a.cpl <= 100 && bestUci && bestUci !== a.uci && bestUci.slice(0, 2) === a.uci.slice(0, 2)) {
-    return 'inaccuracy';
-  }
+  if (isTop5 || a.cpl <= 50) return 'excellent';
 
   const maxGain = bestCaptureGain(fenBefore);
   const gain = actualCaptureGain(fenBefore, move);
   if (maxGain >= 1 && gain < maxGain) return 'miss';
 
-  const lostAdvantage = a.evalBefore >= 0 && a.evalAfter < 0 && a.cpl >= 100;
-  const isBlunder = lostAdvantage || a.cpl > 300;
-  const isMistake = !isBlunder && (a.cpl > 20 || a.cls === 'good' || a.cls === 'mistake' || a.cls === 'inaccuracy');
-  if (isMistake) return 'mistake';
-  if (isBlunder) return 'blunder';
-  return 'excellent';
+  // Same centipawn thresholds as the shared move classifier in analysis.ts.
+  if (a.cpl <= 100) return 'inaccuracy';
+  if (a.cpl <= 250) return 'mistake';
+  return 'blunder';
 }
 
 /** Classify every move of a replay with the shared review rules, keyed by 1-based ply. */
@@ -356,7 +352,7 @@ export function buildGameReview(input: {
     lines.push('You did not get to make a move, so there is no move-by-move review for you.');
   } else {
     lines.push(
-      `You made ${n} move${n === 1 ? '' : 's'} with ${accuracy.toFixed(0)}% accuracy and lost ${acpl.toFixed(0)} centipawns per move on average. ${botName} finished with ${botAccuracy.toFixed(0)}% accuracy.`,
+      `You made ${n} move${n === 1 ? '' : 's'} with ${accuracy.toFixed(0)}% accuracy. Your average loss was ${(acpl / 100).toFixed(2)} pawns per move (${acpl.toFixed(0)} centipawns). ${botName} finished with ${botAccuracy.toFixed(0)}% accuracy.`,
     );
     if (counts.brilliant > 0) lines.push(`You found ${counts.brilliant} brillianc${counts.brilliant === 1 ? 'y' : 'ies'}.`);
     if (blunderCount > 0) lines.push(`There ${blunderCount === 1 ? 'was' : 'were'} ${blunderCount} blunder${blunderCount === 1 ? '' : 's'} and ${mistakeCount} mistake${mistakeCount === 1 ? '' : 's'}.`);
@@ -391,13 +387,13 @@ export function buildGameReview(input: {
     if (blunderCount > 0 || mistakeCount > 0) {
       weaknesses.push(`${blunderCount} blunder${blunderCount === 1 ? '' : 's'} and ${mistakeCount} mistake${mistakeCount === 1 ? '' : 's'} cost material or position.`);
     }
-    if (inaccuracyCount > 0) weaknesses.push(`${inaccuracyCount} inaccurac${inaccuracyCount === 1 ? 'y' : 'ies'} (the right piece moved to the wrong square).`);
+    if (inaccuracyCount > 0) weaknesses.push(`${inaccuracyCount} inaccurac${inaccuracyCount === 1 ? 'y' : 'ies'} (small slips that lose a little advantage).`);
     if (counts.miss > 0) weaknesses.push(`${counts.miss} missed free piece${counts.miss === 1 ? '' : 's'} or pawn${counts.miss === 1 ? '' : 's'}.`);
     const worst = [...player].sort((a, b) => b.cpl - a.cpl).find((a) => a.cls === 'blunder' || a.cls === 'mistake');
     if (worst) {
       const bestSan = bestSanFor(positions[worst.ply] ?? positions[0], analysis.bestMoves[worst.ply] ?? '');
       weaknesses.push(
-        `Move ${moveLabel(worst.ply + 1, worst.san)} was the costliest: about ${pawns(worst.cpl)} pawns lost${bestSan ? `; Stockfish preferred ${bestSan}` : ''}.`,
+        `Move ${moveLabel(worst.ply + 1, worst.san)} was the costliest: about ${pawns(worst.cpl)} pawns lost${bestSan ? `. ${bestSan} was better` : ''}.`,
       );
     }
     const midErrors = player.filter((a) => a.ply >= 20 && a.ply < movesSan.length - 14 && (a.cls === 'blunder' || a.cls === 'mistake')).length;
@@ -487,11 +483,10 @@ const STRONG_CLASSES: ReviewClass[] = ['brilliant', 'great', 'best', 'excellent'
  */
 export function deepErrorClassFor(a: MoveAssessment, reviewCls: ReviewClass): DeepReviewErrorClass | null {
   if (a.cls === 'best' || a.cls === 'brilliant') return null;
-  // Same blunder line as the shared game review: a lost advantage or > 3 pawns.
-  const lostAdvantage = a.evalBefore >= 0 && a.evalAfter < 0 && a.cpl >= 100;
-  if (lostAdvantage || a.cpl > 300) return 'blunder';
-  if (a.cpl > 100) return 'mistake';
+  // Same centipawn thresholds as the shared review classifier.
+  if (a.cpl > 250) return 'blunder';
   if (reviewCls === 'miss') return 'miss';
+  if (a.cpl > 100) return 'mistake';
   if (a.cpl > 50) return 'inaccuracy';
   return null;
 }
@@ -499,10 +494,11 @@ export function deepErrorClassFor(a: MoveAssessment, reviewCls: ReviewClass): De
 function deepMistakeNote(cls: DeepReviewErrorClass, cpl: number, bestSan: string | null): string {
   const pawns = (cpl / 100).toFixed(1);
   if (cls === 'miss') {
-    return `Missed a free capture${bestSan ? ` (${bestSan})` : ''}; the move lost about ${pawns} pawns of advantage.`;
+    return `Missed a free capture${bestSan ? ` (${bestSan})` : ''}. It cost about ${pawns} pawns.`;
   }
-  const label = cls === 'inaccuracy' ? 'Inaccuracy' : cls === 'mistake' ? 'Mistake' : 'Blunder';
-  return `${label}: about ${pawns} pawns lost${bestSan ? `; Stockfish preferred ${bestSan}` : ''}.`;
+  const label = cls === 'inaccuracy' ? 'A small slip' : cls === 'mistake' ? 'A mistake' : 'A blunder';
+  const cost = `About ${pawns} pawns lost.`;
+  return bestSan ? `${label}. ${bestSan} was better. ${cost}` : `${label}. ${cost}`;
 }
 
 function phaseImprovements(input: {
@@ -519,7 +515,7 @@ function phaseImprovements(input: {
   const misses = mistakes.filter((m) => m.cls === 'miss').length;
   if (worst) {
     out.push(
-      `Study move ${worst.moveLabel}.${worst.bestSan ? ` ${worst.bestSan} was the stronger move.` : ' A different move was needed.'}`,
+      `Study move ${worst.moveLabel}. Replay the position before it and compare your move with ${worst.bestSan ? worst.bestSan : 'the stronger move'}.`,
     );
   }
   if (blunders) {
@@ -527,21 +523,21 @@ function phaseImprovements(input: {
   }
   if (misses) {
     out.push(
-      `${misses === 1 ? 'A free capture was missed' : `${misses} free captures were missed`}. Look for free pieces and pawns first on every move.`,
+      `${misses === 1 ? 'A free capture was missed' : `${misses} free captures were missed`}. On every move, check forcing moves first: checks, captures and threats.`,
     );
   }
   if (phase === 'opening') {
     if (mistakes.length) {
-      out.push(`Review this opening line${opening ? ` (${opening})` : ''} and learn the first position where you left the engine plan.`);
+      out.push(`Review this opening line${opening ? ` (${opening})` : ''}. Learn the ideas, not only the moves. Replay the first position where you left Stockfish’s top choice.`);
     } else {
       out.push('Keep this opening line in your repertoire: no mistakes in this part.');
     }
   } else if (phase === 'middlegame') {
-    if (mistakes.length >= 2) out.push('Work on tactics from quiet positions: solve puzzles that start from a calm position.');
-    else if (mistakes.length === 1) out.push('When a position gets quiet, compare two candidate moves before you commit.');
-    else out.push('Compare two candidate moves on every turn to keep finding the engine first choice.');
+    if (mistakes.length >= 2) out.push('Work on tactics every day. Solve puzzles from quiet positions too.');
+    else if (mistakes.length === 1) out.push('When a position gets quiet, compare two candidate moves and check the opponent’s threats before you commit.');
+    else out.push('Compare two candidate moves on every turn to keep finding strong moves.');
   } else if (phase === 'endgame') {
-    if (mistakes.length) out.push('Practise basic endgames: bring your king into play and push passed pawns before you trade pieces.');
+    if (mistakes.length) out.push('Practise basic endgames: basic mates, king and pawn, and rook endings. Bring your king into play and push passed pawns.');
     else out.push('Keep this endgame technique: no mistakes in the final part.');
   }
   if (!out.length) out.push('No clear errors in this part. Keep this level of play.');

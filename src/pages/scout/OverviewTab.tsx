@@ -24,7 +24,7 @@ export function OverviewTab({
         <CardHeader
           icon={<Shield size={18} />}
           title={`Estimated Elo from ${sample.games} selected game${sample.games === 1 ? '' : 's'}`}
-          subtitle={`Uses only Stockfish move quality from the current filtered sample. Chess.com and Lichess ratings are never used.${sample.analyzedGames < sample.games ? ` ${sample.analyzedGames} of ${sample.games} selected games are analyzed so far.` : ''}`}
+          subtitle={`Uses only Stockfish move grades from the selected games. It does not use site ratings.${sample.analyzedGames < sample.games ? ` ${sample.analyzedGames} of ${sample.games} selected games are analyzed so far.` : ''}`}
         />
         {eloEstimate ? (
           <>
@@ -32,7 +32,10 @@ export function OverviewTab({
               <div className="phase-elo-main">
                 <span>Overall Elo</span>
                 <strong>{Math.round(eloEstimate.elo)}</strong>
-                <small>{eloEstimate.games} analyzed game{eloEstimate.games === 1 ? '' : 's'} · ±{Math.round(eloEstimate.stdev)} spread · {eloEstimate.accuracy.toFixed(1)}% accuracy</small>
+                <small>
+                  {eloEstimate.games} analyzed game{eloEstimate.games === 1 ? '' : 's'} · ±{Math.round(eloEstimate.stdev)} spread ·{' '}
+                  {eloEstimate.accuracy.toFixed(1)}% accuracy · average loss {(eloEstimate.acpl / 100).toFixed(2)} pawns per move
+                </small>
               </div>
               {GAME_PHASES.map((phase) => {
                 const data = eloEstimate.phases[phase];
@@ -42,20 +45,28 @@ export function OverviewTab({
                     <strong>{data.elo !== null ? Math.round(data.elo) : '—'}</strong>
                     <small>
                       {data.elo !== null && data.accuracy !== null && data.acpl !== null
-                        ? `${data.moves} moves · ${data.games} game${data.games === 1 ? '' : 's'} · ${data.accuracy.toFixed(1)}% acc · ${data.acpl.toFixed(1)} cp`
+                        ? `${data.moves} moves · ${data.games} game${data.games === 1 ? '' : 's'} · ${data.accuracy.toFixed(1)}% accuracy · ${(data.acpl / 100).toFixed(2)} pawns lost per move`
                         : 'No analyzed moves in this phase yet'}
                     </small>
                   </div>
                 );
               })}
             </div>
+            {eloEstimate.games < 5 && (
+              <p className="small-warning">
+                <TriangleAlert size={13} /> Small sample: fewer than 5 analyzed games. Treat this estimate as a rough guide.
+              </p>
+            )}
             <p className="scout-elo-note">
-              Opening = before ply 20 with at least 26 non-pawn material points. Endgame = from ply 24 with 13 or fewer. Other moves count as middlegame. Each phase Elo uses only that phase&apos;s moves in the selected games.
+              Opening = moves 1 to 10 with 26 or more non-pawn material points. Endgame = after 12 full moves with 13 or fewer.
+              All other moves count as middlegame. Each phase Elo uses only that phase&apos;s moves in the selected games. A
+              centipawn is one hundredth of a pawn: lower average loss is better.
             </p>
           </>
         ) : (
           <p className="muted-note">
-            No analyzed games in this sample yet. Stockfish analysis grades the moves first; the Elo estimate then uses those selected games only.
+            No analyzed games in this sample yet. Stockfish grades the moves first. The Elo estimate then uses only the
+            selected games.
           </p>
         )}
       </Card>
@@ -69,7 +80,7 @@ export function OverviewTab({
           <ProgressBar value={(scout.overview.predictability.value ?? 0) * 100} height={9} />
           <p>
             {scout.overview.predictability.value !== null
-              ? `Average share of the most frequent move at positions the player reached at least twice. Weighted across ${scout.overview.predictability.positions} repeated position${scout.overview.predictability.positions === 1 ? '' : 's'} (${scout.overview.predictability.playerMoves} player-move instances).`
+              ? `How often the player picks their most common move when the same position appears again. Averaged across ${scout.overview.predictability.positions} repeated position${scout.overview.predictability.positions === 1 ? '' : 's'} (${scout.overview.predictability.playerMoves} move choices).`
               : 'No position has been reached twice in this sample yet, so predictability cannot be measured.'}
           </p>
           {scout.overview.predictability.positions < 5 && scout.overview.predictability.value !== null && (
@@ -78,7 +89,7 @@ export function OverviewTab({
         </Card>
 
         <Card className="repertoire-card">
-          <div className="mini-kicker"><Layers size={15} /> Repertoire &amp; repetitiveness</div>
+          <div className="mini-kicker"><Layers size={15} /> Repertoire shape</div>
           <div className="repertoire-main">
             <div className="big-metric">
               {scout.overview.repetitiveness.share !== null ? `${Math.round(scout.overview.repetitiveness.share * 100)}%` : '—'}
@@ -89,21 +100,21 @@ export function OverviewTab({
             </div>
           </div>
           <div className="repertoire-facts">
-            <div><span>Distinct families (2+ games)</span><strong>{scout.overview.repetitiveness.distinctFamilies}</strong></div>
+            <div><span>Opening families (2+ games)</span><strong>{scout.overview.repetitiveness.distinctFamilies}</strong></div>
             <div><span>Top-family share</span><strong>{scout.overview.repetitiveness.share !== null ? formatPct(scout.overview.repetitiveness.share * 100, 1) : '—'}</strong></div>
-            <div><span>Repertoire verdict</span><strong>{scout.overview.repetitiveness.limited ? 'Limited repertoire' : 'Reasonably varied'}</strong></div>
+            <div><span>Repertoire shape</span><strong>{scout.overview.repetitiveness.limited ? 'Narrow' : 'Varied'}</strong></div>
           </div>
           <p>
             {scout.overview.repetitiveness.limited
-              ? 'A limited repertoire means three or fewer families with 2+ games, or one family taking at least 60% of the sample. Deviating early can reach positions with little history.'
-              : 'No narrow-repertoire flag: the player spreads games across more than three families and no single family reaches 60% of the sample.'}
+              ? 'A narrow repertoire means three or fewer opening families with 2+ games, or one family taking at least 60% of the sample. It is not a weakness by itself. A sound side line can move the game away from the player’s best-known positions.'
+              : 'No narrow flag: the player uses more than three opening families with 2+ games, and no single family reaches 60% of the sample. Each row counts one color and family pair.'}
           </p>
         </Card>
       </div>
 
       <div className="scout-two-col">
         <Card className="style-card">
-          <CardHeader icon={<Activity size={18} />} title="Playing style" subtitle="Style indexes from 0 to 100, calculated from actual moves and results. They are not percentile ranks." />
+          <CardHeader icon={<Activity size={18} />} title="Playing style" subtitle="Scores from 0 to 100 based on the player’s moves and results. They show habits in this sample, not strength or percentile rank." />
           <p className="style-overall"><strong>Overall style.</strong> {overallStyleExplanation(scout, archetypeResult)}</p>
           <div className="style-list">
             {scout.overview.style.map((s) => (
@@ -134,7 +145,7 @@ export function OverviewTab({
       </div>
 
       <Card className="advice-card">
-        <CardHeader icon={<Lightbulb size={18} />} title="How to beat them" subtitle="Personalised from the signals above. Recommended responses, openings and gambits use the same game sample, with sample sizes shown." />
+        <CardHeader icon={<Lightbulb size={18} />} title="How to beat them" subtitle="Leads from the signals above. They use the same game sample, and each one shows its sample size. Small samples are guesses, not proof." />
         <div className="advice-grid">
           {scout.overview.advice.map((a, i) => (
             <div className="advice-item" key={i}>
@@ -150,7 +161,7 @@ export function OverviewTab({
           <div className="beat-rec-col">
             <h4>Recommended responses</h4>
             {scout.overview.recommendations.responses.length === 0 ? (
-              <p className="muted-note">No opening family and opponent reply pair has at least 3 games yet.</p>
+              <p className="muted-note">No opening family and opponent move pair has at least 3 games yet.</p>
             ) : (
               scout.overview.recommendations.responses.map((r) => (
                 <div className="beat-rec-item" key={`${r.color}-${r.family}-${r.reply}`}>
@@ -197,18 +208,18 @@ export function OverviewTab({
 
       <div className="scout-two-col">
         <Card className="endgame-card">
-          <CardHeader icon={<Shield size={18} />} title="Endgame behaviour" subtitle={`Endgame = 13 or fewer non-pawn, non-king material points, first reached after ply 24 (or at move 1).`} />
+          <CardHeader icon={<Shield size={18} />} title="Endgame results" subtitle="An endgame starts with 13 or fewer points of non-pawn, non-king material. Here it must first appear from move 12 on." />
           <div className="endgame-stats">
             <div><span>Games reaching an endgame</span><strong>{scout.endgames.games}</strong><small>{scout.endgames.wins}W {scout.endgames.draws}D {scout.endgames.losses}L · score {formatPct(scout.endgames.scorePct)}</small></div>
-            <div><span>Conversion (entered +2 or more)</span><strong>{scout.endgames.conversionPct !== null ? `${scout.endgames.conversionPct.toFixed(0)}%` : '—'}</strong><small>{scout.endgames.upWins} wins, {scout.endgames.upDraws} draws from {scout.endgames.upGames} games</small></div>
-            <div><span>Saves (entered −2 or worse)</span><strong>{scout.endgames.savePct !== null ? `${scout.endgames.savePct.toFixed(0)}%` : '—'}</strong><small>{scout.endgames.downWins} wins, {scout.endgames.downDraws} draws from {scout.endgames.downGames} games</small></div>
-            <div><span>Level endgame entries</span><strong>{scout.endgames.equalGames}</strong><small>balance between −1 and +1 pawns at the first endgame position</small></div>
-            <div><span>Endgame ACPL slice</span><strong>{scout.endgames.acpl !== null ? `${scout.endgames.acpl.toFixed(1)} cp` : 'Pending'}</strong><small>{scout.endgames.analyzedEndgameMoves ? `${scout.endgames.analyzedEndgameMoves} analyzed player moves from ply 40 on (approximate endgame slice)` : 'No analyzed moves from ply 40 onward yet'}</small></div>
+            <div><span>Won from a two-pawn lead</span><strong>{scout.endgames.conversionPct !== null ? `${scout.endgames.conversionPct.toFixed(0)}%` : '—'}</strong><small>{scout.endgames.upWins} wins, {scout.endgames.upDraws} draws from {scout.endgames.upGames} games</small></div>
+            <div><span>Saved a two-pawn deficit</span><strong>{scout.endgames.savePct !== null ? `${scout.endgames.savePct.toFixed(0)}%` : '—'}</strong><small>{scout.endgames.downWins} wins, {scout.endgames.downDraws} draws from {scout.endgames.downGames} games</small></div>
+            <div><span>Level endgames</span><strong>{scout.endgames.equalGames}</strong><small>started between −1 and +1 pawns at the first endgame position</small></div>
+            <div><span>Average loss in late endgames</span><strong>{scout.endgames.acpl !== null ? `${(scout.endgames.acpl / 100).toFixed(2)} pawns/move` : 'Pending'}</strong><small>{scout.endgames.analyzedEndgameMoves ? `${scout.endgames.analyzedEndgameMoves} analyzed player moves from move 21 on` : 'No analyzed moves from move 21 onward yet'}</small></div>
           </div>
         </Card>
 
         <Card className="tendencies-card">
-          <CardHeader icon={<Crosshair size={18} />} title="Positional tendencies" subtitle="Move preferences counted from every replayed player move in the sample." />
+          <CardHeader icon={<Crosshair size={18} />} title="Move habits" subtitle="Move choices counted from every replayed player move in the sample." />
           <div className="tendency-list">
             {scout.overview.tendencies.map((t, i) => (
               <div className="tendency-row" key={i}>

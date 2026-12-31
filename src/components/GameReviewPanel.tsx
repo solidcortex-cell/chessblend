@@ -113,8 +113,8 @@ export function GameReviewPanel({
           <span className="eyebrow">Post-game review</span>
           <strong>{botName} reviews your game</strong>
           <small>
-            Every move checked with Stockfish 19{review ? ` at depth ${review.depth}` : ''}. The notes come from the engine
-            check, not from invented history.
+            Every move is checked with Stockfish 19{review ? ` at depth ${review.depth}` : ''}. The notes use the board and
+            the engine result, not memorised lines.
           </small>
         </div>
       </div>
@@ -148,11 +148,11 @@ export function GameReviewPanel({
               <strong>{review.accuracy.toFixed(0)}%</strong>
             </div>
             <div>
-              <span>Your ACPL</span>
-              <strong>{review.acpl.toFixed(0)} cp</strong>
+              <span title="Average centipawn loss: 100 centipawns = 1 pawn. Lower is better.">Average loss per move</span>
+              <strong>{(review.acpl / 100).toFixed(2)} pawns</strong>
             </div>
             <div>
-              <span>Best moves</span>
+              <span>Stockfish top moves</span>
               <strong>
                 {review.bestMoves} / {review.moves}
               </strong>

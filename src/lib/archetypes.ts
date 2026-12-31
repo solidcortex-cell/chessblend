@@ -22,39 +22,39 @@ export const ARCHETYPES: Archetype[] = [
     name: 'The Relentless Aggressor',
     legend: 'Mikhail Tal',
     legendYears: '1936–1992',
-    tagline: 'Sacrificial attacks, chaos over the board',
+    tagline: 'Attacks, sacrifices and open lines',
     description:
-      'You would rather attack than defend. You give up pawns and pieces to open lines, push your pawns at the enemy king and keep the game sharp. Quiet positions bore you; your best games are short, forcing and full of checks and sacrifices. This style is exciting but risky: when the attack is not there, your own king can be left open.',
-    traits: ['Attack', 'Sacrifices', 'Chaos'],
+      'This style looks for active play first. It gives up pawns and pieces to open lines, pushes pawns toward the enemy king and keeps the game sharp. Quiet positions feel less natural. When no attack is there, an open king can become the weakness.',
+    traits: ['Attack', 'Sacrifices', 'Open positions'],
   },
   {
     id: 'boa',
     name: 'The Boa Constrictor',
     legend: 'Anatoly Karpov',
     legendYears: 'born 1951',
-    tagline: 'Slow positional squeezes',
+    tagline: 'Slow, steady pressure',
     description:
-      'You do not need a direct attack. You take space, fix small weaknesses, trade the opponent\'s active pieces and improve your position move by move. You win many games by leaving your opponent with no good moves. You are patient, consistent and hard to surprise; your style needs good technique and steady nerves in quiet positions.',
-    traits: ['Positional play', 'Patience', 'Squeeze'],
+      'This style does not need a direct attack. It takes space, fixes small weaknesses and improves each piece a little at a time. Games are often won by leaving the opponent with no good moves. It asks for patience and good technique in quiet positions.',
+    traits: ['Positional play', 'Patience', 'Pressure'],
   },
   {
     id: 'universal',
     name: 'The Universal Genius',
     legend: 'Bobby Fischer',
     legendYears: '1943–2008',
-    tagline: 'No weaknesses in any position type',
+    tagline: 'Balanced play in every position',
     description:
-      'You have no clear weakness. You develop soundly, defend when you must, attack when the moment comes and play endgames with good technique. You choose the plan that fits the position instead of forcing one style. Your games are balanced and reliable, and you adapt well to different opponents and time controls.',
+      'This profile has no strong lean toward one kind of position. It develops pieces, defends when needed, attacks when the moment comes and plays endgames with sound technique. The plan fits the position instead of forcing one style.',
     traits: ['Balanced', 'Flexible', 'Sound technique'],
   },
   {
     id: 'iron-wall',
-    name: 'The Iron wall',
+    name: 'The Iron Wall',
     legend: 'Tigran Petrosian',
     legendYears: '1929–1984',
-    tagline: 'Prophylaxis and defense',
+    tagline: 'Safety first and strong defence',
     description:
-      'You stop attacks before they start. You see your opponent\'s plan, prevent it and keep your king safe. You trade pieces when it helps and make your position hard to break. You are calm under pressure and you save worse positions that look lost. Your style can look quiet, but your defence is active and full of small traps.',
+      'This style stops attacks before they start. It sees the opponent’s plan, prevents it and keeps the king safe. Pieces are traded when it helps, and the position becomes hard to break. The play can look quiet, but the defence is active and full of small traps.',
     traits: ['Defence', 'Prophylaxis', 'Safe king'],
   },
   {
@@ -62,9 +62,9 @@ export const ARCHETYPES: Archetype[] = [
     name: 'The Endgame Surgeon',
     legend: 'Jose Raul Capablanca',
     legendYears: '1888–1942',
-    tagline: 'Simple, clear endgames',
+    tagline: 'Trades into clear endgames',
     description:
-      'You simplify when you can. You trade queens into clean endgames and win from small advantages with exact technique. You avoid risk and prefer clear positions with little calculation. Your style is calm and efficient: you do not need a spectacular attack when a small edge and good technique are enough to win.',
+      'This style simplifies when it can. Queens come off into clean endgames, and small advantages are converted with exact technique. It avoids risk and prefers clear positions with less calculation. A small edge and good technique are often enough.',
     traits: ['Endgame technique', 'Trading', 'Low risk'],
   },
   {
@@ -72,9 +72,9 @@ export const ARCHETYPES: Archetype[] = [
     name: 'The Romantic Attacker',
     legend: 'Paul Morphy',
     legendYears: '1837–1884',
-    tagline: 'Fast development, open-board attack',
+    tagline: 'Fast development and open attacks',
     description:
-      'You bring your pieces out fast, take the centre and open lines as early as possible. You like open positions and direct attacks on the king, and you do not fear giving material for speed. Your games are lively and full of initiative. Your style is fast and brave; the main test is a well-timed counter-attack against your open king.',
+      'This style brings pieces out fast, takes the centre and opens lines early. It likes open positions and direct attacks on the king, and will give material for speed. Games are lively and full of initiative. The main test is a well-timed counter-attack against an open king.',
     traits: ['Fast development', 'Open lines', 'Initiative'],
   },
 ];
@@ -105,10 +105,10 @@ function cleanScore(value: number): number {
 }
 
 /**
- * Match a Scout profile to its closest playing archetype. The score uses only
- * the Scout metrics already on the page: style indices, sacrifices and
- * brilliant moves, endgame results and opening choices. It is a best fit, not
- * a fixed label; the evidence lines show which numbers decided it.
+ * Match a Scout profile to its closest model style. The score uses only the
+ * metrics already on the page: style indices, sacrifices and brilliant moves,
+ * endgame results and opening choices. It is a best fit, not a fixed label.
+ * The evidence lines show which numbers decided it.
  */
 export function classifyArchetype(data: ScoutData): ArchetypeResult {
   const styleValue = (key: string): number | null => data.overview.style.find((s) => s.key === key)?.value ?? null;
@@ -160,7 +160,7 @@ export function classifyArchetype(data: ScoutData): ArchetypeResult {
     case 'aggressor':
       evidence.push(
         `Aggression ${aggression}/100`,
-        `Tacticality ${tactics}/100`,
+        `Tactical play ${tactics}/100`,
         analyzedMoves > 0
           ? `${analysis.sacrificeMoves} sacrifices and ${analysis.brilliantMoves} brilliant moves in ${analyzedMoves} analyzed ${analyzedWord}`
           : 'Run engine analysis to measure sacrifices and brilliant moves',
@@ -168,7 +168,7 @@ export function classifyArchetype(data: ScoutData): ArchetypeResult {
       break;
     case 'boa':
       evidence.push(
-        `Low aggression: ${aggression}/100`,
+        `Aggression ${aggression}/100`,
         `Consistency ${consistency}/100`,
         data.overview.predictability.value !== null
           ? `Predictability ${Math.round(predictability)}% in repeated positions`
@@ -178,14 +178,14 @@ export function classifyArchetype(data: ScoutData): ArchetypeResult {
     case 'universal':
       evidence.push(
         `Consistency ${consistency}/100`,
-        `Aggression ${aggression} · Tacticality ${tactics} · Endgame ${endgameFreq}`,
+        `Aggression ${aggression} · Tactical play ${tactics} · Endgame ${endgameFreq}`,
         `Balanced profile: the style scores differ by ${spread} points`,
       );
       break;
     case 'iron-wall':
       evidence.push(
-        `Low aggression: ${aggression}/100`,
-        `Low tacticality: ${tactics}/100`,
+        `Aggression ${aggression}/100`,
+        `Tactical play ${tactics}/100`,
         data.endgames.savePct !== null
           ? `Defence: saved ${Math.round(savePct)}% of worse endgames (${data.endgames.downGames} games)`
           : `Consistency ${consistency}/100`,
@@ -195,18 +195,18 @@ export function classifyArchetype(data: ScoutData): ArchetypeResult {
       evidence.push(
         `Endgame frequency ${endgameFreq}/100`,
         data.endgames.conversionPct !== null
-          ? `Converted ${Math.round(conversion)}% of winning endgames (${data.endgames.upGames} games)`
+          ? `Converted ${Math.round(conversion)}% of endgames entered at least two pawns up (${data.endgames.upGames} games)`
           : `Consistency ${consistency}/100`,
         data.endgames.acpl !== null
-          ? `Endgame ACPL ${Math.round(data.endgames.acpl)} across ${data.endgames.analyzedEndgameMoves} analyzed moves`
-          : `Low aggression: ${aggression}/100`,
+          ? `Average loss in late endgames: ${(data.endgames.acpl / 100).toFixed(2)} pawns per move (${data.endgames.analyzedEndgameMoves} moves)`
+          : `Aggression ${aggression}/100`,
       );
       break;
     case 'romantic':
     default:
       evidence.push(
         `Aggression ${aggression}/100`,
-        `Tacticality ${tactics}/100`,
+        `Tactical play ${tactics}/100`,
         gambitGames > 0
           ? `${gambitGames} of ${totalGames} games used a gambit · early queen moves ${earlyQueenPct.toFixed(1)}%`
           : `Early queen moves ${earlyQueenPct.toFixed(1)}% · endgame frequency ${endgameFreq}/100`,
@@ -220,6 +220,9 @@ export function classifyArchetype(data: ScoutData): ArchetypeResult {
   }
   if (analyzedMoves === 0) {
     notes.push('No engine analysis in this sample, so sacrifices, accuracy and brilliant moves are not used.');
+  }
+  if (best.score - (runnerUp?.score ?? 0) < 3 && totalGames >= 5) {
+    notes.push(`The fit is close between ${best.archetype.name} and ${runnerUp?.archetype.name ?? 'the next style'}. Read the style labels, not only the title.`);
   }
 
   return {

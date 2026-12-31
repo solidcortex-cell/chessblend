@@ -19,27 +19,31 @@ export function TacticsTab({
         <CardHeader
           icon={<Crosshair size={18} />}
           title="Tactical patterns"
-          subtitle={`Counted by replaying all ${sample.games} games in the sample. Rates use ${scout.tactics.playerMoves} player moves as the denominator.`}
+          subtitle={`Counted by replaying all ${sample.games} games in the sample. Move counts use ${scout.tactics.playerMoves} player moves as the denominator; games with castling uses games.`}
         />
         <div className="pattern-grid">
           {[
-            { label: 'Forks created', value: scout.tactics.forks, note: 'Moved piece attacks 2+ opposing non-pawn pieces whose value covers the attacker.' },
-            { label: 'New pins', value: scout.tactics.pins, note: 'Pin geometry that was not present before the player’s move.' },
-            { label: 'New skewers', value: scout.tactics.skewers, note: 'Front piece worth more than the piece behind it on a slider line.' },
-            { label: 'Captures', value: scout.tactics.captures, note: 'Every player move that captured a piece.' },
-            { label: 'Checks given', value: scout.tactics.checks, note: 'Player moves after which the opponent is in check.' },
-            { label: 'Promotions', value: scout.tactics.promotions, note: 'Pawns promoted, any piece.' },
-            { label: 'Early queen moves', value: scout.tactics.earlyQueenMoves, note: 'Queen moves on the player’s first six turns, excluding promotions.' },
-            { label: 'Advanced pawn moves', value: scout.tactics.advancedPawnMoves, note: 'Pawn moves reaching the 5th rank or beyond (relative to the player).' },
-            { label: 'Games with castling', value: scout.tactics.gamesWithCastle, note: `${scout.tactics.castlesKingside} kingside and ${scout.tactics.castlesQueenside} queenside castles; denominator ${sample.games} games.` },
-          ].map((p) => (
+            { label: 'Forks created', value: scout.tactics.forks, note: 'A moved piece attacks two or more valuable enemy pieces at the same time.' },
+            { label: 'New pins', value: scout.tactics.pins, note: 'A bishop, rook or queen pins an enemy piece to a more valuable piece behind it. Counted when the pin is new.' },
+            { label: 'New skewers', value: scout.tactics.skewers, note: 'A bishop, rook or queen attacks a valuable enemy piece. That piece must move, and the less valuable piece behind it is then exposed.' },
+            { label: 'Captures', value: scout.tactics.captures, note: 'Player moves that captured a piece or pawn.' },
+            { label: 'Checks given', value: scout.tactics.checks, note: 'Player moves that put the opponent’s king in check.' },
+            { label: 'Promotions', value: scout.tactics.promotions, note: 'Pawns promoted to a queen, rook, bishop or knight.' },
+            { label: 'Early queen moves', value: scout.tactics.earlyQueenMoves, note: 'Queen moves on the player’s first six turns. Promotions are not counted.' },
+            { label: 'Advanced pawn moves', value: scout.tactics.advancedPawnMoves, note: 'Pawn moves to the 5th rank or beyond, from the player’s side of the board.' },
+            { label: 'Games with castling', value: scout.tactics.gamesWithCastle, note: `${scout.tactics.castlesKingside} kingside and ${scout.tactics.castlesQueenside} queenside castles in ${sample.games} games.` },
+          ].map((p) => {
+            const percentOfGames = p.label === 'Games with castling';
+            const denominator = percentOfGames ? sample.games : scout.tactics.playerMoves;
+            return (
             <div className="pattern-tile" key={p.label}>
               <span>{p.label}</span>
               <strong>{p.value.toLocaleString()}</strong>
-              <small>{scout.tactics.playerMoves > 0 ? `${((p.value / scout.tactics.playerMoves) * 100).toFixed(1)} per 100 player moves` : 'No moves replayed'}</small>
+              <small>{denominator > 0 ? `${((p.value / denominator) * 100).toFixed(1)} ${percentOfGames ? '% of games' : 'per 100 player moves'}` : 'No moves replayed'}</small>
               <p>{p.note}</p>
             </div>
-          ))}
+            );
+          })}
         </div>
       </Card>
 
@@ -47,7 +51,7 @@ export function TacticsTab({
         <Card className="engine-tactics-card">
           <CardHeader
             icon={<Target size={18} />}
-            title="Engine-verified tactics"
+            title="Engine-checked tactics"
             subtitle={
               scout.tactics.analysis.moves > 0
                 ? `From ${scout.tactics.analysis.games} analyzed games and ${scout.tactics.analysis.moves} player moves.`
@@ -56,19 +60,19 @@ export function TacticsTab({
           />
           {scout.tactics.analysis.moves === 0 ? (
             <Notice tone="info" icon={<Info size={16} />}>
-              No analyzed player moves in this sample yet. Brilliant moves, missed mates and blunder rates are only shown when Stockfish has graded them. Run analysis from the Analysis page.
+              No analyzed player moves in this sample yet. Brilliant moves, missed checkmates and blunder rates appear only after Stockfish grades the moves. Run analysis from the Analysis page.
             </Notice>
           ) : (
             <>
               <div className="engine-tactic-stats">
-                <div><span>Brilliant moves</span><strong>{scout.tactics.analysis.brilliantMoves}</strong><small>sound sacrifices with winning evaluation</small></div>
-                <div><span>Sacrifices (SEE)</span><strong>{scout.tactics.analysis.sacrificeMoves}</strong><small>moves leaving ≥1.5 pawns of material en prise</small></div>
-                <div><span>Blunders</span><strong>{(scout.tactics.analysis.blunderRate! * 100).toFixed(1)}%</strong><small>{scout.tactics.analysis.blunderRate !== null ? `${Math.round(scout.tactics.analysis.blunderRate * scout.tactics.analysis.moves)} moves · 250+ cp lost` : ''}</small></div>
-                <div><span>Mistakes</span><strong>{(scout.tactics.analysis.mistakeRate! * 100).toFixed(1)}%</strong><small>100–250 cp lost</small></div>
-                <div><span>Inaccuracies</span><strong>{(scout.tactics.analysis.inaccuracyRate! * 100).toFixed(1)}%</strong><small>50–100 cp lost</small></div>
-                <div><span>Stockfish top move</span><strong>{(scout.tactics.analysis.bestMoveRate! * 100).toFixed(1)}%</strong><small>played the engine’s first choice</small></div>
-                <div><span>Missed forced mates</span><strong>{scout.tactics.analysis.missedMates}</strong><small>mate available before the move, not played</small></div>
-                <div><span>Move accuracy</span><strong>{scout.tactics.analysis.accuracy.toFixed(1)}%</strong><small>mean per game · mean ACPL {scout.tactics.analysis.acpl.toFixed(1)} cp</small></div>
+                <div><span>Brilliant moves</span><strong>{scout.tactics.analysis.brilliantMoves}</strong><small>sound sacrifices that still leave a winning position</small></div>
+                <div><span>Sacrifices</span><strong>{scout.tactics.analysis.sacrificeMoves}</strong><small>moves that leave at least 1.5 pawns of material for the opponent to take</small></div>
+                <div><span>Blunders</span><strong>{(scout.tactics.analysis.blunderRate! * 100).toFixed(1)}%</strong><small>{scout.tactics.analysis.blunderRate !== null ? `${Math.round(scout.tactics.analysis.blunderRate * scout.tactics.analysis.moves)} moves · lost more than 2.5 pawns` : ''}</small></div>
+                <div><span>Mistakes</span><strong>{(scout.tactics.analysis.mistakeRate! * 100).toFixed(1)}%</strong><small>lost 1 to 2.5 pawns</small></div>
+                <div><span>Inaccuracies</span><strong>{(scout.tactics.analysis.inaccuracyRate! * 100).toFixed(1)}%</strong><small>lost 0.5 to 1 pawn</small></div>
+                <div><span>Stockfish top move</span><strong>{(scout.tactics.analysis.bestMoveRate! * 100).toFixed(1)}%</strong><small>the engine’s first choice was played</small></div>
+                <div><span>Missed checkmates</span><strong>{scout.tactics.analysis.missedMates}</strong><small>a forced mate was available, but another move was played</small></div>
+                <div><span>Move accuracy</span><strong>{scout.tactics.analysis.accuracy.toFixed(1)}%</strong><small>average per game · average loss {(scout.tactics.analysis.acpl / 100).toFixed(2)} pawns per move</small></div>
               </div>
               <div className="tactic-insights">
                 <div>
@@ -100,13 +104,13 @@ export function TacticsTab({
             </div>
           )}
           <div className="mating-note">
-            <strong>Classification rules:</strong> knight mate with every king-adjacent square blocked by the defender&apos;s own pieces → Smothered mate; rook or queen mate with the king on its home rank → Back-rank mate; otherwise named for the mating piece.
+            <strong>How mates are named:</strong> a knight checkmate with every escape square blocked by the defender’s own pieces is a Smothered mate. A rook or queen checkmate with the king on its back rank is a Back-rank mate. Other mates are named for the piece that gives mate. The names come from the final board, so they are a simple guide.
           </div>
         </Card>
       </div>
 
       <Card className="brilliant-card">
-        <CardHeader icon={<Sparkles size={18} />} title="Engine-verified brilliant moves" subtitle="A brilliant move sacrifices at least 1.5 pawns by static exchange evaluation, loses at most 20 cp against Stockfish's best, and keeps a winning evaluation (+100 cp or more for the mover)." />
+        <CardHeader icon={<Sparkles size={18} />} title="Engine-verified brilliant moves" subtitle="A brilliant move gives up at least 1.5 pawns of material, is within 0.2 pawns of Stockfish’s best move, and still leaves the mover winning by at least 1 pawn." />
         {scout.tactics.analysis.brilliantExamples.length === 0 ? (
           <p className="muted-note">
             {scout.tactics.analysis.moves === 0
@@ -122,8 +126,8 @@ export function TacticsTab({
                   <th>Color</th>
                   <th>Game</th>
                   <th>Opening</th>
-                  <th className="num">Stockfish eval after</th>
-                  <th className="num">CPL</th>
+                  <th className="num">Eval after</th>
+                  <th className="num">Gap to best (pawns)</th>
                   <th></th>
                 </tr>
               </thead>
@@ -135,7 +139,7 @@ export function TacticsTab({
                     <td>{b.opponent} · {formatDate(b.date || 0)}</td>
                     <td>{b.opening}</td>
                     <td className="num good-text">{formatEval(b.evalAfter)}</td>
-                    <td className="num">{b.cpl} cp</td>
+                    <td className="num" title={`${b.cpl} centipawns from Stockfish's best move`}>{(b.cpl / 100).toFixed(2)}</td>
                     <td><Button variant="secondary" size="sm" onClick={() => onOpenGame(b.gameRecordId, { ply: b.ply + 1, brilliant: b.ply + 1 })} title="Open the board at the brilliant move"><Play size={13} /> Replay</Button></td>
                   </tr>
                 ))}

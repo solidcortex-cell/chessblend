@@ -36,6 +36,7 @@ export function OpeningTable({
                 <td>
                   <strong>{row.variation === row.family ? row.family : row.variation}</strong>
                   {row.variation !== row.family && <span className="cell-sub">{row.family}</span>}
+                  {row.games < 5 && <span className="cell-sub">Small sample ({row.games} game{row.games === 1 ? '' : 's'})</span>}
                   {row.isGambit && <Badge tone="amber">Gambit</Badge>}
                 </td>
                 <td><span className="eco-code">{row.eco || '—'}</span></td>

@@ -1,10 +1,8 @@
 import {
   DEFAULT_TC_INFLUENCE,
-  DIFFICULTIES,
   TIME_CLASSES,
   type BlendConfig,
   type Color,
-  type Difficulty,
   type Termination,
   type TimeClass,
 } from '../types';
@@ -19,7 +17,6 @@ export interface HistoryGame {
   legendId: string | null;
   selectedBotId: string;
   botConfig: BlendConfig;
-  difficulty: Difficulty;
   playerColor: Color;
   result: 'win' | 'loss' | 'draw';
   title: string;
@@ -35,10 +32,6 @@ export const MAX_HISTORY_GAMES = 60;
 
 function isColor(value: unknown): value is Color {
   return value === 'w' || value === 'b';
-}
-
-function isDifficulty(value: unknown): value is Difficulty {
-  return typeof value === 'number' && (DIFFICULTIES as number[]).includes(value);
 }
 
 function isResult(value: unknown): value is HistoryGame['result'] {
@@ -120,7 +113,6 @@ export function sanitizeHistoryGame(raw: unknown): HistoryGame | null {
     legendId: typeof r.legendId === 'string' && r.legendId ? r.legendId : null,
     selectedBotId: typeof r.selectedBotId === 'string' ? r.selectedBotId : '',
     botConfig: cleanConfig(r.botConfig),
-    difficulty: isDifficulty(r.difficulty) ? r.difficulty : 0,
     playerColor: r.playerColor,
     result,
     title,

@@ -5,9 +5,8 @@ import { PieceIcon } from '../../components/Pieces';
 import { Button, Modal } from '../../components/ui';
 import type { LegendBot } from '../../data/legends';
 import { summarizeBlendElo } from '../../lib/blend';
-import { DIFFICULTY_INFO, formatDifficulty } from '../../lib/bot';
 import type { GameReview } from '../../lib/review';
-import type { Color, Difficulty } from '../../types';
+import type { Color } from '../../types';
 import type { BlendMember, BotInfo, PlayResult } from './playCore';
 
 export interface PlayModalsProps {
@@ -32,8 +31,7 @@ export interface PlayModalsProps {
   onNewGame: () => void;
   onRematch: () => void;
   onResultReviewPly: (ply: number) => void;
-  difficulty: Difficulty;
-  effectiveElo: number;
+  strengthElo: number;
   legend: LegendBot | null;
   baseSummary: ReturnType<typeof summarizeBlendElo> | null;
   botInfo: BotInfo | null;
@@ -68,8 +66,7 @@ export function PlayModals(props: PlayModalsProps) {
     onNewGame,
     onRematch,
     onResultReviewPly,
-    difficulty,
-    effectiveElo,
+    strengthElo,
     legend,
     baseSummary,
     botInfo,
@@ -190,12 +187,11 @@ export function PlayModals(props: PlayModalsProps) {
             <p>
               {selfPlay
                 ? `${result.reason} · ${movesCount === 1 ? '1 ply' : `${movesCount} plies`} · two-player local game`
-                : `${result.reason} · ${movesCount} plies · ${playerColor === 'w' ? 'You were White' : 'You were Black'} · opponent: ${botName} (${formatDifficulty(difficulty)} offset, strength ${effectiveElo}).`}
+                : `${result.reason} · ${movesCount} plies · ${playerColor === 'w' ? 'You were White' : 'You were Black'} · opponent: ${botName} (${strengthElo} Elo).`}
             </p>
             {!selfPlay && (
               <div className="result-summary">
-                <div><span>{botName} strength</span><strong>{effectiveElo}</strong><small>{legend?.isCoach ? 'engine setting; use difficulty to adjust' : legend ? 'engine setting, not a historical rating' : baseSummary ? (baseSummary.games > 0 ? 'estimated from analyzed games and legend targets' : 'historical player strength targets') : 'baseline; no analyzed games'}</small></div>
-                <div><span>Difficulty</span><strong>{formatDifficulty(difficulty)}</strong><small>{DIFFICULTY_INFO[difficulty].title}</small></div>
+                <div><span>{botName} strength</span><strong>{strengthElo}</strong><small>{legend?.isCoach ? 'real playing strength' : legend ? 'engine setting, not a historical rating' : baseSummary ? (baseSummary.games > 0 ? 'estimated from analyzed games and legend targets' : 'historical player strength targets') : 'baseline; no analyzed games'}</small></div>
                 <div><span>Last bot move</span><strong>{botInfo?.san ?? '—'}</strong><small>{botInfo ? `${botInfo.mode} · ${(botInfo.elapsedMs / 1000).toFixed(1)}s` : 'No bot move recorded'}</small></div>
               </div>
             )}

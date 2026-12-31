@@ -29,7 +29,6 @@ function activeGame(overrides: Partial<ActiveGame>): ActiveGame {
     selectedBotId: '',
     activeBotName: null,
     config: { accounts: [], legends: [], tcInfluence: {} as never },
-    difficulty: 0,
     tcOverrides: {},
     sideChoice: 'w',
     botInfo: null,
@@ -46,7 +45,6 @@ function historyGame(overrides: Partial<HistoryGame>): HistoryGame {
     legendId: null,
     selectedBotId: '',
     botConfig: { accounts: [], legends: [], tcInfluence: {} as never },
-    difficulty: 0,
     playerColor: 'w',
     result: 'win',
     title: 'Win',
@@ -119,8 +117,8 @@ describe('list filters', () => {
 
   it('filters saved bots and legend facets', () => {
     const bots = [
-      { id: '1', name: 'Club Blend', config: { accounts: [], tcInfluence: {} as never }, difficulty: 0, createdAt: 1 },
-      { id: '2', name: 'Sharp Bot', config: { accounts: [], tcInfluence: {} as never }, difficulty: 200, createdAt: 2 },
+      { id: '1', name: 'Club Blend', config: { accounts: [], tcInfluence: {} as never }, createdAt: 1 },
+      { id: '2', name: 'Sharp Bot', config: { accounts: [], tcInfluence: {} as never }, createdAt: 2 },
     ] satisfies SavedBot[];
     expect(filterSavedBots(bots, 'sharp').map((bot) => bot.id)).toEqual(['2']);
     const attacking = filterLegendsByFacets(LEGENDS, 'Attacking', 'all');

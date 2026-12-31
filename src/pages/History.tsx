@@ -18,7 +18,6 @@ import type { NavOptions, PageId } from '../nav';
 import { getLegend } from '../data/legends';
 import { legendPortrait } from '../lib/legendPortraits';
 import { formatDate } from '../lib/chess';
-import { formatDifficulty } from '../lib/bot';
 import { loadBuilderConfig } from '../lib/blendStorage';
 import type { HistoryGame } from '../lib/gameHistory';
 import { Avatar, Badge, Button, Card, CardHeader, EmptyState } from '../components/ui';
@@ -224,7 +223,7 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                           <span className="history-game-meta">
                             {game.selfPlay ? 'Two-player local' : `You: ${game.playerColor === 'w' ? 'White' : 'Black'}`} ·{' '}
                             {moveCount ? `${moveCount} move${moveCount === 1 ? '' : 's'}` : 'No moves'} · {game.reason} ·{' '}
-                            {game.selfPlay ? '' : `difficulty ${formatDifficulty(game.difficulty)} · `}{formatDate(game.playedAt)} ({timeAgo(game.playedAt)})
+                            {formatDate(game.playedAt)} ({timeAgo(game.playedAt)})
                           </span>
                         </div>
                         <ArrowUpRight size={16} className="history-game-open-icon" aria-hidden="true" />
@@ -352,7 +351,7 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                           : 'No players selected'}
                       </span>
                       <span className="history-blend-meta">
-                        Difficulty {formatDifficulty(bot.difficulty)} · saved {formatDate(bot.createdAt)}
+                        Saved {formatDate(bot.createdAt)}
                       </span>
                     </div>
                     <div className="saved-bot-actions">
@@ -385,7 +384,7 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
             </>
           )}
           <p className="history-blends-note">
-            <Clock size={13} /> Custom blends keep their player weights, time-control choices and default difficulty.
+            <Clock size={13} /> Custom blends keep their player weights and time-control choices.
           </p>
         </Card>
       </div>

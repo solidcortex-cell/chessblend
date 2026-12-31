@@ -69,7 +69,7 @@ export function ArchetypeInfoModal({
       open={open}
       onClose={onClose}
       title="Player archetypes"
-      subtitle="Six playing styles. Player Insights matches the selected player to the closest style from the games in the current filter."
+      subtitle="Six model styles. Player Insights picks the closest fit from the games in the current filter. It is a best fit, not a fixed label."
       size="lg"
     >
       <div className="archetype-list">

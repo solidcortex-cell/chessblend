@@ -64,6 +64,21 @@ describe('tactics finder', () => {
     expect(report.candidates[0].tags.join(' ')).toMatch(/Fork/);
   });
 
+  it('describes a skewer as a valuable front piece that exposes a less valuable piece', () => {
+    // White rook a1 attacks the black queen on a7; if the queen moves, the rook on a8 is exposed.
+    const fen = 'r6k/q7/8/8/8/8/8/R6K w - - 0 1';
+    const report = buildTacticsFinder({
+      fen,
+      movesSan: [],
+      depth: 12,
+      analysis: analysis('w', ['a1a7']),
+    });
+    const skewer = report.motifs.find((m) => m.kind === 'skewer');
+    expect(skewer).toBeDefined();
+    expect(skewer!.detail).toMatch(/less valuable piece behind it/);
+    expect(skewer!.detail).not.toMatch(/more valuable piece behind it/);
+  });
+
   it('uses the last move and side to move in the summary', () => {
     const before = replayUcis(['e2e4', 'e7e5', 'g1f3', 'b8c6']).finalFen;
     const report = buildTacticsFinder({

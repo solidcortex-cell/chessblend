@@ -1,10 +1,8 @@
 import {
   DEFAULT_TC_INFLUENCE,
-  DIFFICULTIES,
   TIME_CLASSES,
   type BlendConfig,
   type Color,
-  type Difficulty,
   type TimeClass,
 } from '../types';
 import type { BotMoveResult } from './bot';
@@ -39,7 +37,6 @@ export interface ActiveGame {
   selectedBotId: string;
   activeBotName: string | null;
   config: BlendConfig;
-  difficulty: Difficulty;
   tcOverrides: Partial<Record<TimeClass, boolean>>;
   sideChoice: 'w' | 'b' | 'random';
   botInfo: ActiveGameBotInfo | null;
@@ -52,10 +49,6 @@ export const MAX_ACTIVE_GAMES = 30;
 
 function isColor(value: unknown): value is Color {
   return value === 'w' || value === 'b';
-}
-
-function isDifficulty(value: unknown): value is Difficulty {
-  return typeof value === 'number' && (DIFFICULTIES as number[]).includes(value);
 }
 
 export function newActiveGameId(): string {
@@ -150,7 +143,6 @@ export function sanitizeActiveGame(raw: unknown): ActiveGame | null {
     selectedBotId: typeof r.selectedBotId === 'string' ? r.selectedBotId : '',
     activeBotName: typeof r.activeBotName === 'string' ? r.activeBotName : null,
     config: { ...(configName ? { name: configName } : {}), accounts, legends, tcInfluence },
-    difficulty: isDifficulty(r.difficulty) ? r.difficulty : 0,
     tcOverrides,
     sideChoice,
     botInfo: r.botInfo && typeof r.botInfo === 'object' ? (r.botInfo as ActiveGameBotInfo) : null,

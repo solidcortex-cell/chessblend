@@ -139,7 +139,7 @@ export function PlayExtrasCards(props: PlayExtrasCardsProps) {
                           {!botTopUsedBook && (
                             <span className="bot-top-meta">
                               Maia {Math.round(choice.maiaShare * 100)}% · history {Math.round(choice.historyShare * 100)}% ·{' '}
-                              {choice.cpl > 0 ? `−${Math.round(choice.cpl)} cp` : 'best'}
+                              {choice.cpl > 0 ? `−${(choice.cpl / 100).toFixed(2)} pawns from best` : 'best move'}
                             </span>
                           )}
                         </div>
@@ -159,10 +159,10 @@ export function PlayExtrasCards(props: PlayExtrasCardsProps) {
                     {botTopUsedBook
                       ? `Percentages are this bot’s opening-book weights. A move that occurs more often in its lines gets a higher chance. Only legal book moves are shown.`
                       : botTopMode === 'maia+stockfish+history'
-                        ? `Percentages are this bot’s real pick chances, blended from Maia-3 policy, learned history, Stockfish move quality and the current difficulty. They sum to 100% over all legal moves.`
+                        ? `Percentages are this bot’s real pick chances, blended from Maia-3 policy, learned history and Stockfish move quality. They sum to 100% over all legal moves.`
                         : botTopMode === 'maia+history'
-                          ? `Percentages are this bot’s real pick chances, blended from Maia-3 policy, learned history and the current difficulty. Stockfish is unavailable, so quality filtering is off. They sum to 100% over all legal moves.`
-                          : `Percentages are this bot’s real pick chances, blended from Stockfish move quality, learned history and the current difficulty. Maia-3 is unavailable. They sum to 100% over all legal moves.`}
+                          ? `Percentages are this bot’s real pick chances, blended from Maia-3 policy and learned history. Stockfish is unavailable, so quality filtering is off. They sum to 100% over all legal moves.`
+                          : `Percentages are this bot’s real pick chances, blended from Stockfish move quality and learned history. Maia-3 is unavailable. They sum to 100% over all legal moves.`}
                   </p>
                 </>
               ) : (

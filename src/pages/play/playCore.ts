@@ -13,6 +13,19 @@ export const TC_LABEL: Record<TimeClass, string> = {
   other: 'Other',
 };
 
+export const BOARD_ZOOM_MIN = 0.7;
+export const BOARD_ZOOM_MAX = 1.5;
+export const BOARD_ZOOM_STEP = 0.1;
+
+export function stepBoardZoom(value: number, delta: number): number {
+  const next = Math.round((value + delta) * 10) / 10;
+  return Math.min(BOARD_ZOOM_MAX, Math.max(BOARD_ZOOM_MIN, next));
+}
+
+export function boardZoomPercent(value: number): number {
+  return Math.round(value * 100);
+}
+
 export type Outcome = 'win' | 'loss' | 'draw';
 
 export interface PlayMove {

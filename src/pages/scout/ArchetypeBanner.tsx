@@ -30,6 +30,7 @@ export function ArchetypeBanner({
           </div>
           <p className="archetype-tagline">{archetypeResult.archetype.tagline}</p>
           <p className="archetype-desc">{archetypeResult.archetype.description}</p>
+          <p className="archetype-fit-note">Closest model fit for this sample. It is not a rating or a fixed label.</p>
           <ul className="archetype-evidence" aria-label="Why this archetype">
             {archetypeResult.evidence.map((line, i) => (
               <li key={i}>{line}</li>

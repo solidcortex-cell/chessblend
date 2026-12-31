@@ -52,7 +52,7 @@ export function RivalsTab({
               )}
             </Card>
             <Card className="rivals-list-card">
-              <CardHeader icon={<TrendingDown size={18} />} title="Toughest matchups" subtitle="Lowest score among opponents faced at least twice. Small samples are leads, not conclusions." />
+              <CardHeader icon={<TrendingDown size={18} />} title="Toughest matchups" subtitle="Lowest score among opponents faced at least twice. Two or three games are a lead, not a pattern." />
               {scout.rivals.toughest.length === 0 ? (
                 <p className="muted-note">No opponent has faced this player twice, so “toughest” cannot be ranked yet.</p>
               ) : (

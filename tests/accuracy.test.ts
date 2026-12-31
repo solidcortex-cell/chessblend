@@ -51,7 +51,6 @@ describe('held-out move-prediction test', () => {
       weightedGames: [ruy, qgd],
       maia: fakeMaia(),
       baseElo: 1800,
-      difficulty: 0,
       maxPositions: 4,
     });
     expect(result.holdoutGames).toBe(1);
@@ -80,7 +79,6 @@ describe('held-out move-prediction test', () => {
       weightedGames: [qgd, ruy], // order must not change the deterministic hash split
       maia: fakeMaia(),
       baseElo: 1800,
-      difficulty: 0,
       maxPositions: 4,
     });
     expect(second.positions).toBe(result.positions);
@@ -110,26 +108,32 @@ describe('held-out move-prediction test', () => {
     expect(result.blendLogLoss).toBeLessThan(result.maiaLogLoss);
   });
 
-  it('applies difficulty offsets to Maia conditioning and falls back to 1500 with a note', async () => {
+  it('uses the real base Elo for Maia with no offset and falls back to 1500 with a note', async () => {
     const hard = await runHeldOutValidation({
       weightedGames: [ruy, qgd],
       maia: fakeMaia(),
       baseElo: 2000,
-      difficulty: 400,
       maxPositions: 1,
     });
-    expect(hard.maiaElo).toBe(2400);
+    expect(hard.maiaElo).toBe(2000);
     expect(hard.usedBaselineElo).toBe(false);
     expect(hard.note).toMatch(/conditioned on the blend/);
+
+    const clamped = await runHeldOutValidation({
+      weightedGames: [ruy, qgd],
+      maia: fakeMaia(),
+      baseElo: 2800,
+      maxPositions: 1,
+    });
+    expect(clamped.maiaElo).toBe(2600);
 
     const fallback = await runHeldOutValidation({
       weightedGames: [ruy, qgd],
       maia: fakeMaia(),
       baseElo: null,
-      difficulty: -200,
       maxPositions: 1,
     });
-    expect(fallback.maiaElo).toBe(1300); // 1500 - 200
+    expect(fallback.maiaElo).toBe(1500);
     expect(fallback.usedBaselineElo).toBe(true);
     expect(fallback.baseElo).toBe(1500);
     expect(fallback.note).toMatch(/1500/);
@@ -153,9 +157,8 @@ describe('held-out move-prediction test', () => {
       weightedGames: [ruy, qgd],
       maia: fakeMaia(),
       baseElo: 1800,
-      difficulty: 600,
       maxPositions: 2,
     });
-    return expect(result).resolves.toMatchObject({ maiaElo: 2400, usedBaselineElo: false });
+    return expect(result).resolves.toMatchObject({ maiaElo: 1800, usedBaselineElo: false });
   });
 });

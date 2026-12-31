@@ -67,8 +67,8 @@ function PhaseCard({ phase }: { phase: DeepReviewPhase }) {
           <small>
             {phase.moves === 0
               ? 'The game did not reach this part.'
-              : `Accuracy ${phase.accuracy !== null ? `${phase.accuracy.toFixed(0)}%` : '—'} · ACPL ${
-                  phase.acpl !== null ? `${phase.acpl.toFixed(0)} cp` : '—'
+              : `Accuracy ${phase.accuracy !== null ? `${phase.accuracy.toFixed(0)}%` : '—'} · average loss ${
+                  phase.acpl !== null ? `${(phase.acpl / 100).toFixed(2)} pawns per move` : '—'
                 }`}
           </small>
         </div>
@@ -221,7 +221,8 @@ export function DeepReviewModal({ game, onClose }: { game: HistoryGame; onClose:
       <div className="deep-review">
         <p className="deep-review-intro">
           <ScanSearch size={14} /> The game is split into three parts: opening, middlegame and endgame. Each part gets an
-          estimated Elo from your moves in that part, plus its mistakes, improvements and strong points.
+          estimated Elo from your moves in that part, plus its mistakes, improvements and strong points. This is a training
+          guide from the engine check, not a rating.
         </p>
 
         {running && (
@@ -259,8 +260,8 @@ export function DeepReviewModal({ game, onClose }: { game: HistoryGame; onClose:
                 <strong>{review.accuracy !== null ? `${review.accuracy.toFixed(0)}%` : '—'}</strong>
               </div>
               <div>
-                <span>ACPL</span>
-                <strong>{review.acpl !== null ? `${review.acpl.toFixed(0)} cp` : '—'}</strong>
+                <span>Average loss per move</span>
+                <strong>{review.acpl !== null ? `${(review.acpl / 100).toFixed(2)} pawns` : '—'}</strong>
               </div>
             </div>
 

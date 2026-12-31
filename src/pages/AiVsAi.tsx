@@ -2,13 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeftRight, Bot, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Cpu, Crown, Flag, FlipVertical2, Pause, Play as PlayIcon, RotateCcw, Sparkles, Swords, Trophy } from 'lucide-react';
 import { Chess } from 'chess.js';
 import type { PageId } from '../nav';
-import type { BlendConfig, Color, Difficulty } from '../types';
+import type { BlendConfig, Color } from '../types';
 import { useApp } from '../state/AppContext';
 import { START_FEN, describeGameOver, moveToUci, replayUcis, uciToMove } from '../lib/chess';
 import { loadBuilderConfig } from '../lib/blendStorage';
 import { blendEntryCount, buildBlendData, normalizeBlendConfig, summarizeBlendElo } from '../lib/blend';
 import { buildLegendBook } from '../lib/legends';
-import { formatDifficulty, chooseBotMove } from '../lib/bot';
+import { chooseBotMove } from '../lib/bot';
 import { LEGENDS, type LegendBot } from '../data/legends';
 import { legendPortrait } from '../lib/legendPortraits';
 import { Board, type BoardMarker } from '../components/Board';
@@ -29,7 +29,6 @@ interface CustomOption {
   name: string;
   detail: string;
   config: BlendConfig;
-  difficulty: Difficulty;
   elo: number | null;
   players: number;
 }
@@ -137,7 +136,6 @@ function BotMeta({ bot }: { bot: ArenaBot }) {
           </span>
           <div className="arena-bot-tags">
             <Badge tone="green">≈ {bot.elo ?? 1500} Elo</Badge>
-            {bot.difficulty !== 0 && <Badge tone="neutral">{formatDifficulty(bot.difficulty)}</Badge>}
           </div>
         </div>
       </div>
@@ -225,7 +223,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
   const customBots = useMemo<CustomOption[]>(() => {
     if (!ready) return [];
     const options: CustomOption[] = [];
-    const add = (id: string, name: string, detail: string, config: BlendConfig, difficulty: Difficulty) => {
+    const add = (id: string, name: string, detail: string, config: BlendConfig) => {
       const data = buildBlendData(accounts, config, { withBook: false });
       const elo = summarizeBlendElo(data)?.elo ?? null;
       const players =
@@ -236,19 +234,18 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
         name,
         detail,
         config,
-        difficulty,
         elo: elo === null ? null : Math.round(elo),
         players,
       });
     };
     const builder = normalizeBlendConfig(accounts, loadBuilderConfig(accounts));
     if (blendEntryCount(builder) > 0) {
-      add('builder', builder.name?.trim() || 'Your blend', 'Current blend from Create custom opponent', builder, 0);
+      add('builder', builder.name?.trim() || 'Your blend', 'Current blend from Create custom opponent', builder);
     }
     for (const bot of bots) {
       const config = normalizeBlendConfig(accounts, bot.config);
       if (blendEntryCount(config) === 0) continue;
-      add(`saved:${bot.id}`, bot.name, 'Saved bot', config, bot.difficulty);
+      add(`saved:${bot.id}`, bot.name, 'Saved bot', config);
     }
     return options;
   }, [accounts, bots, ready]);
@@ -333,21 +330,17 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
         const bot = turn === 'w' ? match.white : match.black;
         let book;
         let baseElo: number;
-        let difficulty: Difficulty;
         if (isCustomBot(bot)) {
           const blend = buildBlendData(accountsRef.current, bot.config, { botColor: turn });
           book = blend.book;
           baseElo = summarizeBlendElo(blend)?.elo ?? 1500;
-          difficulty = bot.difficulty;
         } else {
           book = buildLegendBook(bot.legend, turn);
           baseElo = bot.elo;
-          difficulty = 0;
         }
         const result = await chooseBotMove({
           chess: chessRef.current,
           book,
-          difficulty,
           baseElo,
           historyUcis: stateRef.current.moves.map((move) => move.uci),
           remainingSec: null,
@@ -633,8 +626,8 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
           )}
 
           <Notice tone="info" icon={<Swords size={16} />}>
-            <strong>How AI vs AI works.</strong> Custom bots use your blend: their learned opening book, playing style, blended Elo
-            and difficulty. Legend bots follow that player&apos;s signature opening lines and play at the legend&apos;s engine
+            <strong>How AI vs AI works.</strong> Custom bots use your blend: their learned opening book, playing style and blended
+            Elo. Legend bots follow that player&apos;s signature opening lines and play at the legend&apos;s engine
             strength. Both bots use the local Maia-3 and Stockfish engines. Each side takes at least 3 seconds per move so you can follow the game, and a full game can take a few minutes.
           </Notice>
 

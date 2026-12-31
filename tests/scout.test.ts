@@ -5,6 +5,7 @@ import { materialBalance } from '../src/lib/chess';
 import { importPgn } from '../src/lib/importers';
 import { classifyOpening, isGambitName, isTrapName, openingFamily, openingVariation } from '../src/lib/openings';
 import { buildScoutData } from '../src/lib/scout';
+import { buildPsychology } from '../src/lib/scout/psychology';
 import { EMPTY_FILTER, TIME_CLASSES, type GameFilter, type PlayerAccount } from '../src/types';
 
 const samplePgn = readFileSync(new URL('./fixtures/sample.pgn', import.meta.url), 'utf8');
@@ -258,5 +259,31 @@ describe('Player Scout statistics from actual imported games', () => {
     expect(data.tactics.analysis.brilliantMoves).toBe(0);
     // Move-pattern counts still come from real games, not from analysis.
     expect(data.tactics.playerMoves).toBe(24);
+  });
+
+  it('leaves clock composure unknown when no moves have clock data', () => {
+    const { radar } = buildPsychology({
+      analyzedCount: 4,
+      stabilityMean: 1500,
+      stabilitySd: 100,
+      tiltDrop: null,
+      tiltSampleCount: 0,
+      recoveryRaw: null,
+      recoveryN: 0,
+      clockedMoves: 0,
+      gamesWithClocks: 0,
+      timeTroubleRate: null,
+      timeoutLosses: 0,
+      timeoutRate: 0,
+      resignationRateOfLosses: null,
+      resignationLosses: 0,
+      losses: 1,
+      longestStreak: 1,
+      streakRuns3: 0,
+      totalGames: 10,
+    });
+    const clock = radar.find((point) => point.key === 'clock')!;
+    expect(clock.value).toBeNull();
+    expect(clock.raw).toBe('No clock data');
   });
 });

@@ -68,7 +68,7 @@ describe('player archetypes', () => {
       'The Relentless Aggressor',
       'The Boa Constrictor',
       'The Universal Genius',
-      'The Iron wall',
+      'The Iron Wall',
       'The Endgame Surgeon',
       'The Romantic Attacker',
     ]);
@@ -81,12 +81,12 @@ describe('player archetypes', () => {
       'Paul Morphy',
     ]);
     expect(ARCHETYPES.map((a) => a.tagline)).toEqual([
-      'Sacrificial attacks, chaos over the board',
-      'Slow positional squeezes',
-      'No weaknesses in any position type',
-      'Prophylaxis and defense',
-      'Simple, clear endgames',
-      'Fast development, open-board attack',
+      'Attacks, sacrifices and open lines',
+      'Slow, steady pressure',
+      'Balanced play in every position',
+      'Safety first and strong defence',
+      'Trades into clear endgames',
+      'Fast development and open attacks',
     ]);
     for (const a of ARCHETYPES) {
       expect(a.description.length).toBeGreaterThan(120);
@@ -109,6 +109,8 @@ describe('player archetypes', () => {
       makeData({ aggression: 18, tactics: 30, consistency: 88, endgameFreq: 72, predictability: 0.92 }),
     );
     expect(result.archetype.id).toBe('boa');
+    expect(result.evidence.join(' ')).toMatch(/Aggression 18\/100/);
+    expect(result.evidence.join(' ')).not.toMatch(/Low aggression/);
     expect(result.evidence.join(' ')).toMatch(/Predictability 92%/);
   });
 
@@ -120,11 +122,14 @@ describe('player archetypes', () => {
     expect(result.evidence.join(' ')).toMatch(/Balanced profile/);
   });
 
-  it('picks the Iron wall for a low-aggression defender who saves worse endgames', () => {
+  it('picks the Iron Wall for a low-aggression defender who saves worse endgames', () => {
     const result = classifyArchetype(
       makeData({ aggression: 12, tactics: 14, consistency: 90, endgameFreq: 30, savePct: 85, downGames: 6 }),
     );
     expect(result.archetype.id).toBe('iron-wall');
+    expect(result.evidence.join(' ')).toMatch(/Aggression 12\/100/);
+    expect(result.evidence.join(' ')).toMatch(/Tactical play 14\/100/);
+    expect(result.evidence.join(' ')).not.toMatch(/Low aggression|Low tactical/);
     expect(result.evidence.join(' ')).toMatch(/saved 85% of worse endgames/);
   });
 
@@ -133,8 +138,8 @@ describe('player archetypes', () => {
       makeData({ aggression: 42, tactics: 45, consistency: 82, endgameFreq: 92, conversionPct: 82, upGames: 8, acpl: 14 }),
     );
     expect(result.archetype.id).toBe('endgame');
-    expect(result.evidence.join(' ')).toMatch(/Converted 82% of winning endgames/);
-    expect(result.evidence.join(' ')).toMatch(/Endgame ACPL 14/);
+    expect(result.evidence.join(' ')).toMatch(/Converted 82% of endgames entered at least two pawns up/);
+    expect(result.evidence.join(' ')).toMatch(/Average loss in late endgames: 0\.14 pawns per move/);
   });
 
   it('picks the Romantic Attacker for fast, gambit-heavy play', () => {

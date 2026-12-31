@@ -66,7 +66,9 @@ export function TacticsPlanView({ plan, onPlay }: { plan: TacticsPlan; onPlay: (
 
       <section className="analysis-plan-section">
         <h5>
-          Opening plan
+          {plan.opening.planSide
+            ? `Typical plan for ${plan.opening.planSide === 'w' ? 'White' : 'Black'}${plan.opening.planSide !== plan.sideToMove ? ' (opponent)' : ''}`
+            : 'Opening ideas'}
           {plan.opening.eco ? ` · ${plan.opening.eco}` : ''}
         </h5>
         {plan.opening.known && plan.opening.variation && plan.opening.variation !== plan.opening.name && (
@@ -80,7 +82,7 @@ export function TacticsPlanView({ plan, onPlay }: { plan: TacticsPlan; onPlay: (
       </section>
 
       <section className="analysis-plan-section">
-        <h5>Ideas on this board</h5>
+        <h5>Ideas for this position</h5>
         <ul className="analysis-plan-list">
           {plan.positionIdeas.map((idea, i) => (
             <li key={i}>
@@ -92,7 +94,7 @@ export function TacticsPlanView({ plan, onPlay }: { plan: TacticsPlan; onPlay: (
 
       {plan.engineMoves.length > 0 && (
         <section className="analysis-plan-section">
-          <h5>Engine candidates</h5>
+          <h5>Top engine choices</h5>
           <div className="analysis-line-list">
             {plan.engineMoves.map((candidate) => (
               <CandidateCard key={candidate.rank} candidate={candidate} showIdea onPlay={onPlay} />

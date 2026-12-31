@@ -14,12 +14,7 @@ import {
   Target,
   TriangleAlert,
 } from 'lucide-react';
-import {
-  DIFFICULTIES,
-  TIME_CLASSES,
-  type Difficulty,
-  type TimeClass,
-} from '../types';
+import { TIME_CLASSES, type TimeClass } from '../types';
 import { useApp } from '../state/AppContext';
 import { GAME_PHASES, PHASE_LABEL, analysisMatches, summarizeGameElo } from '../lib/analysis';
 import { buildBlendData, summarizeBlendElo } from '../lib/blend';
@@ -27,7 +22,6 @@ import { loadBuilderConfig } from '../lib/blendStorage';
 import { getLegend } from '../data/legends';
 import { getMaia } from '../lib/engine';
 import { runHeldOutValidation, validationPreview, type ValidationProgress, type ValidationResult } from '../lib/validation';
-import { formatDifficulty } from '../lib/bot';
 import {
   Badge,
   Button,
@@ -86,7 +80,6 @@ export function Analysis() {
   const blendElo = useMemo(() => summarizeBlendElo(blend), [blend]);
   const preview = useMemo(() => validationPreview(accounts, config), [accounts, config]);
   const [testPositions, setTestPositions] = useState(24);
-  const [testDifficulty, setTestDifficulty] = useState<Difficulty>(settings.defaultDifficulty);
   const [testRunning, setTestRunning] = useState(false);
   const [testProgress, setTestProgress] = useState<ValidationProgress | null>(null);
   const [testResult, setTestResult] = useState<ValidationResult | null>(null);
@@ -114,7 +107,6 @@ export function Analysis() {
         weightedGames: blend.weightedGames,
         maia: getMaia(),
         baseElo: blendElo?.elo ?? null,
-        difficulty: testDifficulty,
         maxPositions: testPositions,
         signal: controller.signal,
         onProgress: setTestProgress,
@@ -254,7 +246,7 @@ export function Analysis() {
                 </div>
                 <div className="elo-hero-stats">
                   <div><span>Mean accuracy</span><strong>{overall.accuracy.toFixed(1)}%</strong></div>
-                  <div><span>Average ACPL</span><strong>{overall.acpl.toFixed(1)} cp</strong></div>
+                  <div><span>Average loss per move</span><strong>{(overall.acpl / 100).toFixed(2)} pawns</strong></div>
                   <div><span>Game-to-game spread</span><strong>±{Math.round(overall.stdev)} Elo</strong></div>
                   <div><span>Avg. player moves / game</span><strong>{overall.avgMoves.toFixed(1)}</strong></div>
                 </div>
@@ -268,7 +260,7 @@ export function Analysis() {
                       <strong>{data.elo !== null ? Math.round(data.elo) : '—'}</strong>
                       <small>
                         {data.elo !== null && data.accuracy !== null && data.acpl !== null
-                          ? `${data.moves} moves · ${data.games} game${data.games === 1 ? '' : 's'} · ${data.accuracy.toFixed(1)}% acc · ${data.acpl.toFixed(1)} cp`
+                          ? `${data.moves} moves · ${data.games} game${data.games === 1 ? '' : 's'} · ${data.accuracy.toFixed(1)}% accuracy · ${(data.acpl / 100).toFixed(2)} pawns lost per move`
                           : 'No analyzed moves in this phase yet'}
                       </small>
                     </div>
@@ -307,7 +299,7 @@ export function Analysis() {
                       <th className="num">Middlegame</th>
                       <th className="num">Endgame</th>
                       <th className="num">Accuracy</th>
-                      <th className="num">ACPL</th>
+                      <th className="num" title="Average loss per move in pawns. 100 centipawns = 1 pawn. Lower is better.">Loss / move</th>
                       <th className="num">Spread</th>
                     </tr>
                   </thead>
@@ -323,7 +315,7 @@ export function Analysis() {
                           </td>
                         ))}
                         <td className="num">{elo ? `${elo.accuracy.toFixed(1)}%` : '—'}</td>
-                        <td className="num">{elo ? `${elo.acpl.toFixed(1)} cp` : '—'}</td>
+                        <td className="num">{elo ? `${(elo.acpl / 100).toFixed(2)} pawns` : '—'}</td>
                         <td className="num">{elo ? `±${Math.round(elo.stdev)}` : '—'}</td>
                       </tr>
                     ))}
@@ -331,7 +323,7 @@ export function Analysis() {
                 </table>
               </div>
               <p className="method-note">
-                <strong>Method.</strong> Every player move gets a centipawn loss: the Stockfish evaluation before the move minus the evaluation after it from the mover&apos;s view, floored at 0 and capped at 1,000 cp. A game&apos;s ACPL is the mean over that player&apos;s moves. Per-game estimate = 2900 × e^(−ACPL / 100), rounded to the nearest 50 and clamped to 400–2900 (published curve: mouseslip.com/methodology). The account estimate is the arithmetic mean of per-game estimates. Opening Elo uses moves before ply 20 with at least 26 non-pawn material points; endgame Elo uses moves from ply 24 with 13 or fewer; other moves are middlegame. Forced mates use ±10,000 cp. Analysis depth affects ACPL, so compare estimates made at the same depth. {depthSet.length > 0 ? `Depths present in stored analyses: ${depthSet.join(', ')}.` : ''}
+                <strong>Method.</strong> Every player move gets a loss in centipawns (100 centipawns = 1 pawn): the Stockfish evaluation before the move minus the evaluation after it from the mover&apos;s view, floored at 0 and capped at 1,000 centipawns (10 pawns). The average loss per move is the mean over that player&apos;s moves. Per-game estimate = 2900 × e^(−average loss in centipawns / 100), rounded to the nearest 50 and clamped to 400–2900 (published curve: mouseslip.com/methodology). The account estimate is the arithmetic mean of per-game estimates. Opening Elo uses the first 10 moves (before ply 20) with at least 26 non-pawn material points; endgame Elo uses positions after 12 full moves (from ply 24) with 13 or fewer; other moves are middlegame. Forced mates use ±10,000 centipawns. Analysis depth affects the average loss, so compare estimates made at the same depth. {depthSet.length > 0 ? `Depths present in stored analyses: ${depthSet.join(', ')}.` : ''}
               </p>
             </>
           )}
@@ -365,7 +357,7 @@ export function Analysis() {
                   </div>
                   <div>
                     <span>Maia rating input</span>
-                    <strong>{blendElo ? `${Math.round(blendElo.elo)} base (${formatDifficulty(testDifficulty)} → ${Math.min(2600, Math.max(600, Math.round(blendElo.elo + testDifficulty)))})` : `1500 baseline (${formatDifficulty(testDifficulty)})`}</strong>
+                    <strong>{blendElo ? `${Math.round(blendElo.elo)} (blend base)` : '1500 (baseline)'}</strong>
                   </div>
                 </div>
                 <div className="validation-controls">
@@ -376,14 +368,6 @@ export function Analysis() {
                       <option value={24}>24</option>
                       <option value={48}>48</option>
                       <option value={72}>72</option>
-                    </select>
-                  </label>
-                  <label className="field field-inline">
-                    <span>Difficulty</span>
-                    <select value={testDifficulty} onChange={(e) => setTestDifficulty(Number(e.target.value) as Difficulty)} disabled={testRunning}>
-                      {DIFFICULTIES.map((d) => (
-                        <option key={d} value={d}>{formatDifficulty(d)} Elo</option>
-                      ))}
                     </select>
                   </label>
                   {testRunning ? (
@@ -442,7 +426,7 @@ export function Analysis() {
                           <td className="num">{formatLogLoss(testResult.maiaLogLoss)}</td>
                         </tr>
                         <tr>
-                          <td><strong>History book + Maia-3</strong><span className="cell-sub">training-game book mixed into Maia policy (±0 quality filter)</span></td>
+                          <td><strong>History book + Maia-3</strong><span className="cell-sub">training-game book mixed into Maia policy, with no Stockfish quality filter</span></td>
                           <td className="num"><span className={testResult.blendTop1 >= testResult.maiaTop1 ? 'delta-up' : 'delta-down'}>{testResult.blendTop1.toFixed(1)}%</span></td>
                           <td className="num"><span className={testResult.blendTop3 >= testResult.maiaTop3 ? 'delta-up' : 'delta-down'}>{testResult.blendTop3.toFixed(1)}%</span></td>
                           <td className="num">{formatLogLoss(testResult.blendLogLoss)}</td>
@@ -452,7 +436,7 @@ export function Analysis() {
                   </div>
                   <div className="validation-kpis">
                     <Stat label="Book coverage" value={`${testResult.positions ? Math.round((testResult.bookCoverage / testResult.positions) * 100) : 0}%`} hint={`${testResult.bookCoverage} of ${testResult.positions} actual moves appeared in the training book at that exact position`} icon={<BookOpen size={16} />} />
-                    <Stat label="Maia Elo input" value={testResult.maiaElo} hint={testResult.usedBaselineElo ? 'baseline 1500 used — no analyzed base Elo yet' : `blend base ${Math.round(testResult.baseElo)} ${formatDifficulty(testDifficulty)}`} icon={<Cpu size={16} />} />
+                    <Stat label="Maia Elo input" value={testResult.maiaElo} hint={testResult.usedBaselineElo ? 'baseline 1500 used — no analyzed base Elo yet' : `blend base ${Math.round(testResult.baseElo)}`} icon={<Cpu size={16} />} />
                     <Stat label="Test scope" value="Move prediction only" hint="No Stockfish quality filter, to isolate book + Maia prediction accuracy." icon={<Target size={16} />} />
                   </div>
                   <p className="method-note">

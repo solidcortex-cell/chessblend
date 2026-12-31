@@ -21,18 +21,16 @@ import {
 import { legendPortrait } from '../../lib/legendPortraits';
 import { loadBuilderConfig } from '../../lib/blendStorage';
 import { blendEntryCount, normalizeBlendConfig } from '../../lib/blend';
-import { formatDifficulty } from '../../lib/bot';
 import type { NavOptions, PageId } from '../../nav';
-import type { Difficulty, PlayerAccount, SavedBot } from '../../types';
-import { DIFFICULTIES } from '../../types';
+import type { PlayerAccount, SavedBot } from '../../types';
 import { Avatar, Badge, Button, Card, CardHeader } from '../../components/ui';
 
 export type NewGameSide = 'w' | 'b' | 'random';
 
 export type NewGameStartInput =
-  | { kind: 'legend'; legendId: string; color: NewGameSide; difficulty: Difficulty }
-  | { kind: 'coach'; openingId: string; difficulty: Difficulty }
-  | { kind: 'blend'; botId?: string; color: NewGameSide; difficulty: Difficulty }
+  | { kind: 'legend'; legendId: string; color: NewGameSide }
+  | { kind: 'coach'; openingId: string }
+  | { kind: 'blend'; botId?: string; color: NewGameSide }
   | { kind: 'self'; color: NewGameSide };
 
 type OpponentCategory = 'coach' | 'legend' | 'blend' | 'self';
@@ -40,7 +38,7 @@ type OpponentCategory = 'coach' | 'legend' | 'blend' | 'self';
 export interface NewGameSetupProps {
   accounts: PlayerAccount[];
   bots: SavedBot[];
-  defaultDifficulty: Difficulty;
+  initialCategory?: OpponentCategory;
   onStart: (input: NewGameStartInput) => void;
   onNavigate: (page: PageId, opts?: NavOptions) => void;
 }
@@ -54,17 +52,16 @@ const SIDE_OPTIONS: { value: NewGameSide; label: string }[] = [
 export function NewGameSetup({
   accounts,
   bots,
-  defaultDifficulty,
+  initialCategory,
   onStart,
   onNavigate,
 }: NewGameSetupProps) {
-  const [category, setCategory] = useState<OpponentCategory>('legend');
+  const [category, setCategory] = useState<OpponentCategory>(initialCategory ?? 'legend');
   const [legendQuery, setLegendQuery] = useState('');
   const [selectedLegendId, setSelectedLegendId] = useState('');
   const [selectedCoachOpeningId, setSelectedCoachOpeningId] = useState('');
   const [selectedBlendId, setSelectedBlendId] = useState('');
   const [color, setColor] = useState<NewGameSide>('w');
-  const [difficulty, setDifficulty] = useState<Difficulty>(defaultDifficulty);
 
   const currentConfig = useMemo(
     () => normalizeBlendConfig(accounts, loadBuilderConfig(accounts)),
@@ -147,7 +144,7 @@ export function NewGameSetup({
             ? {
                 avatar: selectedBot.name,
                 name: selectedBot.name,
-                detail: `Saved custom blend · difficulty ${formatDifficulty(selectedBot.difficulty)}`,
+                detail: 'Saved custom blend',
                 image: undefined,
                 accent: undefined,
               }
@@ -164,27 +161,23 @@ export function NewGameSetup({
 
   const chooseLegend = (legendId: string) => {
     setSelectedLegendId(legendId);
-    setDifficulty(defaultDifficulty);
   };
 
   const chooseCoachOpening = (openingId: string) => {
     setSelectedCoachOpeningId(openingId);
-    setDifficulty(defaultDifficulty);
   };
 
   const chooseBlend = (blendId: string) => {
     setSelectedBlendId(blendId);
-    const bot = blendId === 'current' ? null : bots.find((item) => item.id === blendId);
-    setDifficulty(bot ? bot.difficulty : defaultDifficulty);
   };
 
   const handleStart = () => {
     if (category === 'coach' && selectedCoachOpening) {
-      onStart({ kind: 'coach', openingId: selectedCoachOpening.id, difficulty });
+      onStart({ kind: 'coach', openingId: selectedCoachOpening.id });
       return;
     }
     if (category === 'legend' && selectedLegend) {
-      onStart({ kind: 'legend', legendId: selectedLegend.id, color, difficulty });
+      onStart({ kind: 'legend', legendId: selectedLegend.id, color });
       return;
     }
     if (category === 'blend' && (selectedCurrent || selectedBot)) {
@@ -192,7 +185,6 @@ export function NewGameSetup({
         kind: 'blend',
         botId: selectedBot?.id,
         color,
-        difficulty,
       });
       return;
     }
@@ -392,7 +384,7 @@ export function NewGameSetup({
                       <Avatar name={bot.name} size={38} />
                       <span className="newgame-option-main">
                         <strong>{bot.name}</strong>
-                        <small>{`Saved custom blend · difficulty ${formatDifficulty(bot.difficulty)}`}</small>
+                        <small>Saved custom blend</small>
                       </span>
                     </button>
                   </li>
@@ -433,26 +425,6 @@ export function NewGameSetup({
               <span className="newgame-selected-empty">Pick an opponent on the left.</span>
             )}
           </div>
-
-          {category !== 'self' && (
-            <div className="field">
-              <span>Difficulty</span>
-              <div className="difficulty-grid" role="group" aria-label="Difficulty offset">
-                {DIFFICULTIES.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    className={`difficulty-btn ${difficulty === item ? 'is-active' : ''}`}
-                    onClick={() => setDifficulty(item)}
-                    aria-pressed={difficulty === item}
-                  >
-                    {formatDifficulty(item)}
-                    <span>Elo</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
 
           {category === 'coach' ? (
             <div className="field">

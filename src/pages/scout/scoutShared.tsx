@@ -61,9 +61,9 @@ export function sameFilter(a: GameFilter, b: GameFilter): boolean {
 export function overallStyleExplanation(scout: ScoutData, archetype: ArchetypeResult | null): string {
   const value = (key: string) => scout.overview.style.find((s) => s.key === key)?.value ?? null;
   const word = (v: number | null) => (v === null ? 'pending' : v >= 67 ? 'high' : v >= 34 ? 'moderate' : 'low');
-  let text = `Overall, this profile has ${word(value('aggression'))} aggression, ${word(value('tactics'))} tacticality, ${word(value('consistency'))} consistency and ${word(value('endgame'))} endgame frequency.`;
+  let text = `In this sample the player has ${word(value('aggression'))} aggression, ${word(value('tactics'))} tactical play, ${word(value('consistency'))} consistency and ${word(value('endgame'))} endgame frequency.`;
   if (archetype) {
     text += ` The closest model is ${archetype.archetype.name} (${archetype.archetype.legend}): ${archetype.archetype.tagline.toLowerCase()}.`;
   }
-  return `${text} These style scores describe habits in this sample; they are not ratings or percentile ranks.`;
+  return `${text} These scores describe habits in this sample. They are not ratings or percentile ranks.`;
 }

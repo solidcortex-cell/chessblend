@@ -89,6 +89,9 @@ export function GameViewer({
     [game, replay],
   );
 
+  const brilliantIdx =
+    brilliantPly && brilliantPly > 0 && replay && brilliantPly <= replay.moves.length ? brilliantPly : null;
+  const brilliantMove = brilliantIdx && replay ? replay.moves[brilliantIdx - 1] : null;
   const total = replay?.moves.length ?? 0;
   const recordId = game?.recordId;
   useEffect(() => {
@@ -133,12 +136,10 @@ export function GameViewer({
   const orientation = flipped ? 'b' : 'w';
   const movingColor = lastMove ? lastMove.color : replay.startFen.split(' ')[1] === 'b' ? 'b' : 'w';
   const sideToMove = fen.split(' ')[1] === 'b' ? 'Black' : 'White';
-  const brilliantIdx = brilliantPly && brilliantPly > 0 && brilliantPly <= total ? brilliantPly : null;
-  const brilliantMove = brilliantIdx ? replay.moves[brilliantIdx - 1] : null;
   const brilliantLabel = brilliantIdx && brilliantMove
     ? `${Math.floor((brilliantIdx - 1) / 2) + 1}${(brilliantIdx - 1) % 2 === 0 ? '.' : '…'} ${brilliantMove.san}!!`
     : null;
-  const showBrilliant = brilliantIdx !== null && ply === brilliantIdx;
+  const showBrilliant = brilliantIdx !== null && ply === brilliantIdx && !!brilliantMove;
   const lastAssessment =
     ply > 0 && game.analysis ? game.analysis.assessments[movingColor].find((a) => a.ply === ply - 1) : null;
   // Show a quality badge over the played piece while stepping through the game.
@@ -167,7 +168,7 @@ export function GameViewer({
   const evalPct = shownEvalCp === null ? 50 : evalBarWhitePercent(shownEvalCp);
   const whiteOnTop = orientation === 'b';
 
-  // Explanation and full sequence for a brilliant move that the viewer opens.
+  // Explanation for a brilliant move that the viewer opens.
   const brilliantColor = brilliantMove ? brilliantMove.color : null;
   const brilliantAssess =
     brilliantIdx && brilliantColor && game.analysis
@@ -191,32 +192,27 @@ export function GameViewer({
           depth: brilliantAssess ? game.analysis?.depth ?? null : null,
         })
       : null;
-  const brilliantSequence = brilliantIdx
-    ? replay.moves
-        .slice(brilliantIdx - 1)
-        .map((m, i) => {
-          const idx = brilliantIdx - 1 + i;
-          const num = Math.floor(idx / 2) + 1;
-          const san = idx === brilliantIdx - 1 ? `${m.san}!!` : m.san;
-          return idx % 2 === 0 ? `${num}. ${san}` : san;
-        })
-        .join(' ')
-    : '';
 
-  const playBrilliantSequence = () => {
-    if (!brilliantIdx) return;
-    setPly(Math.max(0, brilliantIdx - 1));
-    setPlaying(true);
-  };
-
-  const movePairs: { no: number; white?: { san: string; idx: number }; black?: { san: string; idx: number } }[] = [];
-  for (let i = 0; i < total; i += 2) {
-    movePairs.push({
-      no: Math.floor(i / 2) + 1,
-      white: replay.moves[i] ? { san: replay.moves[i].san, idx: i + 1 } : undefined,
-      black: replay.moves[i + 1] ? { san: replay.moves[i + 1].san, idx: i + 2 } : undefined,
-    });
+  const movePairsMap = new Map<
+    number,
+    { no: number; white?: { san: string; idx: number; bang?: boolean }; black?: { san: string; idx: number; bang?: boolean } }
+  >();
+  for (let i = 0; i < total; i++) {
+    const no = Math.floor(i / 2) + 1;
+    let pair = movePairsMap.get(no);
+    if (!pair) {
+      pair = { no };
+      movePairsMap.set(no, pair);
+    }
+    const entry = {
+      san: replay.moves[i].san,
+      idx: i + 1,
+      bang: brilliantIdx === i + 1,
+    };
+    if (i % 2 === 0) pair.white = entry;
+    else pair.black = entry;
   }
+  const movePairs = [...movePairsMap.values()].sort((a, b) => a.no - b.no);
 
   return (
     <Modal
@@ -323,7 +319,7 @@ export function GameViewer({
               <p className="viewer-note viewer-note-brilliant">
                 {showBrilliant
                   ? `Brilliant move ${brilliantLabel}. The "!!" marker sits above the piece that made the move.`
-                  : `Opened at brilliant move ${brilliantLabel}. Step back to replay it and see the "!!" marker above the piece.`}
+                  : `Opened at brilliant move ${brilliantLabel}. Step to that move to see the "!!" marker above the piece.`}
               </p>
             )}
             {!game.analysis && (
@@ -340,24 +336,15 @@ export function GameViewer({
                     Principle: {CHESS_PRINCIPLE_LABEL[brilliantExplanation.principle]}
                   </Badge>
                 </span>
-                <Button variant="secondary" size="sm" onClick={playBrilliantSequence} title="Play the game from the position before the brilliant move to the end">
-                  <Play size={13} /> Play full sequence
-                </Button>
               </div>
-              <p className="viewer-brilliant-text">
-                <strong>Why it is brilliant:</strong> {brilliantExplanation.why}
-              </p>
               <p className="viewer-brilliant-text">
                 <strong>What happens:</strong> {brilliantExplanation.surface}
               </p>
+              <p className="viewer-brilliant-text">
+                <strong>Why it is brilliant:</strong> {brilliantExplanation.why}
+              </p>
               {brilliantExplanation.engine && (
                 <p className="viewer-brilliant-engine">{brilliantExplanation.engine}</p>
-              )}
-              {brilliantSequence && (
-                <div className="viewer-brilliant-seq-wrap">
-                  <span className="viewer-brilliant-seq-label">Full sequence from the brilliant move</span>
-                  <p className="viewer-brilliant-seq">{brilliantSequence}</p>
-                </div>
               )}
             </div>
           )}
@@ -368,42 +355,44 @@ export function GameViewer({
               <strong>{game.opening || openingInfo?.name || 'Unclassified opening'}</strong>
               {(game.eco || openingInfo?.eco) && <span className="eco-code">{game.eco || openingInfo?.eco}</span>}
             </div>
-            {movePairs.length === 0 && <div className="viewer-empty">No moves.</div>}
-            {movePairs.map((pair) => (
-              <div className="viewer-move-row" key={pair.no}>
-                <span className="viewer-move-no">{pair.no}.</span>
-                {pair.white ? (
-                  <button
-                    type="button"
-                    className={`viewer-san ${ply === pair.white.idx ? 'is-active' : ''}`}
-                    onClick={() => {
-                      setPlaying(false);
-                      setPly(pair.white!.idx);
-                    }}
-                  >
-                    {pair.white.san}
-                    {brilliantIdx === pair.white.idx && <sup className="viewer-bang">!!</sup>}
-                  </button>
-                ) : (
-                  <span />
-                )}
-                {pair.black ? (
-                  <button
-                    type="button"
-                    className={`viewer-san ${ply === pair.black.idx ? 'is-active' : ''}`}
-                    onClick={() => {
-                      setPlaying(false);
-                      setPly(pair.black!.idx);
-                    }}
-                  >
-                    {pair.black.san}
-                    {brilliantIdx === pair.black.idx && <sup className="viewer-bang">!!</sup>}
-                  </button>
-                ) : (
-                  <span />
-                )}
-              </div>
-            ))}
+            <>
+                {movePairs.length === 0 && <div className="viewer-empty">No moves.</div>}
+                {movePairs.map((pair) => (
+                  <div className="viewer-move-row" key={pair.no}>
+                    <span className="viewer-move-no">{pair.no}.</span>
+                    {pair.white ? (
+                      <button
+                        type="button"
+                        className={`viewer-san ${ply === pair.white.idx ? 'is-active' : ''}`}
+                        onClick={() => {
+                          setPlaying(false);
+                          setPly(pair.white!.idx);
+                        }}
+                      >
+                        {pair.white.san}
+                        {pair.white.bang && <sup className="viewer-bang">!!</sup>}
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                    {pair.black ? (
+                      <button
+                        type="button"
+                        className={`viewer-san ${ply === pair.black.idx ? 'is-active' : ''}`}
+                        onClick={() => {
+                          setPlaying(false);
+                          setPly(pair.black!.idx);
+                        }}
+                      >
+                        {pair.black.san}
+                        {pair.black.bang && <sup className="viewer-bang">!!</sup>}
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                  </div>
+                ))}
+              </>
           </div>
         </div>
       </div>

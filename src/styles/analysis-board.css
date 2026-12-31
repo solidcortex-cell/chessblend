@@ -4,7 +4,7 @@
 .moves-opening strong { font-size: 12px; font-weight: 650; color: var(--text); line-height: 1.4; }
 
 /* Analysis board */
-.analysis-layout { align-items: start; }
+.play-layout.analysis-layout { grid-template-areas: "main side"; grid-template-rows: auto; align-items: start; }
 .analysis-board-head { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding: 0 2px; }
 .analysis-board-opening { font-size: 12px; color: var(--muted); line-height: 1.45; }
 .analysis-accuracy-row { display: flex; align-items: center; gap: 5px 8px; flex-wrap: wrap; padding: 0 2px; }

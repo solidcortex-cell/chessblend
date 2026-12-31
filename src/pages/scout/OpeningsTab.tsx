@@ -21,7 +21,10 @@ export function OpeningsTab({
   return (
     <div className="scout-tab-body">
       <Card className="openings-card">
-        <CardHeader icon={<BookOpen size={18} />} title="Opening repertoire" subtitle={`ECO classifications come from game headers or the bundled Lichess CC0 opening table. n=${sample.games} games in the current filter.`} />
+        <CardHeader icon={<BookOpen size={18} />} title="Opening repertoire" subtitle={`ECO codes come from the game headers or the bundled Lichess CC0 opening table. Score = wins + half of draws. n=${sample.games} games in the current filter. Results show what happened in this sample, not proof that an opening caused it.`} />
+        {sample.games < 5 && (
+          <p className="small-warning"><Info size={13} /> Small sample: fewer than 5 games. Treat these opening results as leads, not proof.</p>
+        )}
         <div className="openings-two-col">
           <div>
             <h4 className="subhead"><span className="color-dot color-white" /> As White <small>{sample.whiteGames} games</small></h4>
@@ -48,7 +51,7 @@ export function OpeningsTab({
 
       <div className="scout-two-col">
         <Card className="traps-card">
-          <CardHeader icon={<Target size={18} />} title="Preferred traps" subtitle="Engine-verified: the opponent blundered inside the first 16 plies, and the player did not lose." />
+          <CardHeader icon={<Target size={18} />} title="Punished opening mistakes" subtitle="Engine check: the opponent blundered inside the first 16 plies (first 8 moves), and the player did not lose the game." />
           {sample.analyzedGames === 0 ? (
             <Notice tone="info" icon={<Info size={16} />}>
               No games in this sample are engine-analyzed yet, so trap lines cannot be verified. Run background analysis from the Analysis page; trap counts will appear here without guessing.
@@ -95,9 +98,9 @@ export function OpeningsTab({
       </div>
 
       <Card className="counters-card">
-        <CardHeader icon={<Swords size={18} />} title="Recommended counters" subtitle="Opponent replies inside a family where the player has at least 3 games and scores worst. Treat 3–5 game samples as leads, not proof." />
+        <CardHeader icon={<Swords size={18} />} title="Recommended counters" subtitle="Opponent first moves or replies inside an opening family where the player has at least 3 games and scores lowest. Treat 3 to 5 games as leads, not proof." />
         {scout.openings.counters.length === 0 ? (
-          <p className="muted-note">No opening family + opponent reply combination has at least 3 games in this sample yet.</p>
+          <p className="muted-note">No opening family and opponent move pair has at least 3 games in this sample yet.</p>
         ) : (
           <div className="counter-grid">
             {scout.openings.counters.map((c) => (
@@ -119,7 +122,7 @@ export function OpeningsTab({
       </Card>
 
       <Card className="families-card">
-        <CardHeader icon={<Layers size={18} />} title="Opening families" subtitle="Repertoire grouped by opening family, both colors. Limited repertoire is judged from these rows." />
+        <CardHeader icon={<Layers size={18} />} title="Opening families" subtitle="Repertoire grouped by opening family and color. Each row counts one color and family pair. Score = wins + half of draws." />
         <div className="table-wrap">
           <table className="data-table">
             <thead>

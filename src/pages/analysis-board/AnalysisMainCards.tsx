@@ -37,7 +37,7 @@ export function TopMovesCard({
     <Card className="analysis-top-moves-card">
       <CardHeader
         icon={<Lightbulb size={18} />}
-        title="Top 3 engine moves"
+        title="Top engine choices"
         subtitle={
           !engineOn
             ? 'Engine is off'
@@ -87,14 +87,22 @@ export function TopMovesCard({
                     Play
                   </Button>
                 </div>
-                {(candidate.pvSan || candidate.idea) && (
+                {candidate.idea && (
                   <p
                     className="analysis-engine-brief"
                     title={[candidate.idea, candidate.pvSan ? `Line: ${candidate.pvSan}` : '', candidate.tags.join(', ')]
                       .filter(Boolean)
                       .join(' · ')}
                   >
-                    {candidate.pvSan || candidate.idea}
+                    {candidate.idea}
+                  </p>
+                )}
+                {candidate.pvSan && (
+                  <p
+                    className="analysis-engine-brief analysis-engine-pv"
+                    title={`Line: ${candidate.pvSan}`}
+                  >
+                    {candidate.pvSan}
                   </p>
                 )}
               </div>
@@ -136,7 +144,7 @@ export function InsightsCard({
       <CardHeader
         icon={<Crosshair size={18} />}
         title="Tactics finder & key principles"
-        subtitle="Live for the position and moves shown on the board."
+        subtitle="Live checks for the position and moves on the board. Each note comes from the board or the engine line."
       />
       <div className="analysis-insights-grid">
         <section className="analysis-insight-section">

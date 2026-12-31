@@ -131,9 +131,9 @@ function winningCaptures(fen: string, legal: Move[]): { san: string; gain: numbe
       const next = new Chess(fen);
       const played = next.move({ from: move.from, to: move.to, promotion: move.promotion ? 'q' : undefined });
       const recapture = seeGain(next.fen(), played.to as Square);
-      const value = PIECE_VALUES[move.captured] + (move.promotion ? 8 : 0);
-      const gain = value - recapture;
-      if (gain >= 1) out.push({ san: move.san, gain, to: move.to });
+      const value = PIECE_VALUES[move.captured] + (move.promotion ? PIECE_VALUES[move.promotion] - 1 : 0);
+      const gain = Math.round((value - recapture) * 10) / 10;
+      if (gain >= 1) out.push({ san: played.san, gain, to: move.to });
     } catch {
       /* skip a move that cannot be replayed */
     }
@@ -168,7 +168,7 @@ function buildMotifs(fen: string, chess: Chess, turn: Color, legal: Move[]): Tac
     motifs.push({
       kind: 'mate',
       title: 'Mate in one',
-      detail: `${sideName(turn)} can play ${mateMoves.slice(0, 3).map((m) => m.san).join(', ')} for checkmate on the next move.`,
+      detail: `${sideName(turn)} can play ${mateMoves.slice(0, 3).map((m) => m.san).join(', ')} for checkmate.`,
       squares: mateMoves.slice(0, 3).map((m) => m.to),
     });
   }
@@ -190,7 +190,7 @@ function buildMotifs(fen: string, chess: Chess, turn: Color, legal: Move[]): Tac
       title: 'Winning captures',
       detail: captures
         .slice(0, 4)
-        .map((capture) => `${capture.san} wins about ${capture.gain} point${capture.gain === 1 ? '' : 's'} on ${capture.to}`)
+        .map((capture) => `${capture.san} wins about ${capture.gain} pawn${capture.gain === 1 ? '' : 's'} on ${capture.to}`)
         .join('; ') + '. These captures win material, even after the best recapture.',
       squares: captures.slice(0, 4).map((capture) => capture.to),
     });
@@ -231,7 +231,7 @@ function buildMotifs(fen: string, chess: Chess, turn: Color, legal: Move[]): Tac
           (pin) =>
             `The ${pieceName(pin.frontType)} on ${pin.front} is pinned to the ${pieceName(pin.backType)} on ${pin.back}`,
         )
-        .join('; ') + '. The pinned piece cannot move without losing the piece behind it.',
+        .join('; ') + '. The pinned piece cannot move off the line without exposing the piece behind it.',
       squares: pins.flatMap((pin) => [pin.front, pin.back]),
     });
   }
@@ -245,7 +245,7 @@ function buildMotifs(fen: string, chess: Chess, turn: Color, legal: Move[]): Tac
           (skewer) =>
             `The ${pieceName(skewer.frontType)} on ${skewer.front} is in front of the ${pieceName(skewer.backType)} on ${skewer.back}`,
         )
-        .join('; ') + '. Attack the front piece and the more valuable piece behind it must move.',
+        .join('; ') + '. Attack the front piece, and the less valuable piece behind it is exposed when the front piece moves.',
       squares: skewers.flatMap((skewer) => [skewer.front, skewer.back]),
     });
   }
@@ -258,7 +258,7 @@ function buildMotifs(fen: string, chess: Chess, turn: Color, legal: Move[]): Tac
       title: 'Loose pieces',
       detail: shown
         .map((piece) => `the ${pieceName(piece.type)} on ${piece.square}`)
-        .join(', ') + `. ${shown.length === 1 ? 'This piece is' : 'These pieces are'} attacked and not defended.`,
+        .join(', ') + `. ${shown.length === 1 ? 'This piece is' : 'These pieces are'} attacked and ${shown.length === 1 ? 'has' : 'have'} no defender.`,
       squares: shown.map((piece) => piece.square),
     });
   }
@@ -295,9 +295,9 @@ function tagsForMove(fen: string, uci: string, turn: Color): string[] {
 
   if (victim) {
     const recapture = seeGain(after.fen(), move.to as Square);
-    const value = PIECE_VALUES[victim.type] + (move.promotion ? 8 : 0);
-    const gain = value - recapture;
-    if (gain >= 1) tags.push(`Wins about ${gain} point${gain === 1 ? '' : 's'}`);
+    const value = PIECE_VALUES[victim.type] + (move.promotion ? PIECE_VALUES[move.promotion] - 1 : 0);
+    const gain = Math.round((value - recapture) * 10) / 10;
+    if (gain >= 1) tags.push(`Wins about ${gain} pawn${gain === 1 ? '' : 's'}`);
     else tags.push('Captures a piece');
   }
   if (move.promotion) tags.push(`Promotes to ${pieceName(move.promotion)}`);
@@ -335,7 +335,7 @@ function tagsForMove(fen: string, uci: string, turn: Color): string[] {
     }
   }
 
-  if (!tags.length) tags.push('Quiet move that improves the position');
+  if (!tags.length) tags.push('Quiet move; no immediate check, capture or new pin found');
   return tags;
 }
 
