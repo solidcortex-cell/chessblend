@@ -87,12 +87,7 @@ export function Welcome({ onStart, headerAction }: { onStart: () => void; header
               <strong translate="no">Chess<span>Blend</span></strong>
             </span>
           </div>
-          <div className="welcome-header-tools">
-            <button type="button" className="welcome-top-download" onClick={scrollToMobile}>
-              <Download size={15} /> Download for Mobile
-            </button>
-            {headerAction && <div className="welcome-header-action">{headerAction}</div>}
-          </div>
+          {headerAction && <div className="welcome-header-action">{headerAction}</div>}
         </header>
 
         <section className="hero-card">
@@ -101,6 +96,9 @@ export function Welcome({ onStart, headerAction }: { onStart: () => void; header
               <Sparkles size={13} /> Human chess, blended
             </div>
             <h1 className="hero-title welcome-title">Play like the players you <span className="text-accent">study</span></h1>
+            <button type="button" className="hero-download-btn" onClick={scrollToMobile}>
+              <Download size={24} aria-hidden="true" /> Download for Mobile
+            </button>
             <p className="hero-text welcome-lead">
               ChessBlend learns from real games. It studies how players open, attack, defend, and make mistakes, then
               blends them into one opponent you can play.
@@ -108,9 +106,6 @@ export function Welcome({ onStart, headerAction }: { onStart: () => void; header
             <div className="hero-actions">
               <Button variant="primary" size="lg" className="welcome-cta" onClick={onStart}>
                 Get Started <ArrowRight size={18} />
-              </Button>
-              <Button variant="secondary" size="lg" onClick={scrollToMobile}>
-                <Smartphone size={17} /> Get the mobile app
               </Button>
             </div>
             <div className="hero-engines">

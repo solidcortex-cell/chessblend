@@ -43,8 +43,9 @@ describe('mobile app', () => {
     expect(sw).toContain("caches.match('./index.html')");
   });
 
-  it('offers the top Download for Mobile button and the Android package on the landing page', () => {
+  it('offers the large hero Download for Mobile button and the Android package on the landing page', () => {
     const welcome = readFileSync('src/pages/Welcome.tsx', 'utf8');
+    expect(welcome).toContain('className="hero-download-btn"');
     expect(welcome).toContain('Download for Mobile');
     expect(welcome).toContain('./downloads/ChessBlend-Android.apk');
     expect(welcome).toContain('Download for iPhone');
