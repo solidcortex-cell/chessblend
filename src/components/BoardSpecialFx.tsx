@@ -149,11 +149,11 @@ export function BoardSpecialFx({
       aria-hidden="true"
     >
       <span className="fx-shade" />
-      <span className="fx-aura" />
       <span className="fx-heat" />
       <span className="fx-fire-bloom" />
       <span className="fx-tiles" />
       <span className="fx-flame-edge" />
+      <span className="fx-aura" />
 
       {kind === 'blunder' && (
         <svg className="fx-cracks" viewBox="0 0 8 8" preserveAspectRatio="none">
