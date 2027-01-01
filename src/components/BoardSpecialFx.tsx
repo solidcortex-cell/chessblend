@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import type { PieceSymbol } from 'chess.js';
 import type { Color } from '../types';
 import { boardCoordinates } from '../lib/chess';
-import type { BrilliantFxStyle, SpecialAnimation } from '../lib/specialAnimations';
+import type { SpecialAnimation } from '../lib/specialAnimations';
 import { Piece } from './Pieces';
 
 const TITLE: Record<SpecialAnimation['kind'], string> = {
@@ -38,11 +38,6 @@ const BOARD_EMBERS = Array.from({ length: 22 }, (_, index) => ({
   duration: `${(1.0 + (index % 3) * 0.2).toFixed(2)}s`,
 }));
 
-const NOVA_RAYS = Array.from({ length: 12 }, (_, index) => `${index * 30}deg`);
-
-/** Path points for the phantom afterimages, along the same arc as the jumper. */
-const GHOST_TS = [0.25, 0.45, 0.65, 0.82];
-
 const FINGERS = [
   'M62 78 L30 106',
   'M71 86 L40 122',
@@ -66,45 +61,6 @@ function crackLines(cx: number, cy: number): string[] {
     }
     return points.join(' ');
   });
-}
-
-/** Jagged lightning bolts from the old square to the target square (viewBox 0 0 8 8). */
-function lightningBolts(fx: number, fy: number, cx: number, cy: number): string[] {
-  const dx = cx - fx;
-  const dy = cy - fy;
-  const length = Math.hypot(dx, dy) || 1;
-  const px = -dy / length;
-  const py = dx / length;
-  const clamp = (value: number) => Math.max(0.1, Math.min(7.9, value));
-  const bolt = (
-    x1: number,
-    y1: number,
-    x2: number,
-    y2: number,
-    amp: number,
-    seed: number,
-  ) => {
-    const points = [`${clamp(x1).toFixed(2)},${clamp(y1).toFixed(2)}`];
-    const steps = 6;
-    for (let step = 1; step < steps; step++) {
-      const t = step / steps;
-      const envelope = Math.sin(Math.PI * t);
-      const direction = step % 2 === 0 ? 0.4 : -0.55;
-      const jitter = (Math.sin((step + seed) * 2.7) * 0.5 + direction) * amp * envelope;
-      points.push(
-        `${clamp(x1 + (x2 - x1) * t + px * jitter).toFixed(2)},${clamp(y1 + (y2 - y1) * t + py * jitter).toFixed(2)}`,
-      );
-    }
-    points.push(`${clamp(x2).toFixed(2)},${clamp(y2).toFixed(2)}`);
-    return points.join(' ');
-  };
-  const branchX = fx + dx * 0.55;
-  const branchY = fy + dy * 0.55;
-  return [
-    bolt(fx, fy, cx, cy, 0.44, 1),
-    bolt(branchX, branchY, branchX + dx * 0.24 + px * 0.8, branchY + dy * 0.24 + py * 0.8, 0.26, 4),
-    bolt(branchX + dx * 0.08, branchY + dy * 0.08, branchX + dx * 0.32 - px * 0.65, branchY + dy * 0.32 - py * 0.65, 0.24, 7),
-  ];
 }
 
 /** White cartoon glove with a grey outline and cuff. */
@@ -140,7 +96,6 @@ export function BoardSpecialFx({
   orientation: Color;
 }) {
   const { kind } = animation;
-  const style: BrilliantFxStyle = animation.style ?? 'aura';
   const at = (square: string) => {
     const pos = boardCoordinates(square, orientation);
     return {
@@ -175,25 +130,10 @@ export function BoardSpecialFx({
     `${(baseX + uy * wing).toFixed(2)},${(baseY - ux * wing).toFixed(2)}`,
   ].join(' ');
 
-  // Afterimage positions along the arc used by the phantom glide.
-  const arcPoint = (t: number) => {
-    const midX = (from.x + to.x) / 2;
-    const midY = (from.y + to.y) / 2 - 5.5;
-    const a = (1 - t) * (1 - t);
-    const b = 2 * (1 - t) * t;
-    const c = t * t;
-    return {
-      x: a * from.x + b * midX + c * to.x,
-      y: a * from.y + b * midY + c * to.y,
-    };
-  };
-
-  const bolts = lightningBolts(fx, fy, cx, cy);
-
   return (
     <div
       key={animation.id}
-      className={`board-special is-${kind} fx-style-${style}`}
+      className={`board-special is-${kind}`}
       style={
         {
           '--fx-x': `${to.x}%`,
@@ -221,41 +161,6 @@ export function BoardSpecialFx({
             <polyline key={index} points={points} style={{ animationDelay: `${index * 0.03}s` }} />
           ))}
         </svg>
-      )}
-
-      {style === 'lightning' && (
-        <svg className="fx-bolts" viewBox="0 0 8 8" preserveAspectRatio="none">
-          {bolts.map((points, index) => (
-            <polyline
-              key={index}
-              points={points}
-              pathLength={1}
-              className={index === 0 ? 'b-main' : `b-branch b-branch-${index}`}
-            />
-          ))}
-        </svg>
-      )}
-
-      {style === 'laser' && (
-        <>
-          <svg className="fx-laser" viewBox="0 0 8 8" preserveAspectRatio="none">
-            <line className="laser-glow" x1={fx.toFixed(2)} y1={fy.toFixed(2)} x2={cx.toFixed(2)} y2={cy.toFixed(2)} pathLength={1} />
-            <line className="laser-core" x1={fx.toFixed(2)} y1={fy.toFixed(2)} x2={cx.toFixed(2)} y2={cy.toFixed(2)} pathLength={1} />
-          </svg>
-          <span className="fx-orb" />
-        </>
-      )}
-
-      {style === 'nova' && (
-        <span className="fx-nova" style={{ left: `${to.x}%`, top: `${to.y}%` }}>
-          <i className="fx-nova-core" />
-          <i className="fx-nova-ring r1" />
-          <i className="fx-nova-ring r2" />
-          <i className="fx-nova-ring r3" />
-          {NOVA_RAYS.map((angle) => (
-            <b key={angle} style={{ '--a': angle } as CSSProperties} />
-          ))}
-        </span>
       )}
 
       <svg className="fx-trail" viewBox="0 0 8 8" preserveAspectRatio="none">
@@ -340,26 +245,6 @@ export function BoardSpecialFx({
       <span className="fx-flash">
         <Piece type={piece} color={animation.color} />
       </span>
-
-      {style === 'phantom' &&
-        GHOST_TS.map((t, index) => {
-          const spot = arcPoint(t);
-          return (
-            <span
-              key={index}
-              className={`fx-ghost is-${animation.color}`}
-              style={
-                {
-                  left: `${spot.x}%`,
-                  top: `${spot.y}%`,
-                  '--delay': `${(0.6 + 1.05 * t).toFixed(2)}s`,
-                } as CSSProperties
-              }
-            >
-              <Piece type={piece} color={animation.color} />
-            </span>
-          );
-        })}
 
       <span className={`fx-jumper is-${animation.color}`}>
         <Piece type={piece} color={animation.color} />

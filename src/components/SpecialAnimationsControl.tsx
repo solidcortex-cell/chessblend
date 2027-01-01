@@ -186,7 +186,7 @@ export function SpecialAnimationsControl({
         </Button>
         {menuOpen && !exampleStatus && (
           <div className="special-play-menu" role="menu" aria-label="Special animation examples">
-            <span className="special-play-heading">Brilliant FX · pick your favourite</span>
+            <span className="special-play-heading">Brilliant</span>
             {brilliantPreviews.map((item) => (
               <button
                 key={item.id}

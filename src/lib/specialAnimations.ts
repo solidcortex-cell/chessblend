@@ -6,9 +6,6 @@ import type { ReviewMarkerClass } from './moveQuality';
 /** The two special board moments: a brilliant move and a blunder. */
 export type SpecialAnimationKind = 'brilliant' | 'blunder';
 
-/** The five Brilliant FX looks that can be previewed in the Play menu. */
-export type BrilliantFxStyle = 'aura' | 'laser' | 'lightning' | 'nova' | 'phantom';
-
 export interface SpecialExplanation {
   /** Short grandmaster verdict, for example "A sound exchange sacrifice". */
   headline: string;
@@ -30,8 +27,6 @@ export interface SpecialAnimation {
   targets?: string[];
   /** Grandmaster-style reason shown with the animation. */
   explanation?: SpecialExplanation;
-  /** FX look. Defaults to the dark aura look. */
-  style?: BrilliantFxStyle;
 }
 
 export type SpecialAnimationTrigger = Omit<SpecialAnimation, 'id'>;
@@ -39,7 +34,6 @@ export type SpecialAnimationTrigger = Omit<SpecialAnimation, 'id'>;
 export interface SpecialPreview {
   id: string;
   kind: SpecialAnimationKind;
-  style?: BrilliantFxStyle;
   label: string;
   hint: string;
   /** File name inside public/fx/. */
@@ -57,10 +51,9 @@ const BLUNDER_EXPLANATION: SpecialExplanation = {
   body: 'The queen is left en prise and the king shelter is fatally weakened. The opponent wins material with tempo and the position collapses.',
 };
 
-function brilliantTrigger(style: BrilliantFxStyle): SpecialAnimationTrigger {
+function brilliantTrigger(): SpecialAnimationTrigger {
   return {
     kind: 'brilliant',
-    style,
     from: 'f1',
     to: 'b5',
     color: 'w',
@@ -73,49 +66,12 @@ function brilliantTrigger(style: BrilliantFxStyle): SpecialAnimationTrigger {
 /** Sample moves for the "Play example" menu. Only the overlay is drawn. */
 export const SPECIAL_PREVIEWS: SpecialPreview[] = [
   {
-    id: 'brilliant-aura',
+    id: 'brilliant',
     kind: 'brilliant',
-    style: 'aura',
     label: 'Brilliant · Dark Aura',
     hint: 'Smoke ring, slow-motion jump and cyan sparks',
     video: 'brilliant-fx.mp4',
-    trigger: brilliantTrigger('aura'),
-  },
-  {
-    id: 'brilliant-laser',
-    kind: 'brilliant',
-    style: 'laser',
-    label: 'Brilliant · Laser Tracer',
-    hint: 'A cyan orb shoots along a laser beam, like the reference video',
-    video: 'brilliant-laser-fx.mp4',
-    trigger: brilliantTrigger('laser'),
-  },
-  {
-    id: 'brilliant-lightning',
-    kind: 'brilliant',
-    style: 'lightning',
-    label: 'Brilliant · Lightning Strike',
-    hint: 'Cyan lightning bolts jump from the old square to the target',
-    video: 'brilliant-lightning-fx.mp4',
-    trigger: brilliantTrigger('lightning'),
-  },
-  {
-    id: 'brilliant-nova',
-    kind: 'brilliant',
-    style: 'nova',
-    label: 'Brilliant · Nova Shockwave',
-    hint: 'Bright star burst with expanding shockwaves at the target',
-    video: 'brilliant-nova-fx.mp4',
-    trigger: brilliantTrigger('nova'),
-  },
-  {
-    id: 'brilliant-phantom',
-    kind: 'brilliant',
-    style: 'phantom',
-    label: 'Brilliant · Phantom Trail',
-    hint: 'The piece glides and leaves glowing copies behind it',
-    video: 'brilliant-phantom-fx.mp4',
-    trigger: brilliantTrigger('phantom'),
+    trigger: brilliantTrigger(),
   },
   {
     id: 'blunder',
@@ -400,7 +356,7 @@ function looseTargets(after: Chess, move: Move): string[] {
 
 /**
  * Pick the special animation for a graded move, or null for an ordinary move.
- * A brilliant move shows the cyan FX. A blunder shows the red FX.
+ * Both use the Dark Aura FX: cyan for a brilliant, red for a blunder.
  * Both carry a short grandmaster-style reason.
  */
 export function pickSpecialAnimation(input: {
