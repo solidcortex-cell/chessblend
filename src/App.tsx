@@ -37,6 +37,7 @@ import { Settings } from './pages/Settings';
 import { Piece } from './components/Pieces';
 import { Welcome } from './pages/Welcome';
 import { isNativeMobileApp, isStandaloneApp } from './lib/pwa';
+import { WELCOME_SEEN_KEY, parsePageHash, shouldShowWelcome as decideWelcome } from './lib/welcomeGate';
 import { AiVsAi } from './pages/AiVsAi';
 import { ProgressBar } from './components/ui';
 import { LanguageSwitcher as FlagLanguageSwitcher } from './components/LanguageSwitcher';
@@ -57,25 +58,26 @@ const NAV_ITEMS: { id: PageId; label: string; mobileLabel?: string; icon: React.
   { id: 'settings', label: 'Settings', icon: <SettingsIcon size={18} />, mobile: false },
 ];
 
+const PAGE_IDS = NAV_ITEMS.map((n) => n.id);
+
 function parseHash(): PageId | null {
-  const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0];
-  return (NAV_ITEMS as { id: string }[]).some((n) => n.id === raw) ? (raw as PageId) : null;
+  return parsePageHash(window.location.hash, PAGE_IDS) as PageId | null;
 }
 
-const WELCOME_SEEN_KEY = 'chessblend.welcomeSeen';
-
 function shouldShowWelcome(): boolean {
-  if (parseHash() !== null) return false;
-  // Installed Android app and home-screen web app: show the landing page once, then open the dashboard.
-  if (isNativeMobileApp() || isStandaloneApp()) {
-    try {
-      return window.localStorage.getItem(WELCOME_SEEN_KEY) !== '1';
-    } catch {
-      return true;
-    }
+  let welcomeSeen: string | null = null;
+  try {
+    welcomeSeen = window.localStorage.getItem(WELCOME_SEEN_KEY);
+  } catch {
+    // Storage may be blocked; the landing page still shows.
+    welcomeSeen = null;
   }
-  // On the website, the bare address is always the landing page, so the mobile download button stays easy to find.
-  return true;
+  return decideWelcome({
+    hash: window.location.hash,
+    installed: isNativeMobileApp() || isStandaloneApp(),
+    welcomeSeen,
+    pageIds: PAGE_IDS,
+  });
 }
 
 function Shell() {
