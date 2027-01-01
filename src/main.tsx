@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { WeglotProvider } from '@weglot/translate-react/react';
 import App from './App';
 import { LanguageProvider } from './i18n';
+import { registerServiceWorker } from './lib/pwa';
 import './styles/base.css';
 import './styles/board.css';
 import './styles/dashboard.css';
@@ -19,6 +20,8 @@ import './styles/arena.css';
 import './styles-scout.css';
 import './styles-legends.css';
 import './styles-responsive.css';
+
+registerServiceWorker();
 
 createRoot(document.getElementById('root')!).render(
   <LanguageProvider>
