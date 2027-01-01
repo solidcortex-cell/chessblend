@@ -11,6 +11,7 @@ describe('special move animations', () => {
       from: 'e2',
       to: 'e4',
       color: 'w',
+      piece: 'p',
       explanation: { headline: expect.any(String), body: expect.any(String) },
     });
   });
@@ -35,6 +36,22 @@ describe('special move animations', () => {
     });
     expect(fx?.explanation?.body).toContain('e4');
     expect(fx?.explanation?.body).toContain('3.2 pawns');
+  });
+
+  it('records the moved piece and the fork targets for a knight fork', () => {
+    const fork = pickSpecialAnimation({
+      cls: 'brilliant',
+      fenBefore: '3r3k/5ppp/8/4N3/8/8/8/4K3 w - - 0 1',
+      uci: 'e5f7',
+    });
+    expect(fork).toMatchObject({ kind: 'brilliant', from: 'e5', to: 'f7', piece: 'n' });
+    expect(fork?.targets).toEqual(expect.arrayContaining(['h8', 'd8']));
+    expect(fork?.targets).toHaveLength(2);
+  });
+
+  it('records the moved piece for a blunder', () => {
+    const fx = pickSpecialAnimation({ cls: 'blunder', fenBefore: START_FEN, uci: 'f2f3' });
+    expect(fx?.piece).toBe('p');
   });
 
   it('ignores every ordinary grade, including a queen capture and a great move', () => {
@@ -62,5 +79,8 @@ describe('special move animations', () => {
   it('offers one preview for a brilliant move and one for a blunder', () => {
     expect(SPECIAL_PREVIEWS.map((item) => item.kind)).toEqual(['brilliant', 'blunder']);
     expect(SPECIAL_PREVIEWS.map((item) => item.label)).toEqual(['Brilliant!!', 'Blunder!!']);
+    expect(SPECIAL_PREVIEWS.map((item) => item.trigger.piece)).toEqual(['n', 'q']);
+    expect(SPECIAL_PREVIEWS[0].trigger.targets).toEqual(['d4', 'h4']);
+    expect(SPECIAL_PREVIEWS[1].trigger.targets).toEqual(['b5', 'f5']);
   });
 });

@@ -1,25 +1,42 @@
 import type { CSSProperties } from 'react';
+import type { PieceSymbol } from 'chess.js';
 import type { Color } from '../types';
 import { boardCoordinates } from '../lib/chess';
 import type { SpecialAnimation } from '../lib/specialAnimations';
+import { Piece } from './Pieces';
 
 const TITLE: Record<SpecialAnimation['kind'], string> = {
   brilliant: 'BRILLIANT!!',
   blunder: 'BLUNDER!!',
 };
 
+/** The wooden frame takes 3.5714% on each side of the board. */
+const FIELD_INSET = 3.5714;
+const FIELD_STEP = (100 - FIELD_INSET * 2) / 8;
+
 /** Fixed ember directions so renders stay deterministic. */
-const EMBERS = Array.from({ length: 26 }, (_, index) => {
+const EMBERS = Array.from({ length: 30 }, (_, index) => {
   const angle = index * 2.39996;
   const spread = 5 + (index % 6) * 5;
   return {
     dx: `${(Math.cos(angle) * spread).toFixed(1)}cqw`,
     rise: `${(18 + (index % 5) * 8).toFixed(1)}cqw`,
     size: `${(0.7 + (index % 4) * 0.35).toFixed(2)}cqw`,
-    delay: `${(0.85 + (index % 5) * 0.08).toFixed(2)}s`,
-    duration: `${(1.1 + (index % 4) * 0.15).toFixed(2)}s`,
+    delay: `${(0.8 + (index % 7) * 0.16).toFixed(2)}s`,
+    duration: `${(1.4 + (index % 4) * 0.22).toFixed(2)}s`,
   };
 });
+
+/** Embers that rise from the burning tiles across the whole board. */
+const BOARD_EMBERS = Array.from({ length: 22 }, (_, index) => ({
+  left: 7 + ((index * 37) % 86),
+  top: 44 + ((index * 23) % 48),
+  drift: `${(-4 + ((index * 7) % 9)).toFixed(1)}cqw`,
+  rise: `${(18 + (index % 5) * 7).toFixed(1)}cqw`,
+  size: `${(0.5 + (index % 4) * 0.3).toFixed(2)}cqw`,
+  delay: `${(0.7 + (index % 8) * 0.25).toFixed(2)}s`,
+  duration: `${(1.6 + (index % 3) * 0.35).toFixed(2)}s`,
+}));
 
 const FINGERS = [
   'M62 78 L30 106',
@@ -81,14 +98,21 @@ export function BoardSpecialFx({
   const { kind } = animation;
   const at = (square: string) => {
     const pos = boardCoordinates(square, orientation);
-    return { x: (pos.file + 0.5) * 12.5, y: (pos.rank + 0.5) * 12.5 };
+    return {
+      x: FIELD_INSET + (pos.file + 0.5) * FIELD_STEP,
+      y: FIELD_INSET + (pos.rank + 0.5) * FIELD_STEP,
+      gx: pos.file + 0.5,
+      gy: pos.rank + 0.5,
+    };
   };
   const from = at(animation.from);
   const to = at(animation.to);
-  const cx = to.x / 12.5;
-  const cy = to.y / 12.5;
-  const fx = from.x / 12.5;
-  const fy = from.y / 12.5;
+  const cx = to.gx;
+  const cy = to.gy;
+  const fx = from.gx;
+  const fy = from.gy;
+  const piece: PieceSymbol = animation.piece ?? 'n';
+  const targets = (animation.targets ?? []).filter((square) => square !== animation.to).slice(0, 2);
 
   // Arrow head for the fast move trail.
   const dirX = cx - fx;
@@ -110,12 +134,25 @@ export function BoardSpecialFx({
     <div
       key={animation.id}
       className={`board-special is-${kind}`}
-      style={{ '--fx-x': `${to.x}%`, '--fx-y': `${to.y}%` } as CSSProperties}
+      style={
+        {
+          '--fx-x': `${to.x}%`,
+          '--fx-y': `${to.y}%`,
+          '--from-x': `${from.x}%`,
+          '--from-y': `${from.y}%`,
+          '--mid-x': `${(from.x + to.x) / 2}%`,
+          '--mid-y': `${(from.y + to.y) / 2 - 5.5}%`,
+          '--to-x': `${to.x}%`,
+          '--to-y': `${to.y}%`,
+        } as CSSProperties
+      }
       aria-hidden="true"
     >
       <span className="fx-shade" />
       <span className="fx-heat" />
+      <span className="fx-fire-bloom" />
       <span className="fx-tiles" />
+      <span className="fx-flame-edge" />
 
       {kind === 'blunder' && (
         <svg className="fx-cracks" viewBox="0 0 8 8" preserveAspectRatio="none">
@@ -131,6 +168,20 @@ export function BoardSpecialFx({
       </svg>
 
       <span className="fx-square" style={{ left: `${to.x}%`, top: `${to.y}%` }} />
+
+      {targets.map((square, index) => {
+        const spot = at(square);
+        return (
+          <span
+            key={square}
+            className="fx-target"
+            style={{ left: `${spot.x}%`, top: `${spot.y}%`, '--i': index } as CSSProperties}
+          >
+            <i />
+            <i />
+          </span>
+        );
+      })}
 
       <span className="fx-halo" style={{ left: `${to.x}%`, top: `${to.y}%` }}>
         {kind === 'brilliant' ? (
@@ -154,6 +205,25 @@ export function BoardSpecialFx({
         </span>
       )}
 
+      <span className="fx-board-embers">
+        {BOARD_EMBERS.map((ember, index) => (
+          <i
+            key={index}
+            style={
+              {
+                left: `${ember.left}%`,
+                top: `${ember.top}%`,
+                '--dx': ember.drift,
+                '--rise': ember.rise,
+                '--size': ember.size,
+                '--delay': ember.delay,
+                '--dur': ember.duration,
+              } as CSSProperties
+            }
+          />
+        ))}
+      </span>
+
       <span className="fx-embers" style={{ left: `${to.x}%`, top: `${to.y}%` }}>
         {EMBERS.map((ember, index) => (
           <i
@@ -171,9 +241,17 @@ export function BoardSpecialFx({
         ))}
       </span>
 
+      <span className="fx-flash">
+        <Piece type={piece} color={animation.color} />
+      </span>
+
+      <span className={`fx-jumper is-${animation.color}`}>
+        <Piece type={piece} color={animation.color} />
+      </span>
+
       <WhiteGlove
         className={`fx-glove is-${kind}`}
-        style={{ left: `${to.x + 6}%`, top: `${to.y + 6}%` }}
+        style={{ left: `${to.x + 5}%`, top: `${to.y + 5}%` }}
       />
 
       <span className="fx-title-wrap">

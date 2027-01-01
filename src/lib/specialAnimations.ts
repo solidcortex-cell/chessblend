@@ -21,6 +21,10 @@ export interface SpecialAnimation {
   to: string;
   /** Colour of the side that made the move. */
   color: Color;
+  /** Piece that moved, used by the slow-motion jump in the FX. */
+  piece?: PieceSymbol;
+  /** Enemy or loose squares lit with red alert frames during the FX. */
+  targets?: string[];
   /** Grandmaster-style reason shown with the animation. */
   explanation?: SpecialExplanation;
 }
@@ -37,12 +41,14 @@ export const SPECIAL_PREVIEWS: {
   {
     kind: 'brilliant',
     label: 'Brilliant!!',
-    hint: 'Glove, glowing square and burning board',
+    hint: 'Glove tap, burning board and slow-motion knight jump',
     trigger: {
       kind: 'brilliant',
-      from: 'e2',
-      to: 'e4',
+      from: 'g1',
+      to: 'f3',
       color: 'w',
+      piece: 'n',
+      targets: ['d4', 'h4'],
       explanation: {
         headline: 'A sound positional sacrifice',
         body: 'The piece is offered to deflect the defender and open lines against the king. The initiative and active piece coordination are full compensation for the material.',
@@ -52,12 +58,14 @@ export const SPECIAL_PREVIEWS: {
   {
     kind: 'blunder',
     label: 'Blunder!!',
-    hint: 'Red shock, cracked board and glove',
+    hint: 'Glove slam, burning board, red squares and cracks',
     trigger: {
       kind: 'blunder',
       from: 'd1',
       to: 'd5',
       color: 'w',
+      piece: 'q',
+      targets: ['b5', 'f5'],
       explanation: {
         headline: 'A fatal tactical oversight',
         body: 'The queen is left en prise and the king shelter is fatally weakened. The opponent wins material with tempo and the position collapses.',
@@ -285,6 +293,50 @@ export function grandmasterExplanation(input: {
   };
 }
 
+const PIECE_WEIGHT: Record<PieceSymbol, number> = { k: 6, q: 5, r: 4, b: 3, n: 2, p: 1 };
+
+/** Enemy pieces that the moved piece attacks after the move, like a fork. */
+function forkTargets(after: Chess, move: Move, mover: Color, opponent: Color): string[] {
+  const [position, , castling, enPassant, halfmove, fullmove] = after.fen().split(' ');
+  const found = new Map<string, number>();
+  try {
+    const probe = new Chess([position, mover, castling, enPassant, halfmove, fullmove].join(' '));
+    for (const reply of probe.moves({ square: move.to as Square, verbose: true })) {
+      if (reply.captured && reply.to !== move.to) {
+        found.set(reply.to, PIECE_WEIGHT[reply.captured] ?? 0);
+      }
+    }
+  } catch {
+    // Use the check fallback below.
+  }
+  if (found.size === 0 && after.inCheck()) {
+    for (const row of after.board()) {
+      for (const cell of row) {
+        if (cell && cell.type === 'k' && cell.color === opponent) found.set(cell.square, 6);
+      }
+    }
+  }
+  return [...found.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 2)
+    .map(([square]) => square);
+}
+
+/** Own pieces that the opponent can capture at once after a blunder. */
+function looseTargets(after: Chess, move: Move): string[] {
+  if (after.turn() === move.color) return [];
+  const found = new Map<string, number>();
+  for (const reply of after.moves({ verbose: true })) {
+    if (reply.captured && reply.to !== move.to) {
+      found.set(reply.to, PIECE_WEIGHT[reply.captured] ?? 0);
+    }
+  }
+  return [...found.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 2)
+    .map(([square]) => square);
+}
+
 /**
  * Pick the special animation for a graded move, or null for an ordinary move.
  * A brilliant move shows the gold brilliant FX. A blunder shows the red FX.
@@ -321,11 +373,20 @@ export function pickSpecialAnimation(input: {
     cpl: input.cpl,
     bestSan: input.bestSan,
   });
+  const opponent: Color = move.color === 'w' ? 'b' : 'w';
+  let targets: string[] = [];
+  try {
+    targets = input.cls === 'brilliant' ? forkTargets(board, move, move.color, opponent) : looseTargets(board, move);
+  } catch {
+    targets = [];
+  }
   return {
     kind: input.cls,
     from: move.from,
     to: move.to,
     color: move.color,
+    piece: move.piece,
+    ...(targets.length > 0 ? { targets } : {}),
     ...(explanation ? { explanation } : {}),
   };
 }

@@ -200,6 +200,14 @@ export function SpecialAnimationsControl({
                 <span>{item.hint}</span>
               </button>
             ))}
+            <div className="special-play-downloads">
+              <a href="./fx/brilliant-fx.mp4" download="brilliant-fx.mp4">
+                Download Brilliant video (MP4)
+              </a>
+              <a href="./fx/blunder-fx.mp4" download="blunder-fx.mp4">
+                Download Blunder video (MP4)
+              </a>
+            </div>
           </div>
         )}
       </div>
