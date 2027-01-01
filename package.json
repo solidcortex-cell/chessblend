@@ -11,6 +11,7 @@
     "validate:accuracy": "vitest run --config vitest.config.ts tests/accuracy.test.ts",
     "openings": "node scripts/build-openings.mjs",
     "standalone": "node scripts/make-standalone.mjs",
+    "android": "node scripts/build-android.mjs",
     "verify:reckless": "vite-node scripts/verify-reckless.ts"
   },
   "dependencies": {

@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { isIosDevice } from '../src/lib/pwa';
+import { isNativeMobileApp } from '../src/lib/pwa';
 
 describe('mobile app', () => {
   const manifest = JSON.parse(readFileSync('public/manifest.webmanifest', 'utf8')) as {
@@ -43,10 +43,25 @@ describe('mobile app', () => {
     expect(sw).toContain("caches.match('./index.html')");
   });
 
-  it('detects iPhone and iPad devices, including iPadOS desktop user agents', () => {
-    expect(isIosDevice('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5)).toBe(true);
-    expect(isIosDevice('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15', 5)).toBe(true);
-    expect(isIosDevice('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 0)).toBe(false);
-    expect(isIosDevice('Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/140.0', 5)).toBe(false);
+  it('offers the top Download for Mobile button and the Android package on the landing page', () => {
+    const welcome = readFileSync('src/pages/Welcome.tsx', 'utf8');
+    expect(welcome).toContain('Download for Mobile');
+    expect(welcome).toContain('./downloads/ChessBlend-Android.apk');
+    expect(welcome).toContain('Download for iPhone');
+    const apk = 'public/downloads/ChessBlend-Android.apk';
+    expect(existsSync(apk)).toBe(true);
+    expect(statSync(apk).size).toBeGreaterThan(10 * 1024 * 1024);
+  });
+
+  it('detects the bundled Android app user agent', () => {
+    const androidApp =
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36 ChessBlendAndroid/1.0';
+    expect(isNativeMobileApp(androidApp)).toBe(true);
+    expect(
+      isNativeMobileApp(
+        'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+      ),
+    ).toBe(false);
+    expect(isNativeMobileApp('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1')).toBe(false);
   });
 });

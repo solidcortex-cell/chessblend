@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -6,7 +6,6 @@ import {
   Download,
   Play,
   Radar,
-  Share2,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -17,7 +16,8 @@ import {
 import { Board, fenFromLine } from '../components/Board';
 import { Piece } from '../components/Pieces';
 import { Button } from '../components/ui';
-import { isIosDevice, isStandaloneApp, type InstallPromptEvent } from '../lib/pwa';
+import { isNativeMobileApp, isStandaloneApp } from '../lib/pwa';
+import { downloadWebClipProfile } from '../lib/mobilePackages';
 
 const WELCOME_LINE = ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'd3', 'Nf6', 'O-O', 'd6', 'c3', 'O-O'];
 
@@ -64,46 +64,17 @@ const STEPS = [
 
 export function Welcome({ onStart, headerAction }: { onStart: () => void; headerAction?: ReactNode }) {
   const boardFen = useMemo(() => fenFromLine(WELCOME_LINE), []);
-  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
-  const [installed, setInstalled] = useState(() => isStandaloneApp());
-  const [steps, setSteps] = useState<'install' | 'ios' | null>(null);
+  const nativeApp = useMemo(() => isNativeMobileApp(), []);
+  const installed = useMemo(() => nativeApp || isStandaloneApp(), [nativeApp]);
+  const [steps, setSteps] = useState<'ios' | null>(null);
 
-  useEffect(() => {
-    const onBeforeInstall = (event: Event) => {
-      event.preventDefault();
-      setInstallPrompt(event as InstallPromptEvent);
-    };
-    const onInstalled = () => {
-      setInstalled(true);
-      setInstallPrompt(null);
-      setSteps(null);
-    };
-    window.addEventListener('beforeinstallprompt', onBeforeInstall);
-    window.addEventListener('appinstalled', onInstalled);
-    return () => {
-      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
-      window.removeEventListener('appinstalled', onInstalled);
-    };
-  }, []);
+  const scrollToMobile = () => {
+    document.getElementById('welcome-mobile')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
 
-  const handleMobileDownload = async (target: 'android' | 'ios') => {
-    setSteps(null);
-    if (target === 'ios' || isIosDevice()) {
-      setSteps('ios');
-      return;
-    }
-    if (installPrompt) {
-      const prompt = installPrompt;
-      setInstallPrompt(null);
-      try {
-        await prompt.prompt();
-        await prompt.userChoice;
-      } catch {
-        setSteps('install');
-      }
-      return;
-    }
-    setSteps('install');
+  const handleIosDownload = async () => {
+    setSteps('ios');
+    await downloadWebClipProfile();
   };
 
   return (
@@ -116,7 +87,12 @@ export function Welcome({ onStart, headerAction }: { onStart: () => void; header
               <strong translate="no">Chess<span>Blend</span></strong>
             </span>
           </div>
-          {headerAction && <div className="welcome-header-action">{headerAction}</div>}
+          <div className="welcome-header-tools">
+            <button type="button" className="welcome-top-download" onClick={scrollToMobile}>
+              <Download size={15} /> Download for Mobile
+            </button>
+            {headerAction && <div className="welcome-header-action">{headerAction}</div>}
+          </div>
         </header>
 
         <section className="hero-card">
@@ -133,11 +109,7 @@ export function Welcome({ onStart, headerAction }: { onStart: () => void; header
               <Button variant="primary" size="lg" className="welcome-cta" onClick={onStart}>
                 Get Started <ArrowRight size={18} />
               </Button>
-              <Button
-                variant="secondary"
-                size="lg"
-                onClick={() => document.getElementById('welcome-mobile')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-              >
+              <Button variant="secondary" size="lg" onClick={scrollToMobile}>
                 <Smartphone size={17} /> Get the mobile app
               </Button>
             </div>
@@ -182,13 +154,13 @@ export function Welcome({ onStart, headerAction }: { onStart: () => void; header
             <div className="eyebrow"><Smartphone size={13} /> Mobile app</div>
             <h2 id="welcome-mobile-title">Download ChessBlend for your phone.</h2>
             <p>
-              Install the mobile app to play full screen with touch controls. Your games, engines and analysis stay on
-              your device. The app works offline after the first load.
+              Get the Android app file or the iPhone and iPad profile. Both install ChessBlend on your phone with touch
+              controls. Your games, engines and analysis stay on your device, and the app works offline.
             </p>
             <ul className="welcome-mobile-points">
               <li><CheckCircle2 size={14} /> Home-screen icon and full-screen play</li>
               <li><CheckCircle2 size={14} /> Local engines and games — no account needed</li>
-              <li><CheckCircle2 size={14} /> Offline use after the first load</li>
+              <li><CheckCircle2 size={14} /> Works offline</li>
             </ul>
           </div>
           <div className="welcome-mobile-actions">
@@ -197,54 +169,51 @@ export function Welcome({ onStart, headerAction }: { onStart: () => void; header
                 <CheckCircle2 size={18} />
                 <div>
                   <strong>ChessBlend is installed</strong>
-                  <span>Open it from your home screen.</span>
+                  <span>{nativeApp ? 'You are using the Android app.' : 'Open it from your home screen.'}</span>
                 </div>
               </div>
             ) : (
               <>
-                <button type="button" className="mobile-app-btn is-primary" onClick={() => void handleMobileDownload('android')}>
+                <a
+                  className="mobile-app-btn is-primary"
+                  href="./downloads/ChessBlend-Android.apk"
+                  download="ChessBlend-Android.apk"
+                >
                   <span className="mobile-app-icon" aria-hidden="true"><Smartphone size={20} /></span>
                   <span className="mobile-app-text">
                     <strong>Download for Android</strong>
-                    <small>Install from Chrome</small>
+                    <small>Android app file (APK) · works offline</small>
                   </span>
                   <Download size={18} aria-hidden="true" />
-                </button>
-                <button type="button" className="mobile-app-btn" onClick={() => void handleMobileDownload('ios')}>
+                </a>
+                <button type="button" className="mobile-app-btn" onClick={() => void handleIosDownload()}>
                   <span className="mobile-app-icon" aria-hidden="true"><Smartphone size={20} /></span>
                   <span className="mobile-app-text">
                     <strong>Download for iPhone &amp; iPad</strong>
-                    <small>Install from Safari</small>
+                    <small>Home-screen app profile</small>
                   </span>
                   <Download size={18} aria-hidden="true" />
                 </button>
               </>
             )}
-            {steps === 'ios' && (
-              <div className="welcome-mobile-steps" role="status">
-                <Share2 size={16} />
-                <div>
-                  <strong>Add ChessBlend to your Home Screen</strong>
-                  <span>Open this page in Safari, tap the Share button, then tap Add to Home Screen.</span>
-                </div>
-              </div>
-            )}
-            {steps === 'install' && (
+            {steps === 'ios' && !installed && (
               <div className="welcome-mobile-steps" role="status">
                 <Download size={16} />
                 <div>
-                  <strong>Install ChessBlend from your browser</strong>
-                  <span>Open the browser menu, then choose Install app or Add to Home screen. On iPhone or iPad, use Safari: tap Share, then Add to Home Screen.</span>
+                  <strong>Install the ChessBlend profile</strong>
+                  <span>Open Settings, tap Profile Downloaded, then tap Install. ChessBlend then appears on your Home Screen. In Safari you can also tap Share, then Add to Home Screen.</span>
                 </div>
               </div>
             )}
-            <a className="welcome-mobile-file" href="./chessblend-standalone.html" download="ChessBlend.html">
-              <Download size={16} />
-              <span>
-                <strong>Download the offline HTML file</strong>
-                <small>Works in any mobile browser. No install needed.</small>
-              </span>
-            </a>
+            {!installed && (
+              <a className="welcome-mobile-file" href="./chessblend-standalone.html" download="ChessBlend.html">
+                <Download size={16} />
+                <span>
+                  <strong>Download the offline HTML file</strong>
+                  <small>Works in any mobile browser. No install needed.</small>
+                </span>
+              </a>
+            )}
           </div>
         </section>
 

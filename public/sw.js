@@ -58,8 +58,9 @@ function isCacheable(request) {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return false;
   if (url.pathname.endsWith('/sw.js')) return false;
-  // The 80 MB single-file build is a user download; never store it in Cache Storage.
+  // The 80 MB single-file build and the mobile packages are user downloads; never store them in Cache Storage.
   if (url.pathname.endsWith('/chessblend-standalone.html')) return false;
+  if (url.pathname.includes('/downloads/')) return false;
   if (request.headers.has('range')) return false;
   return true;
 }
