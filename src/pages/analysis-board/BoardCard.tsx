@@ -17,6 +17,8 @@ import { EvalBar, EvalSymbolsToggle, EvalToggle, PositionFactors, PositionFactor
 import { AccuracyMeter, AccuracyToggle } from '../../components/AccuracyMeter';
 import { Badge, Button } from '../../components/ui';
 import type { OpeningInfo } from '../../lib/openings';
+import type { SpecialAnimation, SpecialAnimationKind } from '../../lib/specialAnimations';
+import { SpecialAnimationsControl } from '../../components/SpecialAnimationsControl';
 import { buildPositionFactors } from '../../lib/positionFactors';
 import type { ThreatReport } from '../../lib/threats';
 import type { LoadedGameInfo } from './types';
@@ -69,6 +71,12 @@ export interface BoardCardProps {
   onApplyAnalysisInput: () => void;
   pgnFileRef: RefObject<HTMLInputElement | null>;
   onLoadPgnFile: (event: ChangeEvent<HTMLInputElement>) => void | Promise<void>;
+  specialAnimation: SpecialAnimation | null;
+  specialAnimations: boolean;
+  onToggleSpecialAnimations: () => void;
+  specialExampleStatus: string | null;
+  onPlaySpecialAnimation: (kind: SpecialAnimationKind) => void;
+  onStopSpecialAnimation: () => void;
 }
 
 export function BoardCard({
@@ -119,6 +127,12 @@ export function BoardCard({
   onApplyAnalysisInput,
   pgnFileRef,
   onLoadPgnFile,
+  specialAnimation,
+  specialAnimations,
+  onToggleSpecialAnimations,
+  specialExampleStatus,
+  onPlaySpecialAnimation,
+  onStopSpecialAnimation,
 }: BoardCardProps) {
   const positionFactors = useMemo(() => buildPositionFactors(displayFen).factors, [displayFen]);
   const threatsActive = showThreats && canShowThreats;
@@ -208,6 +222,7 @@ export function BoardCard({
                 threatSquares={threatSquares}
                 resetKey={`${baseFen}-${safePly}-${clearMarksKey}`}
                 size="play"
+                specialAnimation={specialAnimation}
               />
             </div>
           </div>
@@ -239,6 +254,13 @@ export function BoardCard({
           <PositionFactorsToggle show={showPositionFactors} onToggle={onTogglePositionFactors} />
           <EvalSymbolsToggle show={showEvalSymbols} onToggle={onToggleEvalSymbols} />
           <AccuracyToggle show={showAccuracyMeters} onToggle={onToggleAccuracyMeters} />
+          <SpecialAnimationsControl
+            specialAnimations={specialAnimations}
+            onToggleSpecialAnimations={onToggleSpecialAnimations}
+            exampleStatus={specialExampleStatus}
+            onPlayExample={onPlaySpecialAnimation}
+            onStopExample={onStopSpecialAnimation}
+          />
           <Button
             variant="ghost"
             size="sm"

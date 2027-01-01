@@ -44,8 +44,9 @@ import {
 import { legendPortrait } from '../lib/legendPortraits';
 import { buildLegendBook } from '../lib/legends';
 import { buildCoachBook, coachUpdateFor } from '../lib/coachFen';
-import { playBrilliantMove, playGameEndSound, playHikaruCastle, playMoveSound, playSound } from '../lib/sounds';
-import { pickSpecialAnimation, type SpecialAnimation, type SpecialAnimationTrigger } from '../lib/specialAnimations';
+import { playGameEndSound, playHikaruCastle, playMoveSound, playSound } from '../lib/sounds';
+import { pickSpecialAnimation } from '../lib/specialAnimations';
+import { useSpecialAnimations } from '../components/SpecialAnimationsControl';
 import { analyzeGame, moveAccuracy, summarizeWeightedElo } from '../lib/analysis';
 import { classifyOpening, isKnownOpeningPosition } from '../lib/openings';
 import { explainMove, type MoveExplanation } from '../lib/explain';
@@ -81,15 +82,6 @@ import { PlayModals } from './play/PlayModals';
 import { NewGameSetup, type NewGameStartInput } from './play/NewGameSetup';
 /** The "I'm just gonna castle" clip plays when the player draws more arrows than this. */
 const ARROW_VOICE_LIMIT = 5;
-/** Keep in step with the special overlay animation length in board.css. */
-const SPECIAL_ANIMATION_MS = 2800;
-
-/** Sample moves for the "Show example" preview. Only the overlay is drawn. */
-const SPECIAL_EXAMPLES: { label: string; trigger: SpecialAnimationTrigger }[] = [
-  { label: 'Brilliant move', trigger: { kind: 'brilliant', from: 'e2', to: 'e4', color: 'w', targets: [] } },
-  { label: 'Queen capture', trigger: { kind: 'queen-capture', from: 'd1', to: 'd5', color: 'w', targets: [] } },
-  { label: 'Great fork', trigger: { kind: 'fork-great', from: 'f5', to: 'd6', color: 'w', targets: ['c8', 'e8'] } },
-];
 
 export function Play({
   onNavigate,
@@ -169,14 +161,18 @@ export function Play({
   const [resultPending, setResultPending] = useState(false);
   const [movesOpen, setMovesOpen] = useState(true);
   const [showEval, setShowEval] = useState(true);
-  const [specialAnimations, setSpecialAnimations] = useState(true);
-  const [specialAnimation, setSpecialAnimation] = useState<SpecialAnimation | null>(null);
-  const [exampleIndex, setExampleIndex] = useState<number | null>(null);
-  const specialTimerRef = useRef<number | null>(null);
-  const exampleTimerRef = useRef<number | null>(null);
-  const specialSeqRef = useRef(0);
+  const {
+    specialAnimations,
+    toggleSpecialAnimations,
+    specialAnimation,
+    previewLabel,
+    triggerSpecialAnimation,
+    clearSpecialAnimation,
+    cancelPreview,
+    playPreview,
+    stopPreview,
+  } = useSpecialAnimations(settings.sound);
   const specialPlyRef = useRef<string | null>(null);
-  const specialActiveRef = useRef(false);
   const arrowCountRef = useRef(0);
   const [showTopMoves, setShowTopMoves] = useState(false);
   const [topMoves, setTopMoves] = useState<{ fen: string; depth: number; side: Color; moves: TopMove[] } | null>(null);
@@ -219,36 +215,6 @@ export function Play({
     return next;
   };
 
-  const cancelExamplePreview = useCallback(() => {
-    if (exampleTimerRef.current !== null) {
-      window.clearTimeout(exampleTimerRef.current);
-      exampleTimerRef.current = null;
-    }
-    setExampleIndex(null);
-  }, []);
-
-  const clearSpecialAnimation = useCallback(() => {
-    if (specialTimerRef.current !== null) {
-      window.clearTimeout(specialTimerRef.current);
-      specialTimerRef.current = null;
-    }
-    cancelExamplePreview();
-    specialActiveRef.current = false;
-    setSpecialAnimation(null);
-  }, [cancelExamplePreview]);
-
-  const triggerSpecialAnimation = useCallback((next: SpecialAnimationTrigger) => {
-    const id = ++specialSeqRef.current;
-    specialActiveRef.current = true;
-    setSpecialAnimation({ ...next, id });
-    if (specialTimerRef.current !== null) window.clearTimeout(specialTimerRef.current);
-    specialTimerRef.current = window.setTimeout(() => {
-      specialTimerRef.current = null;
-      specialActiveRef.current = false;
-      setSpecialAnimation(null);
-    }, SPECIAL_ANIMATION_MS);
-  }, []);
-
   /**
    * Open the post-game review dialog at once for a resignation or other
    * non-move ending. A move that ends the game waits until it is graded and
@@ -278,35 +244,6 @@ export function Play({
     },
     [settings.sound],
   );
-
-  const toggleSpecialAnimations = () => {
-    if (specialAnimations) clearSpecialAnimation();
-    setSpecialAnimations((value) => !value);
-  };
-
-  /** Preview all three special animations one after another on the board. */
-  const toggleExample = () => {
-    if (exampleTimerRef.current !== null) {
-      clearSpecialAnimation();
-      return;
-    }
-    if (!specialAnimations) setSpecialAnimations(true);
-    let index = 0;
-    const playStep = () => {
-      if (index >= SPECIAL_EXAMPLES.length) {
-        exampleTimerRef.current = null;
-        setExampleIndex(null);
-        return;
-      }
-      const example = SPECIAL_EXAMPLES[index];
-      setExampleIndex(index);
-      triggerSpecialAnimation(example.trigger);
-      if (example.trigger.kind === 'brilliant') playBrilliantMove(settings.sound);
-      index += 1;
-      exampleTimerRef.current = window.setTimeout(playStep, SPECIAL_ANIMATION_MS + 150);
-    };
-    playStep();
-  };
 
   /** Rebuild a saved ongoing game so the board and the bot continue where they stopped. */
   const resumeActiveGame = (saved: ActiveGame): boolean => {
@@ -1273,8 +1210,6 @@ export function Play({
       tokenRef.current++;
       tacticsRequestRef.current++;
       botBusyRef.current = false;
-      if (specialTimerRef.current !== null) window.clearTimeout(specialTimerRef.current);
-      if (exampleTimerRef.current !== null) window.clearTimeout(exampleTimerRef.current);
     };
   }, []);
 
@@ -1717,7 +1652,7 @@ export function Play({
     const key = `${state.token}:${latestGradedPly}`;
     if (specialPlyRef.current === key) return;
     specialPlyRef.current = key;
-    cancelExamplePreview();
+    cancelPreview();
     if (!specialAnimations) return;
     const exp = explanations[latestGradedPly];
     const move = state.moves[latestGradedPly - 1];
@@ -1733,8 +1668,7 @@ export function Play({
     const next = pickSpecialAnimation({ cls, fenBefore, uci: move.uci });
     if (!next) return;
     triggerSpecialAnimation(next);
-    if (next.kind === 'brilliant') playBrilliantMove(settings.sound);
-  }, [specialAnimations, latestGradedPly, state.token, state.moves, explanations, replay.positions, triggerSpecialAnimation, cancelExamplePreview, settings.sound]);
+  }, [specialAnimations, latestGradedPly, state.token, state.moves, explanations, replay.positions, triggerSpecialAnimation, cancelPreview]);
 
   // Hold the result dialog while a game-ending move is graded and any special
   // animation plays, so the dialog never covers that moment.
@@ -1743,7 +1677,7 @@ export function Play({
     const finalPly = state.moves.length;
     if (resultDelayRef.current) {
       const graded = finalPly > 0 && (!!explanations[finalPly] || !!explainErrors[finalPly]);
-      if (!graded || specialActiveRef.current) return;
+      if (!graded || specialAnimation) return;
     }
     const open = () => {
       setResultPending(false);
@@ -1980,12 +1914,9 @@ export function Play({
               onToggleAccuracyMeters={() => updateSettings({ accuracyMeters: !settings.accuracyMeters })}
               specialAnimations={specialAnimations}
               onToggleSpecialAnimations={toggleSpecialAnimations}
-              exampleStatus={
-                exampleIndex === null
-                  ? null
-                  : `Example ${exampleIndex + 1} of ${SPECIAL_EXAMPLES.length}: ${SPECIAL_EXAMPLES[exampleIndex].label}`
-              }
-              onShowExample={toggleExample}
+              exampleStatus={previewLabel ? `Example: ${previewLabel}` : null}
+              onPlayExample={playPreview}
+              onStopExample={stopPreview}
               legend={legend}
               showTopMoves={showTopMoves}
               setShowTopMoves={setShowTopMoves}

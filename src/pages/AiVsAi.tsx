@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeftRight, Bot, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Cpu, Crown, FastForward, Flag, FlipVertical2, Pause, Play as PlayIcon, RotateCcw, Sparkles, Swords, Trophy } from 'lucide-react';
 import type { PageId } from '../nav';
 import type { BlendConfig, Color } from '../types';
@@ -23,6 +23,8 @@ import { Board, type BoardMarker } from '../components/Board';
 import { EvalBar, EvalSymbolsToggle, EvalToggle, PositionFactors, PositionFactorsToggle, useBoardEval } from '../components/BoardEval';
 import { buildPositionFactors } from '../lib/positionFactors';
 import { unlockSounds } from '../lib/sounds';
+import { pickSpecialAnimation } from '../lib/specialAnimations';
+import { SpecialAnimationsControl, useSpecialAnimations } from '../components/SpecialAnimationsControl';
 import { AccuracyMeter, AccuracyToggle } from '../components/AccuracyMeter';
 import { Avatar, Badge, Button, Card, CardHeader, Notice } from '../components/ui';
 
@@ -166,6 +168,18 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
   // The match state lives in the app-level runner, so it keeps running when
   // this page closes and a later visit shows the same live match.
   const state = useSyncExternalStore(subscribeArenaMatch, getArenaMatchState);
+  const {
+    specialAnimations,
+    toggleSpecialAnimations,
+    specialAnimation,
+    previewLabel,
+    triggerSpecialAnimation,
+    clearSpecialAnimation,
+    cancelPreview,
+    playPreview,
+    stopPreview,
+  } = useSpecialAnimations(settings.sound);
+  const specialPlyRef = useRef<string | null>(null);
 
   // Sounds and the thinking view belong to this page only. The runner itself
   // stays alive when the page closes.
@@ -256,9 +270,39 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
   const evalView = useBoardEval(displayFen, showEval);
   const positionFactors = useMemo(() => buildPositionFactors(displayFen).factors, [displayFen]);
 
+  // Trigger the 3D special moment when the latest live move is graded.
+  const latestGradedPly =
+    viewingPly === totalPlies && totalPlies > 0 && state.grades[totalPlies] ? totalPlies : null;
+  useEffect(() => {
+    if (latestGradedPly === null) return;
+    const key = `${state.matchId}:${state.token}:${latestGradedPly}`;
+    if (specialPlyRef.current === key) return;
+    specialPlyRef.current = key;
+    cancelPreview();
+    if (!specialAnimations || state.simulating) return;
+    const grade = state.grades[latestGradedPly];
+    const move = state.moves[latestGradedPly - 1];
+    const fenBefore = replay?.positions[latestGradedPly - 1];
+    if (!grade || !move || !fenBefore) return;
+    const next = pickSpecialAnimation({ cls: grade.cls, fenBefore, uci: move.uci });
+    if (next) triggerSpecialAnimation(next);
+  }, [
+    latestGradedPly,
+    state.matchId,
+    state.token,
+    state.grades,
+    state.moves,
+    state.simulating,
+    replay,
+    specialAnimations,
+    triggerSpecialAnimation,
+    cancelPreview,
+  ]);
+
   const beginMatch = () => {
     if (!selectedWhite || !selectedBlack) return;
     unlockSounds();
+    clearSpecialAnimation();
     setViewPly(null);
     setFlipped(false);
     startArenaMatch({ white: botToSide(selectedWhite), black: botToSide(selectedBlack) });
@@ -268,6 +312,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
   const resumeMatch = () => resumeArenaMatch();
   const simulateMatch = () => {
     unlockSounds();
+    clearSpecialAnimation();
     setViewPly(null);
     simulateArenaMatchToEnd();
   };
@@ -413,6 +458,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
                         markers={symbolMarkers}
                         dimmedSquares={symbolMarkers.length ? [symbolMarkers[0].square] : []}
                         resetKey={state.token}
+                        specialAnimation={specialAnimation}
                       />
                     </div>
                   </div>
@@ -490,6 +536,13 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
                   <AccuracyToggle
                     show={settings.accuracyMeters}
                     onToggle={() => updateSettings({ accuracyMeters: !settings.accuracyMeters })}
+                  />
+                  <SpecialAnimationsControl
+                    specialAnimations={specialAnimations}
+                    onToggleSpecialAnimations={toggleSpecialAnimations}
+                    exampleStatus={previewLabel ? `Example: ${previewLabel}` : null}
+                    onPlayExample={playPreview}
+                    onStopExample={stopPreview}
                   />
                   {state.simulating && (
                     <span className="arena-status">

@@ -7,15 +7,14 @@ import {
   Info,
   Lightbulb,
   LoaderCircle,
-  Play,
-  Sparkles,
-  Square,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { AccuracyToggle } from '../../components/AccuracyMeter';
 import { EvalSymbolsToggle, EvalToggle, PositionFactorsToggle } from '../../components/BoardEval';
 import { Button } from '../../components/ui';
+import { SpecialAnimationsControl } from '../../components/SpecialAnimationsControl';
+import type { SpecialAnimationKind } from '../../lib/specialAnimations';
 import type { LegendBot } from '../../data/legends';
 import type { TopHint } from '../../lib/topMoves';
 import {
@@ -38,7 +37,8 @@ export interface PlayUnderboardProps {
   specialAnimations: boolean;
   onToggleSpecialAnimations: () => void;
   exampleStatus: string | null;
-  onShowExample: () => void;
+  onPlayExample: (kind: SpecialAnimationKind) => void;
+  onStopExample: () => void;
   legend: LegendBot | null;
   showTopMoves: boolean;
   setShowTopMoves: Dispatch<SetStateAction<boolean>>;
@@ -78,7 +78,8 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
     specialAnimations,
     onToggleSpecialAnimations,
     exampleStatus,
-    onShowExample,
+    onPlayExample,
+    onStopExample,
     legend,
     showTopMoves,
     setShowTopMoves,
@@ -146,25 +147,13 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
                 <PositionFactorsToggle show={positionFactors} onToggle={onTogglePositionFactors} />
                 <EvalSymbolsToggle show={evalSymbols} onToggle={onToggleEvalSymbols} />
                 <AccuracyToggle show={accuracyMeters} onToggle={onToggleAccuracyMeters} />
-                <Button
-                  variant={specialAnimations ? 'secondary' : 'ghost'}
-                  size="sm"
-                  aria-pressed={specialAnimations}
-                  onClick={onToggleSpecialAnimations}
-                  title="Show 3D animations for brilliant moves, queen captures and great forks"
-                >
-                  <Sparkles size={15} /> Special animations
-                </Button>
-                <Button
-                  variant={exampleStatus ? 'secondary' : 'ghost'}
-                  size="sm"
-                  aria-pressed={!!exampleStatus}
-                  onClick={onShowExample}
-                  title="Preview the brilliant move, queen capture and fork animations"
-                >
-                  {exampleStatus ? <Square size={15} /> : <Play size={15} />}{' '}
-                  {exampleStatus ? 'Stop example' : 'Show example'}
-                </Button>
+                <SpecialAnimationsControl
+                  specialAnimations={specialAnimations}
+                  onToggleSpecialAnimations={onToggleSpecialAnimations}
+                  exampleStatus={exampleStatus}
+                  onPlayExample={onPlayExample}
+                  onStopExample={onStopExample}
+                />
                 {legend && (
                   <Button
                     variant={showTopMoves ? 'secondary' : 'ghost'}
@@ -222,11 +211,6 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
                 </span>
               )}
               {hintError && <span className="hint-error" role="alert">{hintError}</span>}
-              {exampleStatus && (
-                <span className="special-example-note" role="status">
-                  <Sparkles size={14} /> {exampleStatus}
-                </span>
-              )}
               {!selfPlay && customBotMove && state.status === 'playing' && (
                 <span className="custom-move-note" role="status">
                   <Bot size={14} />{' '}

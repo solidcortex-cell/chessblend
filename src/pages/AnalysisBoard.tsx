@@ -35,6 +35,7 @@ import { buildThreatReport } from '../lib/threats';
 import type { HistoryGame } from '../lib/gameHistory';
 import { CHESS_PRINCIPLE_LABEL, principleForMove, type ChessPrinciple } from '../lib/explain';
 import { playGameEndSound, playMoveSound } from '../lib/sounds';
+import { useSpecialAnimations } from '../components/SpecialAnimationsControl';
 import type { BoardMarker } from '../components/Board';
 import { Badge } from '../components/ui';
 import { BoardCard } from './analysis-board/BoardCard';
@@ -68,6 +69,14 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
   const [showEvalSymbols, setShowEvalSymbols] = useState(true);
   const [showAccuracyMeters, setShowAccuracyMeters] = useState(true);
   const [clearMarksKey, setClearMarksKey] = useState(0);
+  const {
+    specialAnimations,
+    toggleSpecialAnimations,
+    specialAnimation,
+    previewLabel,
+    playPreview,
+    stopPreview,
+  } = useSpecialAnimations(settings.sound);
   const loadedHistoryRef = useRef<string | null>(null);
   // A custom move during review keeps the real game here; the active line holds the branch.
   const [variation, setVariation] = useState<{ fromPly: number; mainUcis: string[] } | null>(null);
@@ -917,6 +926,12 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
             onApplyAnalysisInput={applyAnalysisInput}
             pgnFileRef={pgnFileRef}
             onLoadPgnFile={loadPgnFile}
+            specialAnimation={specialAnimation}
+            specialAnimations={specialAnimations}
+            onToggleSpecialAnimations={toggleSpecialAnimations}
+            specialExampleStatus={previewLabel ? `Example: ${previewLabel}` : null}
+            onPlaySpecialAnimation={playPreview}
+            onStopSpecialAnimation={stopPreview}
           />
 
           <InsightsCard

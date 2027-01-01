@@ -20,6 +20,33 @@ export interface SpecialAnimation {
 
 export type SpecialAnimationTrigger = Omit<SpecialAnimation, 'id'>;
 
+/** Sample moves for the "Play example" menu. Only the overlay is drawn. */
+export const SPECIAL_PREVIEWS: {
+  kind: SpecialAnimationKind;
+  label: string;
+  hint: string;
+  trigger: SpecialAnimationTrigger;
+}[] = [
+  {
+    kind: 'brilliant',
+    label: 'Brilliant move',
+    hint: 'Gold glow, glove and title',
+    trigger: { kind: 'brilliant', from: 'e2', to: 'e4', color: 'w', targets: [] },
+  },
+  {
+    kind: 'queen-capture',
+    label: 'Queen capture',
+    hint: 'Tilted board and falling queen',
+    trigger: { kind: 'queen-capture', from: 'd1', to: 'd5', color: 'w', targets: [] },
+  },
+  {
+    kind: 'fork-great',
+    label: 'Great fork',
+    hint: 'Lightning bolts to two targets',
+    trigger: { kind: 'fork-great', from: 'f5', to: 'd6', color: 'w', targets: ['c8', 'e8'] },
+  },
+];
+
 /**
  * Enemy pieces (not pawns) that the moved piece attacks after the move.
  * A fork needs two or more targets, and their total value must be at least
