@@ -77,6 +77,18 @@ export function playBrilliantMove(enabled = true): void {
   brilliantMoveClip = playClip(brilliantMoveClip, brilliantMoveClipUrl, enabled);
 }
 
+/** Low thud and buzz for a blunder animation. */
+export function playBlunderMove(enabled = true): void {
+  if (!enabled) return;
+  const ctx = context();
+  if (!ctx) return;
+  const t = ctx.currentTime + 0.01;
+  tone(ctx, 180, t, 0.28, 'sawtooth', 0.16, 52);
+  tone(ctx, 140, t + 0.02, 0.34, 'square', 0.08, 46);
+  noise(ctx, t, 0.18, 0.18);
+  tone(ctx, 74, t + 0.16, 0.3, 'sine', 0.16, 38);
+}
+
 /** Play the cheeky clip when the player delivers checkmate. */
 export function playCheckmate(enabled = true): void {
   checkmateClip = playClip(checkmateClip, checkmateClipUrl, enabled);

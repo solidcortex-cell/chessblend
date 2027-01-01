@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, Play, Sparkles, Square } from 'lucide-react';
-import { playBrilliantMove } from '../lib/sounds';
+import { playBlunderMove, playBrilliantMove } from '../lib/sounds';
 import {
   SPECIAL_PREVIEWS,
   type SpecialAnimation,
@@ -67,6 +67,7 @@ export function useSpecialAnimations(sound: boolean): SpecialAnimationsApi {
         setSpecialAnimation(null);
       }, SPECIAL_ANIMATION_MS);
       if (next.kind === 'brilliant') playBrilliantMove(soundRef.current);
+      else playBlunderMove(soundRef.current);
     },
     [cancelAnimationTimer, cancelPreview],
   );
@@ -157,7 +158,7 @@ export function SpecialAnimationsControl({
         size="sm"
         aria-pressed={specialAnimations}
         onClick={onToggleSpecialAnimations}
-        title="Show 3D animations for brilliant moves, queen captures and great forks"
+        title="Show 3D animations for brilliant moves and blunders"
       >
         <Sparkles size={15} /> Special animations
       </Button>
