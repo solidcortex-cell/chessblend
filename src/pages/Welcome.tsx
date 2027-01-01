@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -62,7 +62,15 @@ const STEPS = [
   },
 ];
 
-export function Welcome({ onStart, headerAction }: { onStart: () => void; headerAction?: ReactNode }) {
+export function Welcome({
+  onStart,
+  headerAction,
+  focusMobile = false,
+}: {
+  onStart: () => void;
+  headerAction?: ReactNode;
+  focusMobile?: boolean;
+}) {
   const boardFen = useMemo(() => fenFromLine(WELCOME_LINE), []);
   const nativeApp = useMemo(() => isNativeMobileApp(), []);
   const installed = useMemo(() => nativeApp || isStandaloneApp(), [nativeApp]);
@@ -71,6 +79,14 @@ export function Welcome({ onStart, headerAction }: { onStart: () => void; header
   const scrollToMobile = () => {
     document.getElementById('welcome-mobile')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
+
+  useEffect(() => {
+    if (!focusMobile) return;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById('welcome-mobile')?.scrollIntoView({ block: 'start' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusMobile]);
 
   const handleIosDownload = async () => {
     setSteps('ios');

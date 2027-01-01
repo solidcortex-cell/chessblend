@@ -6,6 +6,7 @@ import {
   Clock,
   Cpu,
   Crown,
+  Download,
   History,
   Info,
   LayoutDashboard,
@@ -35,6 +36,7 @@ import { Analysis } from './pages/Analysis';
 import { Settings } from './pages/Settings';
 import { Piece } from './components/Pieces';
 import { Welcome } from './pages/Welcome';
+import { isNativeMobileApp, isStandaloneApp } from './lib/pwa';
 import { AiVsAi } from './pages/AiVsAi';
 import { ProgressBar } from './components/ui';
 import { LanguageSwitcher as FlagLanguageSwitcher } from './components/LanguageSwitcher';
@@ -63,18 +65,23 @@ function parseHash(): PageId | null {
 const WELCOME_SEEN_KEY = 'chessblend.welcomeSeen';
 
 function shouldShowWelcome(): boolean {
-  try {
-    if (window.localStorage.getItem(WELCOME_SEEN_KEY) === '1') return false;
-  } catch {
-    // When storage is blocked, still show the welcome page on the default entry.
+  if (parseHash() !== null) return false;
+  // Installed Android app and home-screen web app: show the landing page once, then open the dashboard.
+  if (isNativeMobileApp() || isStandaloneApp()) {
+    try {
+      return window.localStorage.getItem(WELCOME_SEEN_KEY) !== '1';
+    } catch {
+      return true;
+    }
   }
-  const hash = parseHash();
-  return hash === null || hash === 'dashboard';
+  // On the website, the bare address is always the landing page, so the mobile download button stays easy to find.
+  return true;
 }
 
 function Shell() {
   const { ready, accounts, toasts, dismissToast, analysis, persistence, activeGames, historyGames } = useApp();
   const [showWelcome, setShowWelcome] = useState(shouldShowWelcome);
+  const [welcomeFocus, setWelcomeFocus] = useState<'top' | 'mobile'>('top');
   const [page, setPage] = useState<PageId>(() => parseHash() ?? 'dashboard');
   const [navOptions, setNavOptions] = useState<NavOptions>({});
   const [navSeq, setNavSeq] = useState(0);
@@ -128,12 +135,26 @@ function Shell() {
     navigate('dashboard');
   };
 
+  const openWelcome = (focus: 'top' | 'mobile' = 'top') => {
+    try {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    } catch {
+      // The landing page still opens if the address cannot change.
+    }
+    setWelcomeFocus(focus);
+    setShowWelcome(true);
+    setPage('dashboard');
+    setNavOptions({});
+    window.scrollTo({ top: 0 });
+  };
+
   const analysisPct = analysis.total > 0 ? Math.round((analysis.done / analysis.total) * 100) : 0;
 
   if (showWelcome) {
     return (
       <Welcome
         onStart={startFromWelcome}
+        focusMobile={welcomeFocus === 'mobile'}
         headerAction={(
           <>
             <FlagLanguageSwitcher />
@@ -185,6 +206,17 @@ function Shell() {
             <span className="side-nav-icon"><SettingsIcon size={18} /></span>
             <span className="side-nav-text">Settings</span>
           </button>
+          <a
+            className="side-nav-download"
+            href="./"
+            onClick={(event) => {
+              event.preventDefault();
+              openWelcome('mobile');
+            }}
+          >
+            <Download size={17} aria-hidden="true" />
+            <span>Download for Mobile</span>
+          </a>
         </nav>
 
         {analysis.running && (
@@ -215,6 +247,15 @@ function Shell() {
             <span className="brand-text"><strong translate="no">Chess<span>Blend</span></strong></span>
           </button>
           <span className="mobile-page-label">{NAV_ITEMS.find((item) => item.id === page)?.label ?? ''}</span>
+          <button
+            type="button"
+            className="icon-btn is-download"
+            onClick={() => openWelcome('mobile')}
+            aria-label="Download for Mobile"
+            title="Download for Mobile"
+          >
+            <Download size={19} aria-hidden="true" />
+          </button>
           <button type="button" className={`icon-btn ${page === 'settings' ? 'is-active' : ''}`} onClick={() => navigate('settings')} aria-label="Settings">
             <SettingsIcon size={19} />
           </button>
