@@ -41,7 +41,7 @@ export const SPECIAL_PREVIEWS: {
   {
     kind: 'brilliant',
     label: 'Brilliant!!',
-    hint: 'Glove tap, burning board and slow-motion knight jump',
+    hint: 'Glove tap, white flash and cyan-blue dark aura',
     trigger: {
       kind: 'brilliant',
       from: 'g1',
@@ -58,7 +58,7 @@ export const SPECIAL_PREVIEWS: {
   {
     kind: 'blunder',
     label: 'Blunder!!',
-    hint: 'Glove slam, burning board, red squares and cracks',
+    hint: 'Glove slam, white flash, red dark aura and cracks',
     trigger: {
       kind: 'blunder',
       from: 'd1',

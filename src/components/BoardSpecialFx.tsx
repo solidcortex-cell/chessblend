@@ -22,8 +22,8 @@ const EMBERS = Array.from({ length: 30 }, (_, index) => {
     dx: `${(Math.cos(angle) * spread).toFixed(1)}cqw`,
     rise: `${(18 + (index % 5) * 8).toFixed(1)}cqw`,
     size: `${(0.7 + (index % 4) * 0.35).toFixed(2)}cqw`,
-    delay: `${(0.8 + (index % 7) * 0.16).toFixed(2)}s`,
-    duration: `${(1.4 + (index % 4) * 0.22).toFixed(2)}s`,
+    delay: `${(0.45 + (index % 7) * 0.12).toFixed(2)}s`,
+    duration: `${(0.9 + (index % 4) * 0.16).toFixed(2)}s`,
   };
 });
 
@@ -34,8 +34,8 @@ const BOARD_EMBERS = Array.from({ length: 22 }, (_, index) => ({
   drift: `${(-4 + ((index * 7) % 9)).toFixed(1)}cqw`,
   rise: `${(18 + (index % 5) * 7).toFixed(1)}cqw`,
   size: `${(0.5 + (index % 4) * 0.3).toFixed(2)}cqw`,
-  delay: `${(0.7 + (index % 8) * 0.25).toFixed(2)}s`,
-  duration: `${(1.6 + (index % 3) * 0.35).toFixed(2)}s`,
+  delay: `${(0.45 + (index % 8) * 0.14).toFixed(2)}s`,
+  duration: `${(1.0 + (index % 3) * 0.2).toFixed(2)}s`,
 }));
 
 const FINGERS = [
@@ -149,6 +149,7 @@ export function BoardSpecialFx({
       aria-hidden="true"
     >
       <span className="fx-shade" />
+      <span className="fx-aura" />
       <span className="fx-heat" />
       <span className="fx-fire-bloom" />
       <span className="fx-tiles" />
