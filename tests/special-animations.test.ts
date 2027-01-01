@@ -76,11 +76,28 @@ describe('special move animations', () => {
     expect(queen?.explanation?.body).toMatch(/queen|blunder|en prise|wins it/i);
   });
 
-  it('offers one preview for a brilliant move and one for a blunder', () => {
-    expect(SPECIAL_PREVIEWS.map((item) => item.kind)).toEqual(['brilliant', 'blunder']);
-    expect(SPECIAL_PREVIEWS.map((item) => item.label)).toEqual(['Brilliant!!', 'Blunder!!']);
-    expect(SPECIAL_PREVIEWS.map((item) => item.trigger.piece)).toEqual(['n', 'q']);
-    expect(SPECIAL_PREVIEWS[0].trigger.targets).toEqual(['d4', 'h4']);
-    expect(SPECIAL_PREVIEWS[1].trigger.targets).toEqual(['b5', 'f5']);
+  it('offers five distinct brilliant FX previews and one blunder preview', () => {
+    const brilliant = SPECIAL_PREVIEWS.filter((item) => item.kind === 'brilliant');
+    const blunder = SPECIAL_PREVIEWS.filter((item) => item.kind === 'blunder');
+    expect(brilliant).toHaveLength(5);
+    expect(blunder).toHaveLength(1);
+    expect(new Set(brilliant.map((item) => item.id)).size).toBe(5);
+    expect(new Set(brilliant.map((item) => item.style)).size).toBe(5);
+    expect(new Set(brilliant.map((item) => item.video)).size).toBe(5);
+    expect(brilliant.map((item) => item.trigger.piece)).toEqual(['b', 'b', 'b', 'b', 'b']);
+    for (const item of brilliant) {
+      expect(item.label).toMatch(/^Brilliant/);
+      expect(item.hint.length).toBeGreaterThan(10);
+      expect(item.trigger.kind).toBe('brilliant');
+      expect(item.trigger.style).toBe(item.style);
+      expect(item.trigger.from).toBe('f1');
+      expect(item.trigger.to).toBe('b5');
+      expect(item.trigger.targets).toEqual(['c6', 'd7']);
+      expect(item.trigger.explanation).toBeTruthy();
+    }
+    expect(blunder[0].label).toBe('Blunder!!');
+    expect(blunder[0].trigger.piece).toBe('q');
+    expect(blunder[0].trigger.targets).toEqual(['b5', 'f5']);
+    expect(blunder[0].video).toBe('blunder-fx.mp4');
   });
 });

@@ -6,6 +6,9 @@ import type { ReviewMarkerClass } from './moveQuality';
 /** The two special board moments: a brilliant move and a blunder. */
 export type SpecialAnimationKind = 'brilliant' | 'blunder';
 
+/** The five Brilliant FX looks that can be previewed in the Play menu. */
+export type BrilliantFxStyle = 'aura' | 'laser' | 'lightning' | 'nova' | 'phantom';
+
 export interface SpecialExplanation {
   /** Short grandmaster verdict, for example "A sound exchange sacrifice". */
   headline: string;
@@ -23,42 +26,103 @@ export interface SpecialAnimation {
   color: Color;
   /** Piece that moved, used by the slow-motion jump in the FX. */
   piece?: PieceSymbol;
-  /** Enemy or loose squares lit with red alert frames during the FX. */
+  /** Enemy or loose squares lit with alert frames during the FX. */
   targets?: string[];
   /** Grandmaster-style reason shown with the animation. */
   explanation?: SpecialExplanation;
+  /** FX look. Defaults to the dark aura look. */
+  style?: BrilliantFxStyle;
 }
 
 export type SpecialAnimationTrigger = Omit<SpecialAnimation, 'id'>;
 
-/** Sample moves for the "Play example" menu. Only the overlay is drawn. */
-export const SPECIAL_PREVIEWS: {
+export interface SpecialPreview {
+  id: string;
   kind: SpecialAnimationKind;
+  style?: BrilliantFxStyle;
   label: string;
   hint: string;
+  /** File name inside public/fx/. */
+  video: string;
   trigger: SpecialAnimationTrigger;
-}[] = [
-  {
+}
+
+const BRILLIANT_EXPLANATION: SpecialExplanation = {
+  headline: 'A sound positional sacrifice',
+  body: 'The piece is offered to deflect the defender and open lines against the king. The initiative and active piece coordination are full compensation for the material.',
+};
+
+const BLUNDER_EXPLANATION: SpecialExplanation = {
+  headline: 'A fatal tactical oversight',
+  body: 'The queen is left en prise and the king shelter is fatally weakened. The opponent wins material with tempo and the position collapses.',
+};
+
+function brilliantTrigger(style: BrilliantFxStyle): SpecialAnimationTrigger {
+  return {
     kind: 'brilliant',
-    label: 'Brilliant!!',
-    hint: 'Glove tap, white flash and cyan-blue dark aura',
-    trigger: {
-      kind: 'brilliant',
-      from: 'g1',
-      to: 'f3',
-      color: 'w',
-      piece: 'n',
-      targets: ['d4', 'h4'],
-      explanation: {
-        headline: 'A sound positional sacrifice',
-        body: 'The piece is offered to deflect the defender and open lines against the king. The initiative and active piece coordination are full compensation for the material.',
-      },
-    },
+    style,
+    from: 'f1',
+    to: 'b5',
+    color: 'w',
+    piece: 'b',
+    targets: ['c6', 'd7'],
+    explanation: BRILLIANT_EXPLANATION,
+  };
+}
+
+/** Sample moves for the "Play example" menu. Only the overlay is drawn. */
+export const SPECIAL_PREVIEWS: SpecialPreview[] = [
+  {
+    id: 'brilliant-aura',
+    kind: 'brilliant',
+    style: 'aura',
+    label: 'Brilliant · Dark Aura',
+    hint: 'Smoke ring, slow-motion jump and cyan sparks',
+    video: 'brilliant-fx.mp4',
+    trigger: brilliantTrigger('aura'),
   },
   {
+    id: 'brilliant-laser',
+    kind: 'brilliant',
+    style: 'laser',
+    label: 'Brilliant · Laser Tracer',
+    hint: 'A cyan orb shoots along a laser beam, like the reference video',
+    video: 'brilliant-laser-fx.mp4',
+    trigger: brilliantTrigger('laser'),
+  },
+  {
+    id: 'brilliant-lightning',
+    kind: 'brilliant',
+    style: 'lightning',
+    label: 'Brilliant · Lightning Strike',
+    hint: 'Cyan lightning bolts jump from the old square to the target',
+    video: 'brilliant-lightning-fx.mp4',
+    trigger: brilliantTrigger('lightning'),
+  },
+  {
+    id: 'brilliant-nova',
+    kind: 'brilliant',
+    style: 'nova',
+    label: 'Brilliant · Nova Shockwave',
+    hint: 'Bright star burst with expanding shockwaves at the target',
+    video: 'brilliant-nova-fx.mp4',
+    trigger: brilliantTrigger('nova'),
+  },
+  {
+    id: 'brilliant-phantom',
+    kind: 'brilliant',
+    style: 'phantom',
+    label: 'Brilliant · Phantom Trail',
+    hint: 'The piece glides and leaves glowing copies behind it',
+    video: 'brilliant-phantom-fx.mp4',
+    trigger: brilliantTrigger('phantom'),
+  },
+  {
+    id: 'blunder',
     kind: 'blunder',
     label: 'Blunder!!',
     hint: 'Glove slam, white flash, red dark aura and cracks',
+    video: 'blunder-fx.mp4',
     trigger: {
       kind: 'blunder',
       from: 'd1',
@@ -66,10 +130,7 @@ export const SPECIAL_PREVIEWS: {
       color: 'w',
       piece: 'q',
       targets: ['b5', 'f5'],
-      explanation: {
-        headline: 'A fatal tactical oversight',
-        body: 'The queen is left en prise and the king shelter is fatally weakened. The opponent wins material with tempo and the position collapses.',
-      },
+      explanation: BLUNDER_EXPLANATION,
     },
   },
 ];
@@ -339,7 +400,7 @@ function looseTargets(after: Chess, move: Move): string[] {
 
 /**
  * Pick the special animation for a graded move, or null for an ordinary move.
- * A brilliant move shows the gold brilliant FX. A blunder shows the red FX.
+ * A brilliant move shows the cyan FX. A blunder shows the red FX.
  * Both carry a short grandmaster-style reason.
  */
 export function pickSpecialAnimation(input: {

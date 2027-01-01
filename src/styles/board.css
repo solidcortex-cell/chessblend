@@ -109,18 +109,13 @@
 .cb-board-hero .cb-board { cursor: default; }
 
 /* ========================= SPECIAL MOVE ANIMATIONS ========================= */
-/* Choreography copied from the ChessFXs shorts:
-   1. Dark grey board, neon target square and arrow, white glove tap.
-   2. White piece flash cut-in, then a tilted 3D board catches a dark aura:
-      a wide black smoke ring around the lit square with cyan-blue (Chess.com
-      analysis Brilliant #1fb8a8) or red (analysis Blunder #e0524d) glow.
-   3. The board darkens. The moved piece jumps in slow motion from its old
-      square to the neon target square.
-   4. Colored alert frames pop on fork/loose targets, rings pulse on the
-      target square, then everything fades to black by 3.5 seconds.
-   The overlay sits inside the board, so it tilts and shakes with it. */
-.cb-board.is-special-brilliant { transform-origin: 50% 60%; animation: fx-board-brilliant 3.5s cubic-bezier(.2, .75, .25, 1) both; }
-.cb-board.is-special-blunder { transform-origin: 50% 58%; animation: fx-board-blunder 3.5s cubic-bezier(.2, .75, .25, 1) both; }
+/* Look taken from the first 10 seconds of the ChessFXs shorts: a flat
+   black-and-white board that never moves or tilts, neon glow on the moved
+   piece and on target squares, and a dark aura around the action. The white
+   piece flash cut-in, glove, title, targets and grandmaster reason stay.
+   Brilliant uses cyan-blue (Chess.com analysis #1fb8a8) and Blunder uses red
+   (analysis #e0524d). Every FX runs for exactly 3.5 seconds.
+   Five Brilliant looks can be previewed: aura, laser, lightning, nova, phantom. */
 
 .board-special {
   /* Same colour as QUALITY_MARKERS.brilliant in moveQuality.ts. */
@@ -146,15 +141,16 @@
   --fx-rgb-deep: 123, 26, 23;
 }
 
-/* Dark cover. It starts grey with heavy black corners, opens a little for the
-   lit tiles, darkens for the slow-motion jump, then opens for the targets. */
+/* The board turns black-and-white but never moves. Only the dark spotlight
+   grows around the action. The overlay sits above the board, so its colors
+   stay bright. */
+.cb-board.is-special { animation: fx-grayscale 3.5s ease both; }
 .fx-shade {
   position: absolute; inset: -8%;
   background:
-    radial-gradient(circle at var(--fx-x) var(--fx-y), rgba(0, 0, 0, 0) 0 6%, rgba(0, 0, 0, 0.34) 26%, rgba(0, 0, 0, 0.86) 56%, rgba(0, 0, 0, 0.99) 100%),
-    linear-gradient(180deg, rgba(2, 4, 8, 0.58), rgba(0, 0, 0, 0.78));
-  backdrop-filter: grayscale(1) brightness(0.7) contrast(1.08);
-  animation: fx-shade 3.5s ease both;
+    radial-gradient(circle at var(--fx-x) var(--fx-y), rgba(0, 0, 0, 0) 0 12%, rgba(0, 0, 0, 0.2) 30%, rgba(0, 0, 0, 0.72) 56%, rgba(0, 0, 0, 0.97) 100%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.66));
+  animation: fx-shade-dark 3.5s ease both;
 }
 
 /* Wide dark smoke aura around the lit square. It sits above the tile glow so
@@ -310,6 +306,68 @@
 .fx-cracks { position: absolute; inset: 3.5714%; width: 92.8572%; height: 92.8572%; overflow: visible; z-index: 2; }
 .fx-cracks polyline { fill: none; stroke: var(--fx-bright); stroke-width: 0.1; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 7; stroke-dashoffset: 7; opacity: 0; filter: drop-shadow(0 0 0.08px var(--fx-main)) drop-shadow(0 0 0.22px var(--fx-deep)); animation: fx-crack 3.5s ease both; }
 
+/* Only the active look shows its own extras. */
+.fx-style-laser .fx-aura, .fx-style-lightning .fx-aura, .fx-style-nova .fx-aura, .fx-style-phantom .fx-aura,
+.fx-style-laser .fx-fire-bloom, .fx-style-lightning .fx-fire-bloom, .fx-style-nova .fx-fire-bloom, .fx-style-phantom .fx-fire-bloom,
+.fx-style-laser .fx-tiles, .fx-style-lightning .fx-tiles, .fx-style-nova .fx-tiles, .fx-style-phantom .fx-tiles,
+.fx-style-laser .fx-flame-edge, .fx-style-lightning .fx-flame-edge, .fx-style-nova .fx-flame-edge, .fx-style-phantom .fx-flame-edge,
+.fx-style-laser .fx-board-embers, .fx-style-lightning .fx-board-embers, .fx-style-nova .fx-board-embers, .fx-style-phantom .fx-board-embers,
+.fx-style-laser .fx-heat, .fx-style-lightning .fx-heat, .fx-style-phantom .fx-heat,
+.fx-style-laser .fx-halo, .fx-style-lightning .fx-halo, .fx-style-nova .fx-halo, .fx-style-phantom .fx-halo,
+.fx-style-laser .fx-embers, .fx-style-phantom .fx-embers,
+.fx-style-laser .fx-trail, .fx-style-lightning .fx-trail, .fx-style-nova .fx-trail { display: none; }
+.fx-style-phantom .fx-trail polygon { display: none; }
+
+/* Laser Tracer: a cyan beam and a glowing orb, like the reference short. */
+.fx-laser { position: absolute; inset: 3.5714%; width: 92.8572%; height: 92.8572%; z-index: 2; overflow: visible; }
+.fx-laser line { fill: none; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.fx-laser .laser-glow { stroke: rgba(var(--fx-rgb), 0.6); stroke-width: 0.95; filter: blur(0.2cqw); animation: fx-laser-glow 3.5s ease both; }
+.fx-laser .laser-core { stroke: var(--fx-bright); stroke-width: 0.2; filter: drop-shadow(0 0 0.16px var(--fx-main)); animation: fx-laser-core 3.5s ease both; }
+.fx-orb {
+  position: absolute; left: var(--from-x); top: var(--from-y); width: 2.4cqw; height: 2.4cqw; margin: -1.2cqw 0 0 -1.2cqw; z-index: 4; border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 26%, var(--fx-bright) 42%, rgba(var(--fx-rgb), 0.6) 64%, transparent 74%);
+  box-shadow: 0 0 1.5cqw var(--fx-bright), 0 0 3.4cqw var(--fx-main); opacity: 0; animation: fx-orb 3.5s ease both;
+}
+.fx-style-laser .fx-jumper { animation-name: fx-dash-laser; }
+
+/* Lightning Strike: jagged cyan bolts jump from the old square to the target. */
+.fx-bolts { position: absolute; inset: 3.5714%; width: 92.8572%; height: 92.8572%; z-index: 3; overflow: visible; }
+.fx-bolts polyline { fill: none; stroke: var(--fx-bright); stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; filter: drop-shadow(0 0 0.18px var(--fx-main)) drop-shadow(0 0 0.42px rgba(var(--fx-rgb), 0.8)); animation: fx-bolt 3.5s linear both; }
+.fx-bolts .b-main { stroke-width: 0.2; }
+.fx-bolts .b-branch { stroke-width: 0.12; animation-delay: 0.06s; }
+.fx-bolts .b-branch-2 { animation-delay: 0.12s; }
+.fx-style-lightning .fx-jumper { animation-name: fx-zap-jump; }
+
+/* Nova Shockwave: a bright core, expanding rings and rotating rays. */
+.fx-nova { position: absolute; width: 0; height: 0; z-index: 5; }
+.fx-nova-core {
+  position: absolute; left: 0; top: 0; width: 15cqw; height: 15cqw; margin: -7.5cqw 0 0 -7.5cqw; border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 14%, var(--fx-bright) 28%, rgba(var(--fx-rgb), 0.6) 52%, transparent 72%);
+  filter: blur(0.2cqw); opacity: 0; animation: fx-nova-core 3.5s ease both;
+}
+.fx-nova-ring {
+  position: absolute; left: 0; top: 0; width: 15cqw; height: 15cqw; margin: -7.5cqw 0 0 -7.5cqw; border-radius: 50%;
+  border: 0.48cqw solid rgba(var(--fx-bright), 0.96); box-shadow: 0 0 1.6cqw var(--fx-main), inset 0 0 1cqw rgba(var(--fx-rgb), 0.4);
+  opacity: 0; animation: fx-nova-ring 3.5s ease-out both;
+}
+.fx-nova-ring.r2 { animation-delay: 0.08s; }
+.fx-nova-ring.r3 { animation-delay: 0.16s; }
+.fx-nova b {
+  position: absolute; left: -0.16cqw; top: -13cqw; width: 0.32cqw; height: 9cqw; border-radius: 99px;
+  background: linear-gradient(to top, rgba(var(--fx-rgb), 0), var(--fx-bright)); box-shadow: 0 0 0.8cqw var(--fx-main);
+  transform-origin: 50% 13cqw; opacity: 0; animation: fx-nova-ray 3.5s ease-out both;
+}
+.fx-style-nova .fx-jumper { animation-name: fx-nova-jump; }
+
+/* Phantom Trail: the piece glides and leaves glowing copies behind it. */
+.fx-ghost {
+  position: absolute; width: 13.5%; height: 13.5%; margin: -6.75% 0 0 -6.75%; z-index: 3; opacity: 0; pointer-events: none;
+  animation: fx-ghost 0.72s ease-out both; animation-delay: var(--delay, 0.8s);
+}
+.fx-ghost .cb-piece-svg { filter: brightness(0) invert(1) drop-shadow(0 0 0.55cqw var(--fx-rgb)); opacity: 0.82; }
+.fx-style-phantom .fx-jumper { animation-name: fx-phantom-glide; }
+.fx-style-phantom .fx-trail line { stroke-width: 0.11; animation-name: fx-phantom-trail; }
+
 /* White piece flash cut-in between the glove tap and the lit board. */
 .fx-flash {
   position: absolute; left: 36%; top: 39%; width: 38%; height: 38%; margin: -19% 0 0 -19%; z-index: 3;
@@ -370,49 +428,150 @@
 
 @keyframes fx-out { 0%, 92% { opacity: 1; } 98%, 100% { opacity: 0; } }
 
-@keyframes fx-board-brilliant {
-  0% { transform: perspective(1400px) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1.01); }
-  8% { transform: perspective(1400px) rotateX(1deg) rotateY(0deg) rotateZ(-0.5deg) scale(1.02); }
-  14% { transform: perspective(1400px) rotateX(8deg) rotateY(-4deg) rotateZ(-2deg) scale(1.02); }
-  24% { transform: perspective(1400px) rotateX(19deg) rotateY(-9deg) rotateZ(-4deg) scale(0.92) translateY(1.5%); }
-  46% { transform: perspective(1400px) rotateX(18deg) rotateY(-10deg) rotateZ(-4.5deg) scale(0.93) translateY(1.2%); }
-  52% { transform: perspective(1400px) rotateX(21deg) rotateY(-8deg) rotateZ(-5deg) scale(0.895) translateY(2%); }
-  66% { transform: perspective(1400px) rotateX(20deg) rotateY(-9deg) rotateZ(-4.5deg) scale(0.91) translateY(1.6%); }
-  82% { transform: perspective(1400px) rotateX(18deg) rotateY(-9deg) rotateZ(-4deg) scale(0.92) translateY(1.5%); }
-  90% { transform: perspective(1400px) rotateX(18deg) rotateY(-9deg) rotateZ(-4deg) scale(0.92) translateY(1.5%); }
-  100% { transform: perspective(1400px) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1); }
+@keyframes fx-grayscale {
+  0%, 92% { filter: grayscale(1) contrast(1.24) brightness(0.96); }
+  100% { filter: grayscale(0) contrast(1) brightness(1); }
 }
 
-@keyframes fx-board-blunder {
-  0% { transform: perspective(1400px) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1.01); }
-  8% { transform: perspective(1400px) rotateX(2deg) rotateY(1deg) rotateZ(0.5deg) scale(1.02); }
-  14% { transform: perspective(1400px) rotateX(10deg) rotateY(4deg) rotateZ(2deg) scale(1.01) translate(-1%, 0.5%); }
-  19% { transform: perspective(1400px) rotateX(15deg) rotateY(7deg) rotateZ(-2deg) scale(0.95) translate(1%, 0.8%); }
-  24% { transform: perspective(1400px) rotateX(21deg) rotateY(8deg) rotateZ(3deg) scale(0.9) translate(-0.8%, 1.8%); }
-  32% { transform: perspective(1400px) rotateX(19deg) rotateY(7deg) rotateZ(-2deg) scale(0.915) translate(0.7%, 1.4%); }
-  46% { transform: perspective(1400px) rotateX(19deg) rotateY(8deg) rotateZ(1.5deg) scale(0.91) translate(-0.4%, 1.6%); }
-  52% { transform: perspective(1400px) rotateX(21deg) rotateY(8deg) rotateZ(-3deg) scale(0.895) translate(0.8%, 1.8%); }
-  58% { transform: perspective(1400px) rotateX(20deg) rotateY(8deg) rotateZ(2.5deg) scale(0.9) translate(-0.9%, 1.6%); }
-  64% { transform: perspective(1400px) rotateX(20deg) rotateY(8deg) rotateZ(-2deg) scale(0.91) translate(0.8%, 1.5%); }
-  70% { transform: perspective(1400px) rotateX(21deg) rotateY(8deg) rotateZ(2.5deg) scale(0.9) translate(-0.7%, 1.8%); }
-  76% { transform: perspective(1400px) rotateX(19deg) rotateY(8deg) rotateZ(-1.5deg) scale(0.915) translate(0.5%, 1.5%); }
-  88% { transform: perspective(1400px) rotateX(19deg) rotateY(8deg) rotateZ(-1deg) scale(0.91) translate(0, 1.5%); }
-  100% { transform: perspective(1400px) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1); }
+@keyframes fx-shade-dark {
+  0% { opacity: 0.4; }
+  8% { opacity: 0.34; }
+  14% { opacity: 0.3; }
+  22% { opacity: 0.3; }
+  34% { opacity: 0.58; }
+  46% { opacity: 0.78; }
+  54% { opacity: 0.86; }
+  70% { opacity: 0.8; }
+  82% { opacity: 0.7; }
+  90% { opacity: 0.6; }
+  100% { opacity: 0; }
 }
 
-@keyframes fx-shade {
-  0% { opacity: 0.86; backdrop-filter: grayscale(1) brightness(0.58) contrast(1.08); }
-  8% { opacity: 0.84; backdrop-filter: grayscale(1) brightness(0.64) contrast(1.08); }
-  14% { opacity: 0.7; backdrop-filter: grayscale(1) brightness(0.76) contrast(1.08); }
-  22% { opacity: 0.46; backdrop-filter: grayscale(1) brightness(0.82) contrast(1.08); }
-  38% { opacity: 0.44; backdrop-filter: grayscale(1) brightness(0.84) contrast(1.08); }
-  48% { opacity: 0.58; backdrop-filter: grayscale(1) brightness(0.8) contrast(1.08); }
-  54% { opacity: 0.88; backdrop-filter: grayscale(1) brightness(0.64) contrast(1.1); }
-  62% { opacity: 0.92; backdrop-filter: grayscale(1) brightness(0.58) contrast(1.1); }
-  72% { opacity: 0.86; backdrop-filter: grayscale(1) brightness(0.72) contrast(1.08); }
-  82% { opacity: 0.68; backdrop-filter: grayscale(1) brightness(0.86) contrast(1.06); }
-  90% { opacity: 0.64; backdrop-filter: grayscale(1) brightness(0.86) contrast(1.06); }
-  100% { opacity: 0; backdrop-filter: grayscale(0) brightness(1) contrast(1); }
+@keyframes fx-laser-glow {
+  0%, 22% { opacity: 0; stroke-dashoffset: 1; }
+  26% { opacity: 1; stroke-dashoffset: 0; }
+  38% { opacity: 0.9; }
+  46% { opacity: 0.55; }
+  54% { opacity: 0.95; }
+  66% { opacity: 0.5; }
+  78% { opacity: 0.9; }
+  90% { opacity: 0.6; }
+  94%, 100% { opacity: 0; stroke-dashoffset: 0; }
+}
+
+@keyframes fx-laser-core {
+  0%, 22% { opacity: 0; stroke-dashoffset: 1; }
+  25% { opacity: 1; stroke-dashoffset: 0; }
+  36% { opacity: 1; }
+  44% { opacity: 0.65; }
+  52% { opacity: 1; }
+  64% { opacity: 0.6; }
+  76% { opacity: 0.95; }
+  90% { opacity: 0.7; }
+  94%, 100% { opacity: 0; stroke-dashoffset: 0; }
+}
+
+@keyframes fx-orb {
+  0%, 22% { left: var(--from-x); top: var(--from-y); opacity: 0; transform: scale(0.5); }
+  24% { left: var(--from-x); top: var(--from-y); opacity: 1; transform: scale(1.1); }
+  34% { left: var(--to-x); top: var(--to-y); opacity: 1; transform: scale(1); }
+  40% { transform: scale(1.35); }
+  46% { transform: scale(0.95); }
+  54% { transform: scale(1.25); }
+  66% { transform: scale(1); }
+  80% { transform: scale(1.18); }
+  92% { opacity: 1; transform: scale(1); }
+  100% { left: var(--to-x); top: var(--to-y); opacity: 0; transform: scale(0.8); }
+}
+
+@keyframes fx-dash-laser {
+  0%, 23% { left: var(--from-x); top: var(--from-y); opacity: 0; transform: scale(1.34) rotate(-8deg); }
+  26% { left: var(--from-x); top: var(--from-y); opacity: 1; transform: scale(1.62) rotate(-10deg); }
+  34% { left: var(--to-x); top: var(--to-y); opacity: 1; transform: scale(1.42) rotate(2deg); }
+  38% { left: var(--to-x); top: var(--to-y); transform: scale(1.28) rotate(-2deg); }
+  44%, 90% { left: var(--to-x); top: var(--to-y); opacity: 1; transform: scale(1.24) rotate(0deg); }
+  94%, 100% { left: var(--to-x); top: var(--to-y); opacity: 0; transform: scale(1.3) rotate(0deg); }
+}
+
+@keyframes fx-bolt {
+  0%, 24% { opacity: 0; stroke-dashoffset: 1; }
+  26% { opacity: 1; stroke-dashoffset: 0; }
+  30% { opacity: 0.35; }
+  33% { opacity: 1; }
+  38% { opacity: 0.45; }
+  42% { opacity: 0.95; }
+  48% { opacity: 0.3; }
+  56% { opacity: 0.8; }
+  64% { opacity: 0.25; }
+  74%, 96% { opacity: 0; stroke-dashoffset: 0; }
+  100% { opacity: 0; stroke-dashoffset: 0; }
+}
+
+@keyframes fx-zap-jump {
+  0%, 23% { left: var(--from-x); top: var(--from-y); opacity: 0; transform: scale(1.34) rotate(-8deg); }
+  26% { left: var(--from-x); top: var(--from-y); opacity: 1; transform: scale(1.6) rotate(-11deg); }
+  28% { left: calc(var(--from-x) + 0.5%); top: var(--from-y); transform: scale(1.56) rotate(-5deg); }
+  30% { left: calc(var(--from-x) - 0.4%); top: var(--from-y); transform: scale(1.6) rotate(-13deg); }
+  32% { left: var(--from-x); top: var(--from-y); opacity: 0.15; transform: scale(1.5) rotate(-8deg); }
+  34% { left: var(--to-x); top: var(--to-y); opacity: 1; transform: scale(1.52) rotate(5deg); }
+  37% { left: var(--to-x); top: var(--to-y); transform: scale(1.34) rotate(-3deg); }
+  41%, 90% { left: var(--to-x); top: var(--to-y); opacity: 1; transform: scale(1.26) rotate(0deg); }
+  94%, 100% { left: var(--to-x); top: var(--to-y); opacity: 0; transform: scale(1.3) rotate(0deg); }
+}
+
+@keyframes fx-nova-core {
+  0%, 40% { opacity: 0; transform: scale(0.2); }
+  44% { opacity: 1; transform: scale(1.2); }
+  50% { opacity: 0.95; transform: scale(1); }
+  62% { opacity: 0.55; transform: scale(1.35); }
+  78%, 100% { opacity: 0; transform: scale(1.5); }
+}
+
+@keyframes fx-nova-ring {
+  0%, 42% { opacity: 0; transform: scale(0.2); }
+  46% { opacity: 1; transform: scale(0.7); }
+  62% { opacity: 0.8; transform: scale(1.9); }
+  80%, 100% { opacity: 0; transform: scale(2.9); }
+}
+
+@keyframes fx-nova-ray {
+  0%, 42% { opacity: 0; transform: rotate(var(--a)) scaleY(0.15); }
+  46% { opacity: 0.95; transform: rotate(var(--a)) scaleY(0.9); }
+  60% { opacity: 0.75; transform: rotate(calc(var(--a) + 10deg)) scaleY(1.15); }
+  80%, 100% { opacity: 0; transform: rotate(calc(var(--a) + 18deg)) scaleY(1.35); }
+}
+
+@keyframes fx-nova-jump {
+  0%, 22% { left: var(--from-x); top: var(--from-y); opacity: 0; transform: scale(1.3) rotate(-8deg); }
+  26% { left: var(--from-x); top: var(--from-y); opacity: 1; transform: scale(1.55) rotate(-10deg); }
+  34% { left: var(--mid-x); top: calc(var(--mid-y) - 6%); opacity: 1; transform: scale(1.95) rotate(4deg); }
+  40% { left: var(--mid-x); top: calc(var(--mid-y) - 5%); opacity: 1; transform: scale(2.05) rotate(8deg); }
+  46% { left: var(--to-x); top: var(--to-y); opacity: 1; transform: scale(1.55) rotate(0deg); }
+  50% { left: var(--to-x); top: var(--to-y); transform: scale(1.36) rotate(-2deg); }
+  55%, 90% { left: var(--to-x); top: var(--to-y); opacity: 1; transform: scale(1.28) rotate(0deg); }
+  94%, 100% { left: var(--to-x); top: var(--to-y); opacity: 0; transform: scale(1.34) rotate(0deg); }
+}
+
+@keyframes fx-phantom-glide {
+  0%, 18% { left: var(--from-x); top: var(--from-y); opacity: 0; transform: scale(1.2) rotate(-7deg); }
+  22% { left: var(--from-x); top: var(--from-y); opacity: 1; transform: scale(1.45) rotate(-8deg); }
+  34% { left: var(--mid-x); top: var(--mid-y); opacity: 1; transform: scale(1.56) rotate(4deg); }
+  48% { left: var(--to-x); top: var(--to-y); opacity: 1; transform: scale(1.34) rotate(0deg); }
+  52%, 90% { left: var(--to-x); top: var(--to-y); opacity: 1; transform: scale(1.28) rotate(0deg); }
+  94%, 100% { left: var(--to-x); top: var(--to-y); opacity: 0; transform: scale(1.32) rotate(0deg); }
+}
+
+@keyframes fx-ghost {
+  0% { opacity: 0; transform: scale(1.38) rotate(1deg); }
+  22% { opacity: 0.85; transform: scale(1.34) rotate(0deg); }
+  100% { opacity: 0; transform: scale(1.05); }
+}
+
+@keyframes fx-phantom-trail {
+  0%, 19% { opacity: 0; }
+  24% { opacity: 0.85; }
+  46% { opacity: 0.55; }
+  56%, 100% { opacity: 0; }
 }
 
 @keyframes fx-aura {
@@ -622,6 +781,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .cb-board { transition: none; }
-  .cb-board.is-special { transform: none !important; animation: none !important; }
+  .cb-board.is-special { transform: none !important; filter: none !important; animation: none !important; }
   .board-special { display: none; }
 }

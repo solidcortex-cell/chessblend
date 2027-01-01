@@ -634,7 +634,6 @@ export function Board({
           </span>
         )}
 
-          {specialAnimation && <BoardSpecialFx animation={specialAnimation} orientation={orientation} />}
         </div>
 
         {coordinates && (
@@ -654,6 +653,8 @@ export function Board({
           </div>
         )}
       </div>
+
+      {specialAnimation && <BoardSpecialFx animation={specialAnimation} orientation={orientation} />}
 
       {ghost &&
         typeof document !== 'undefined' &&

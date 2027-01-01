@@ -4,7 +4,6 @@ import { playBlunderMove, playBrilliantMove } from '../lib/sounds';
 import {
   SPECIAL_PREVIEWS,
   type SpecialAnimation,
-  type SpecialAnimationKind,
   type SpecialAnimationTrigger,
 } from '../lib/specialAnimations';
 import { Button } from './ui';
@@ -20,7 +19,7 @@ export interface SpecialAnimationsApi {
   triggerSpecialAnimation: (next: SpecialAnimationTrigger) => void;
   clearSpecialAnimation: () => void;
   cancelPreview: () => void;
-  playPreview: (kind: SpecialAnimationKind) => void;
+  playPreview: (previewId: string) => void;
   stopPreview: () => void;
 }
 
@@ -73,8 +72,8 @@ export function useSpecialAnimations(sound: boolean): SpecialAnimationsApi {
   );
 
   const playPreview = useCallback(
-    (kind: SpecialAnimationKind) => {
-      const item = SPECIAL_PREVIEWS.find((entry) => entry.kind === kind);
+    (previewId: string) => {
+      const item = SPECIAL_PREVIEWS.find((entry) => entry.id === previewId);
       if (!item) return;
       setSpecialAnimations(true);
       triggerSpecialAnimation(item.trigger);
@@ -125,11 +124,13 @@ export function SpecialAnimationsControl({
   specialAnimations: boolean;
   onToggleSpecialAnimations: () => void;
   exampleStatus: string | null;
-  onPlayExample: (kind: SpecialAnimationKind) => void;
+  onPlayExample: (previewId: string) => void;
   onStopExample: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const brilliantPreviews = SPECIAL_PREVIEWS.filter((item) => item.kind === 'brilliant');
+  const blunderPreviews = SPECIAL_PREVIEWS.filter((item) => item.kind === 'blunder');
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -185,15 +186,32 @@ export function SpecialAnimationsControl({
         </Button>
         {menuOpen && !exampleStatus && (
           <div className="special-play-menu" role="menu" aria-label="Special animation examples">
-            {SPECIAL_PREVIEWS.map((item) => (
+            <span className="special-play-heading">Brilliant FX · pick your favourite</span>
+            {brilliantPreviews.map((item) => (
               <button
-                key={item.kind}
+                key={item.id}
                 type="button"
                 role="menuitem"
                 className="special-play-item"
                 onClick={() => {
                   setMenuOpen(false);
-                  onPlayExample(item.kind);
+                  onPlayExample(item.id);
+                }}
+              >
+                <strong>{item.label}</strong>
+                <span>{item.hint}</span>
+              </button>
+            ))}
+            <span className="special-play-heading">Blunder</span>
+            {blunderPreviews.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="menuitem"
+                className="special-play-item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onPlayExample(item.id);
                 }}
               >
                 <strong>{item.label}</strong>
@@ -201,12 +219,12 @@ export function SpecialAnimationsControl({
               </button>
             ))}
             <div className="special-play-downloads">
-              <a href="./fx/brilliant-fx.mp4" download="brilliant-fx.mp4">
-                Download Brilliant video (MP4)
-              </a>
-              <a href="./fx/blunder-fx.mp4" download="blunder-fx.mp4">
-                Download Blunder video (MP4)
-              </a>
+              <span className="special-play-heading">Download videos (MP4)</span>
+              {SPECIAL_PREVIEWS.map((item) => (
+                <a key={item.id} href={`./fx/${item.video}`} download={item.video}>
+                  {item.label}
+                </a>
+              ))}
             </div>
           </div>
         )}
