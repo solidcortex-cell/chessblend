@@ -8,11 +8,11 @@ import {
   type Termination,
 } from '../types';
 import type { ActiveGame } from './activeGames';
-import { moveAccuracy } from './analysis';
+import { recklessAccuracy } from './analysis';
 import { buildBlendData, summarizeBlendElo } from './blend';
 import { chooseBotMove, type BotMoveRequest } from './bot';
 import { START_FEN, describeGameOver, moveToUci, uciToMove } from './chess';
-import { getStockfish } from './engine';
+import { getReckless } from './engine';
 import { explainMove } from './explain';
 import type { HistoryGame, HistoryArenaSide } from './gameHistory';
 import { buildLegendBook } from './legends';
@@ -226,7 +226,7 @@ const defaultGradeMove: ArenaMoveGrader = async (input) => {
     san: input.san,
     uci: input.uci,
     ply: input.ply,
-    evaluate: (fen, depth) => getStockfish().evaluate(fen, depth),
+    evaluate: (fen, depth) => getReckless().evaluate(fen, depth),
     depth: GRADE_DEPTH,
   });
   const cls = liveQualityClass({
@@ -238,7 +238,7 @@ const defaultGradeMove: ArenaMoveGrader = async (input) => {
   });
   const marker = qualityMarkerFor(cls);
   return {
-    accuracy: moveAccuracy(exp.evalBefore, exp.evalAfter),
+    accuracy: recklessAccuracy(exp.evalBefore, exp.evalAfter, exp.isBest),
     cls,
     badge: marker ? { label: marker.label, color: marker.color } : null,
   };

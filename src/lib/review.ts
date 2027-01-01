@@ -1,7 +1,7 @@
 import { Chess, type Move, type Square } from 'chess.js';
 import type { Color, GameAnalysis, GamePhase, MoveAssessment } from '../types';
 import type { BlendBook } from './blend';
-import { GAME_PHASES, PHASE_LABEL, acplToElo, moveAccuracy } from './analysis';
+import { GAME_PHASES, PHASE_LABEL, acplToElo, recklessAccuracy } from './analysis';
 import { PIECE_VALUES, normalizeFenKey, phaseForPly, replayMoves, seeGain, uciToMove } from './chess';
 import { moveLabel } from './explain';
 import { isKnownOpeningPosition } from './openings';
@@ -388,7 +388,7 @@ export function buildGameReview(input: {
     const openingMoves = player.filter((a) => a.ply < 20);
     const openingErrors = openingMoves.filter((a) => a.cls === 'blunder' || a.cls === 'mistake').length;
     if (openingMoves.length >= 4 && openingErrors === 0) strengths.push(`Clean opening: no mistakes or blunders in your first ${openingMoves.length} moves.`);
-    if (counts.best >= 3) strengths.push(`You matched Stockfish first choice ${counts.best} time${counts.best === 1 ? '' : 's'}.`);
+    if (counts.best >= 3) strengths.push(`You matched Reckless first choice ${counts.best} time${counts.best === 1 ? '' : 's'}.`);
     if (counts.brilliant > 0) strengths.push(`Brilliancy: ${playerItems.find((i) => i.cls === 'brilliant')?.moveLabel} was a sound sacrifice.`);
     const lastMoves = player.slice(-Math.min(8, n));
     if (n >= 16 && lastMoves.length >= 4) {
@@ -418,7 +418,7 @@ export function buildGameReview(input: {
     }
     const midErrors = player.filter((a) => a.ply >= 20 && a.ply < movesSan.length - 14 && (a.cls === 'blunder' || a.cls === 'mistake')).length;
     if (midErrors >= 2) weaknesses.push(`${midErrors} of your serious errors came in the middlegame (moves 11 to ${Math.max(11, totalMoves - 7)}).`);
-    if (weaknesses.length === 0) weaknesses.push('No clear weaknesses: almost every move stayed close to Stockfish best.');
+    if (weaknesses.length === 0) weaknesses.push('No clear weaknesses: almost every move stayed close to Reckless best.');
   }
 
   /* Crucial moments: biggest swings by either side */
@@ -548,7 +548,7 @@ function phaseImprovements(input: {
   }
   if (phase === 'opening') {
     if (mistakes.length) {
-      out.push(`Review this opening line${opening ? ` (${opening})` : ''}. Learn the ideas, not only the moves. Replay the first position where you left Stockfish’s top choice.`);
+      out.push(`Review this opening line${opening ? ` (${opening})` : ''}. Learn the ideas, not only the moves. Replay the first position where you left Reckless’s top choice.`);
     } else {
       out.push('Keep this opening line in your repertoire: no mistakes in this part.');
     }
@@ -584,7 +584,7 @@ function phaseStrengths(input: {
   const brilliant = goodItems.find((item) => item.cls === 'brilliant');
   if (brilliant) out.push(`Brilliancy: ${brilliant.moveLabel} was a sound sacrifice.`);
   const bestCount = goodItems.filter((item) => item.cls === 'best').length;
-  if (bestCount >= 2) out.push(`Matched Stockfish first choice ${bestCount} times.`);
+  if (bestCount >= 2) out.push(`Matched Reckless first choice ${bestCount} times.`);
   const bookCount = goodItems.filter((item) => item.cls === 'book').length;
   if (phase === 'opening' && bookCount >= 2) out.push(`${bookCount} moves followed known opening theory.`);
   if (mistakes.length === 0 && moves >= 2) out.push('No inaccuracies, mistakes or blunders in this part.');
@@ -627,7 +627,7 @@ export function buildDeepReview(input: {
     const moves = assessments.length;
     const acpl = moves ? assessments.reduce((sum, a) => sum + a.cpl, 0) / moves : null;
     const accuracy = moves
-      ? assessments.reduce((sum, a) => sum + moveAccuracy(a.evalBefore, a.evalAfter), 0) / moves
+      ? assessments.reduce((sum, a) => sum + recklessAccuracy(a.evalBefore, a.evalAfter, a.cls === 'best'), 0) / moves
       : null;
     const elo = acpl !== null ? acplToElo(acpl) : null;
     const mistakes: DeepReviewMistake[] = items

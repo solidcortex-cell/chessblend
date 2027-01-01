@@ -8,7 +8,7 @@ export function AccuracyMeter({ accuracy, className = '' }: { accuracy: number |
   return (
     <span
       className={`accuracy-meter${value === null ? ' is-empty' : ''}${className ? ` ${className}` : ''}`}
-      title="Live accuracy from the moves played so far, using the same Stockfish formula as the game review"
+      title="Live accuracy from the moves played so far, using the same Reckless formula as the game review"
     >
       <span className="accuracy-meter-head">
         <Gauge size={12} aria-hidden="true" />

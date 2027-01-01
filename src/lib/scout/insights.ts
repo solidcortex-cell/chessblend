@@ -102,14 +102,14 @@ export function buildInsights(input: {
   if (classifiedMoves >= 20 && blunderRate !== null && blunderRate <= 0.03) {
     strengths.push({
       title: 'Rarely blunders',
-      detail: `Stockfish graded ${(blunderRate * 100).toFixed(1)}% of analyzed moves as blunders: ${blunders} of ${classifiedMoves} moves. A blunder loses more than 2.0 pawns of evaluation.`,
+      detail: `Reckless graded ${(blunderRate * 100).toFixed(1)}% of analyzed moves as blunders: ${blunders} of ${classifiedMoves} moves. A blunder loses more than 2.0 pawns of evaluation.`,
       tone: 'positive',
     });
   }
   if (brilliantMoves >= 2) {
     strengths.push({
       title: 'Finds sound sacrifices',
-      detail: `${brilliantMoves} brilliant moves in ${analyzedCount} analyzed games. Each is a sacrifice where Stockfish still rates the player as winning.`,
+      detail: `${brilliantMoves} brilliant moves in ${analyzedCount} analyzed games. Each is a sacrifice where Reckless still rates the player as winning.`,
       tone: 'positive',
     });
   }
@@ -138,7 +138,7 @@ export function buildInsights(input: {
   if (classifiedMoves >= 20 && blunderRate !== null && blunderRate >= 0.05) {
     weaknesses.push({
       title: 'Frequent blunders',
-      detail: `Stockfish graded ${(blunderRate * 100).toFixed(1)}% of analyzed moves as blunders (${blunders} of ${classifiedMoves}). There were also ${mistakes} mistake${mistakes === 1 ? '' : 's'} and ${inaccuracies} inaccurac${inaccuracies === 1 ? 'y' : 'ies'}.`,
+      detail: `Reckless graded ${(blunderRate * 100).toFixed(1)}% of analyzed moves as blunders (${blunders} of ${classifiedMoves}). There were also ${mistakes} mistake${mistakes === 1 ? '' : 's'} and ${inaccuracies} inaccurac${inaccuracies === 1 ? 'y' : 'ies'}.`,
       tone: 'negative',
     });
   }

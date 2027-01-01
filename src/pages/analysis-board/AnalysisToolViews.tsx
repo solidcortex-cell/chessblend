@@ -94,7 +94,7 @@ export function TacticsPlanView({ plan, onPlay }: { plan: TacticsPlan; onPlay: (
 
       {plan.engineMoves.length > 0 && (
         <section className="analysis-plan-section">
-          <h5>Top engine choices</h5>
+          <h5>Top engine moves</h5>
           <div className="analysis-line-list">
             {plan.engineMoves.map((candidate) => (
               <CandidateCard key={candidate.rank} candidate={candidate} showIdea onPlay={onPlay} />

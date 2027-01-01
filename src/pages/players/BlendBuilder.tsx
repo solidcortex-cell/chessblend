@@ -266,10 +266,10 @@ export function BlendBuilder({
                 <p>
                   {blendElo
                     ? blendElo.games > 0
-                      ? `Weighted mean of per-game performance from ${blendElo.games} analyzed game${blendElo.games === 1 ? '' : 's'} (of ${rawSelected} selected)${blendElo.source === 'legends' || blendElo.source === 'mixed' ? ' and historical player strength targets' : ''}, by slider share. Only Stockfish 19 move quality from the selected games is used; Chess.com and Lichess ratings are excluded, and dates are excluded.`
+                      ? `Weighted mean of per-game performance from ${blendElo.games} analyzed game${blendElo.games === 1 ? '' : 's'} (of ${rawSelected} selected)${blendElo.source === 'legends' || blendElo.source === 'mixed' ? ' and historical player strength targets' : ''}, by slider share. Only Reckless move quality from the selected games is used; Chess.com and Lichess ratings are excluded, and dates are excluded.`
                       : 'Weighted mean of historical player strength targets by slider share. Add analyzed account games to include measured Elo; site ratings are never used.'
                     : selectedCount
-                      ? 'No analyzed games in this blend yet. Stockfish analysis runs in the background and fills this estimate automatically.'
+                      ? 'No analyzed games in this blend yet. Reckless analysis runs in the background and fills this estimate automatically.'
                       : 'Add accounts, games or historical players first.'}
                 </p>
               </div>

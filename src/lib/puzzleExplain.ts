@@ -1,7 +1,7 @@
 import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js';
 import type { Color } from '../types';
 import { PIECE_VALUES, formatEval, kingSquare, seeGain, uciToMove } from './chess';
-import type { StockfishLine, StockfishResult } from './engine';
+import type { RecklessLine, RecklessResult } from './engine';
 import { CHESS_PRINCIPLE_LABEL, principleForMove } from './explain';
 import type { TrainerPuzzle } from './puzzleTrainer';
 import { buildThreatReport } from './threats';
@@ -365,7 +365,7 @@ export function explainPuzzle(
   };
 }
 
-function scoreText(line: StockfishLine, mover: Color): string {
+function scoreText(line: RecklessLine, mover: Color): string {
   if (typeof line.mate === 'number' && Number.isFinite(line.mate)) {
     if (line.mate > 0) return `a forced mate in ${line.mate}`;
     if (line.mate < 0) return `a forced mate for ${sideName(other(mover)).toLowerCase()} in ${Math.abs(line.mate)}`;
@@ -373,7 +373,7 @@ function scoreText(line: StockfishLine, mover: Color): string {
   return `${formatEval(line.cp)} for ${sideName(mover)}`;
 }
 
-function nextBestText(line: StockfishLine, mover: Color): string {
+function nextBestText(line: RecklessLine, mover: Color): string {
   if (typeof line.mate === 'number' && Number.isFinite(line.mate)) {
     if (line.mate > 0) return `also has a forced mate in ${line.mate}`;
     if (line.mate < 0) return `allows a forced mate for ${sideName(other(mover)).toLowerCase()} in ${Math.abs(line.mate)}`;
@@ -390,20 +390,20 @@ function moveSanAt(fen: string, uci: string): string | null {
 }
 
 /**
- * Turn a Stockfish MultiPV result for the puzzle position into one sentence
+ * Turn a Reckless MultiPV result for the puzzle position into one sentence
  * that checks the best-move claim. Returns null when the engine cannot confirm
  * the solution move.
  */
 export function engineVerdictText(
   puzzle: Pick<TrainerPuzzle, 'fen' | 'san' | 'solution'>,
-  result: StockfishResult,
+  result: RecklessResult,
   depth: number,
 ): string | null {
   const keyUci = puzzle.solution[0];
   const keySan = puzzle.san[0];
   if (!keyUci || !keySan || !result.lines.length) return null;
   const mover: Color = puzzle.fen.split(' ')[1] === 'b' ? 'b' : 'w';
-  const prefix = `Stockfish (depth ${depth})`;
+  const prefix = `Reckless (depth ${depth})`;
   const top = result.lines[0];
   if (top.pv[0] === keyUci) {
     const second = result.lines[1];

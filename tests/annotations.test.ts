@@ -88,7 +88,7 @@ describe('brilliant move explanation', () => {
     expect(explanation!.surface).toMatch(/gives check/i);
     expect(explanation!.why).toMatch(/gives up about 9 pawns/);
     expect(explanation!.why).toMatch(/sacrifice is sound/);
-    expect(explanation!.engine).toMatch(/Stockfish \(depth 8\)/);
+    expect(explanation!.engine).toMatch(/Reckless \(depth 8\)/);
     expect(explanation!.engine).toMatch(/White is winning/);
     expect(explanation!.seeSacrifice).toBeGreaterThanOrEqual(1);
   });

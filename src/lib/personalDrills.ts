@@ -111,7 +111,7 @@ function drillsFromGame(account: PlayerAccount, game: StoredGame): Candidate[] {
 
 /**
  * Turn stored, engine-analyzed player games into one-move "find the best move"
- * drills. Uses only the existing Stockfish analysis: candidates are legal best
+ * drills. Uses only the existing Reckless analysis: candidates are legal best
  * moves for positions before a mistake, blunder or missed win.
  */
 export function buildMistakeDrills(accounts: PlayerAccount[], limit = MAX_MISTAKE_DRILLS): TrainerPuzzle[] {

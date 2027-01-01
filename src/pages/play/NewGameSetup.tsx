@@ -203,7 +203,7 @@ export function NewGameSetup({
         </div>
         <div className="page-actions">
           <Badge tone="neutral">No game loaded</Badge>
-          <Badge tone="green"><Cpu size={13} /> Stockfish 19 · local</Badge>
+          <Badge tone="green"><Cpu size={13} /> Reckless · local</Badge>
         </div>
       </div>
 

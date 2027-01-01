@@ -2,9 +2,9 @@ import { Chess } from 'chess.js';
 import type { TimeClass } from '../types';
 import type { BlendBook, ThinkPhase } from './blend';
 import { clamp, normalizeFenKey, phaseForPly } from './chess';
-import { getMaia, getStockfish, type MaiaClient, type StockfishClient } from './engine';
+import { getMaia, getReckless, type MaiaClient, type RecklessClient } from './engine';
 
-export const BOT_MODE_LABEL = 'Maia-3 5M + Stockfish 19 + history blend';
+export const BOT_MODE_LABEL = 'Maia-3 5M + Reckless + history blend';
 
 export interface BookLookup {
   total: number;
@@ -38,7 +38,7 @@ export interface BotCandidateInput {
   san: string;
   /** Maia-3 policy probability for this legal move. */
   maiaProb: number;
-  /** Centipawn loss against Stockfish's best move; 0 when Stockfish is unavailable. */
+  /** Centipawn loss against Reckless's best move; 0 when Reckless is unavailable. */
   cpl: number;
   historyWeight: number;
   /** 0-1 attacking features of this move: capture, check and advanced pawn push. */
@@ -99,7 +99,7 @@ export function topBotMoves(decision: BlendDecision, chosenUci: string, limit = 
 }
 
 /**
- * One fixed quality profile for every bot. `cplCap` is the largest Stockfish
+ * One fixed quality profile for every bot. `cplCap` is the largest Reckless
  * centipawn loss allowed (unless every candidate is worse), `temperature`
  * controls how strongly engine loss is penalized, and `gamma` flattens or
  * sharpens Maia's policy. There are no difficulty offsets.
@@ -223,8 +223,8 @@ export function actualMaiaElo(baseElo: number): number {
   return clamp(Math.round(baseElo), 600, 2600);
 }
 
-/** One fixed Stockfish search setting for every bot move. */
-const BOT_STOCKFISH_SETTINGS = { depth: 8, multipv: 4 };
+/** One fixed Reckless search setting for every bot move. */
+const BOT_RECKLESS_SETTINGS = { depth: 8, multipv: 4 };
 
 export interface ThinkInput {
   legalCount: number;
@@ -289,13 +289,13 @@ export interface BotMoveRequest {
   rng?: () => number;
   signal?: AbortSignal;
   maia?: MaiaClient;
-  sf?: StockfishClient;
+  sf?: RecklessClient;
   onStage?: (stage: string) => void;
   /** Called as soon as the move weights are known, before the thinking pause. */
   onDecision?: (preview: BotDecisionPreview) => void;
 }
 
-export type BotEngineMode = 'maia+stockfish+history' | 'maia+history' | 'stockfish+history';
+export type BotEngineMode = 'maia+reckless+history' | 'maia+history' | 'reckless+history';
 
 export interface BotMoveResult {
   /** Position where the bot chose this move. */
@@ -344,11 +344,11 @@ function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-/** Choose one move using Maia-3, Stockfish, and the learned blended history. */
+/** Choose one move using Maia-3, Reckless, and the learned blended history. */
 export async function chooseBotMove(req: BotMoveRequest): Promise<BotMoveResult> {
   const started = Date.now();
   const maia = req.maia ?? getMaia();
-  const sf = req.sf ?? getStockfish();
+  const sf = req.sf ?? getReckless();
   const rng = req.rng ?? Math.random;
   const chess = new Chess(req.chess.fen());
   const legal = chess.moves({ verbose: true });
@@ -359,9 +359,9 @@ export async function chooseBotMove(req: BotMoveRequest): Promise<BotMoveResult>
   const phase = phaseForPly(fen, ply) as ThinkPhase;
   const bookLookup = lookupBook(req.book, fen, legalUcis);
   const maiaElo = actualMaiaElo(req.baseElo);
-  const { depth, multipv } = BOT_STOCKFISH_SETTINGS;
+  const { depth, multipv } = BOT_RECKLESS_SETTINGS;
 
-  req.onStage?.('Comparing Maia-3 predictions with Stockfish');
+  req.onStage?.('Comparing Maia-3 predictions with Reckless');
   const maiaPromise = maia
     .predict({
       fen,
@@ -383,15 +383,15 @@ export async function chooseBotMove(req: BotMoveRequest): Promise<BotMoveResult>
     throw Object.assign(new Error('Bot move cancelled.'), { name: 'AbortError' });
   }
   if (!maiaRes.ok && !sfRes.ok) {
-    throw new Error(`Both engines are unavailable. Maia: ${maiaRes.error.message}. Stockfish: ${sfRes.error.message}`);
+    throw new Error(`Both engines are unavailable. Maia: ${maiaRes.error.message}. Reckless: ${sfRes.error.message}`);
   }
   const warnings: string[] = [];
-  let mode: BotEngineMode = 'maia+stockfish+history';
+  let mode: BotEngineMode = 'maia+reckless+history';
   let maiaProb: Record<string, number> = {};
   if (maiaRes.ok) maiaProb = maiaRes.p;
   else {
-    warnings.push(`Maia-3 unavailable: ${maiaRes.error.message}. Using Stockfish quality with the history book.`);
-    mode = 'stockfish+history';
+    warnings.push(`Maia-3 unavailable: ${maiaRes.error.message}. Using Reckless quality with the history book.`);
+    mode = 'reckless+history';
   }
 
   const cplByUci = new Map<string, number>();
@@ -415,8 +415,8 @@ export async function chooseBotMove(req: BotMoveRequest): Promise<BotMoveResult>
     }
     if (lines.length >= 2) uncertaintyCp = clamp(lines[0].cp - lines[1].cp, 0, 400);
   } else {
-    warnings.push(`Stockfish unavailable: ${sfRes.error.message}. Quality filtering is off for this move.`);
-    mode = maiaRes.ok ? 'maia+history' : 'stockfish+history';
+    warnings.push(`Reckless unavailable: ${sfRes.error.message}. Quality filtering is off for this move.`);
+    mode = maiaRes.ok ? 'maia+history' : 'reckless+history';
     for (const uci of legalUcis) cplByUci.set(uci, 0);
   }
 

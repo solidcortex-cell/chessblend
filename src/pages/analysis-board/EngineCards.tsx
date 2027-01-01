@@ -38,7 +38,7 @@ export function ToolsCard({
     </Notice>
   ) : !engineReady || engineLoading ? (
     <div className="analysis-loading" role="status">
-      <LoaderCircle size={15} className="spin" /> Stockfish is checking this position at depth {depth}…
+      <LoaderCircle size={15} className="spin" /> Reckless is checking this position at depth {depth}…
     </div>
   ) : null;
 
@@ -46,8 +46,8 @@ export function ToolsCard({
     <Card className="analysis-tools-card">
       <CardHeader
         icon={<Lightbulb size={18} />}
-        title="Tools"
-        subtitle="They use the position shown on the board."
+        title="Study tools"
+        subtitle="Refutation finder and tactics planner for the position on the board."
       />
       <div className="analysis-collapsible-list">
         <section className={`analysis-collapsible${tool === 'refute' ? ' is-open' : ''}`}>

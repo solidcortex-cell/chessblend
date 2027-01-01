@@ -98,7 +98,7 @@ export interface WrappedColorSplit {
   /** Match score in this colour: win = 1, draw = 0.5. Null when no games. */
   scorePct: number | null;
   analyzedGames: number;
-  /** Mean per-game Stockfish accuracy, 0..100. Null when no analyzed games. */
+  /** Mean per-game Reckless accuracy, 0..100. Null when no analyzed games. */
   accuracy: number | null;
   /** Mean per-game average centipawn loss. Null when no analyzed games. */
   acpl: number | null;
@@ -193,7 +193,7 @@ function round1(value: number): number {
 
 /**
  * Find the most impressive recovery from a losing position in the analyzed
- * games. A recovery is a win (or a draw) after the player's Stockfish
+ * games. A recovery is a win (or a draw) after the player's Reckless
  * evaluation fell to at least 1.5 pawns below zero.
  */
 function findComeback(games: StoredGame[]): WrappedComeback | null {
@@ -550,7 +550,7 @@ function buildPerformance(games: StoredGame[], scout: ScoutData): WrappedPerform
   const methodology = hasAnalysis
     ? [
         'Results = your match score: win = 1, draw = 0.5, loss = 0. Scaled to 0–100 and given 22% weight.',
-        'Move accuracy = average per-game Stockfish accuracy using the Lichess accuracy formula. Given 22% weight.',
+        'Move accuracy = average per-game Reckless accuracy using the Lichess accuracy formula. Given 22% weight.',
         'Accuracy as White and as Black = average per-game accuracy in games with that colour. Each colour has 10% weight. If only one colour has analyzed games, that colour gets the full 20% colour weight.',
         'Blunder control = 100 − (6 × blunder % + 2 × mistake % + 0.5 × inaccuracy %) across your analyzed moves. Given 14% weight.',
         'Tactical play and endgame conversion rate are Player Insights style scores (0–100), with 12% and 10% weight. Endgame conversion = wins after reaching +2.00 / analyzed games that reached +2.00. Unanalyzed games are excluded.',

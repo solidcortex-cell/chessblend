@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildHint, buildTopMoves } from '../src/lib/topMoves';
-import type { StockfishLine } from '../src/lib/engine';
+import type { RecklessLine } from '../src/lib/engine';
 
-function line(multipv: number, cp: number, pv: string[], mate: number | null = null): StockfishLine {
+function line(multipv: number, cp: number, pv: string[], mate: number | null = null): RecklessLine {
   return { multipv, depth: 12, cp, mate, pv };
 }
 

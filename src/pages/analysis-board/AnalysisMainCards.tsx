@@ -37,30 +37,30 @@ export function TopMovesCard({
     <Card className="analysis-top-moves-card">
       <CardHeader
         icon={<Lightbulb size={18} />}
-        title="Top engine choices"
+        title="Top engine moves"
         subtitle={
           !engineOn
             ? 'Engine is off'
             : engineReady
-              ? `Stockfish 19 · depth ${depth} · ${sideName} to move`
-              : `Stockfish 19 · depth ${depth}`
+              ? `Reckless · depth ${depth} · ${sideName} to move`
+              : `Reckless · depth ${depth}`
         }
         action={<Badge tone={engineReady ? 'green' : 'neutral'}>{engineReady ? '3 lines' : engineOn ? 'Loading' : 'Off'}</Badge>}
       />
       {!engineOn ? (
-        <p className="analysis-muted">Turn the engine on to see the top 3 engine moves.</p>
+        <p className="analysis-muted">Turn the engine on to see the top engine moves.</p>
       ) : engineError ? (
         <Notice tone="error" icon={<TriangleAlert size={16} />}>
           <strong>Engine error:</strong> {engineError}
         </Notice>
       ) : !engineReady || engineLoading ? (
         <div className="analysis-loading" role="status">
-          <LoaderCircle size={15} className="spin" /> Stockfish is finding the top 3 moves at depth {depth}…
+          <LoaderCircle size={15} className="spin" /> Reckless is finding the top engine moves at depth {depth}…
         </div>
       ) : terminal ? (
         <p className="analysis-muted">Game over: {terminal}. There are no engine moves.</p>
       ) : topMoveInsights.length === 0 ? (
-        <p className="analysis-muted">Stockfish did not return a move for this position.</p>
+        <p className="analysis-muted">Reckless did not return a move for this position.</p>
       ) : (
         <ol className="analysis-engine-list">
           {topMoveInsights.map((candidate) => (
@@ -157,7 +157,7 @@ export function InsightsCard({
             </Notice>
           ) : !engineReady || engineLoading ? (
             <div className="analysis-loading" role="status">
-              <LoaderCircle size={15} className="spin" /> Stockfish is finding tactics at depth {depth}…
+              <LoaderCircle size={15} className="spin" /> Reckless is finding tactics at depth {depth}…
             </div>
           ) : tacticsReport ? (
             <>

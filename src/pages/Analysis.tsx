@@ -128,7 +128,7 @@ export function Analysis() {
           <div className="eyebrow">Background analysis</div>
           <h1 className="page-title">Accuracy &amp; Elo</h1>
           <p className="page-subtitle">
-            Stockfish 19 grades every imported game in a Web Worker. Estimated Elo comes only from move quality, and a held-out test measures how well the blend predicts real held-out moves.
+            Reckless grades every imported game in a Web Worker. Estimated Elo comes only from move quality, and a held-out test measures how well the blend predicts real held-out moves.
           </p>
         </div>
         <div className="page-actions">
@@ -141,7 +141,7 @@ export function Analysis() {
       <Card className="analysis-run-card">
         <CardHeader
           icon={<Activity size={18} />}
-          title="Stockfish game analysis"
+          title="Reckless game analysis"
           subtitle="Each position is evaluated at the chosen depth, in a local Web Worker. Progress is saved after every game."
           action={
             <div className="analysis-controls">
@@ -212,7 +212,7 @@ export function Analysis() {
                 height={10}
               />
               <div className="analysis-engine-line">
-                <span><i className="pulse-dot" /> Stockfish 19 Lite, local WASM</span>
+                <span><i className="pulse-dot" /> Reckless, local WASM</span>
                 <span>{DEPTH_INFO[depth]}</span>
               </div>
             </div>
@@ -234,7 +234,7 @@ export function Analysis() {
           />
           {!overall ? (
             <EmptyState icon={<Gauge size={24} />} title="No analyzed games yet" compact>
-              Start the background analysis above. The estimate appears once at least one game has been graded by Stockfish.
+              Start the background analysis above. The estimate appears once at least one game has been graded by Reckless.
             </EmptyState>
           ) : (
             <>
@@ -323,7 +323,7 @@ export function Analysis() {
                 </table>
               </div>
               <p className="method-note">
-                <strong>Method.</strong> Every player move gets a loss in centipawns (100 centipawns = 1 pawn): the Stockfish evaluation before the move minus the evaluation after it from the mover&apos;s view, floored at 0 and capped at 1,000 centipawns (10 pawns). The average loss per move is the mean over that player&apos;s moves. Per-game estimate = 2900 × e^(−average loss in centipawns / 100), rounded to the nearest 50 and clamped to 400–2900 (published curve: mouseslip.com/methodology). The account estimate is the arithmetic mean of per-game estimates. Opening Elo uses the first 10 moves (before ply 20) with at least 26 non-pawn material points; endgame Elo uses positions after 12 full moves (from ply 24) with 13 or fewer; other moves are middlegame. Forced mates use ±10,000 centipawns. Analysis depth affects the average loss, so compare estimates made at the same depth. {depthSet.length > 0 ? `Depths present in stored analyses: ${depthSet.join(', ')}.` : ''}
+                <strong>Method.</strong> Every player move gets a loss in centipawns (100 centipawns = 1 pawn): the Reckless evaluation before the move minus the evaluation after it from the mover&apos;s view, floored at 0 and capped at 1,000 centipawns (10 pawns). The average loss per move is the mean over that player&apos;s moves. Per-game estimate = 2900 × e^(−average loss in centipawns / 100), rounded to the nearest 50 and clamped to 400–2900 (published curve: mouseslip.com/methodology). The account estimate is the arithmetic mean of per-game estimates. Opening Elo uses the first 10 moves (before ply 20) with at least 26 non-pawn material points; endgame Elo uses positions after 12 full moves (from ply 24) with 13 or fewer; other moves are middlegame. Forced mates use ±10,000 centipawns. Analysis depth affects the average loss, so compare estimates made at the same depth. {depthSet.length > 0 ? `Depths present in stored analyses: ${depthSet.join(', ')}.` : ''}
               </p>
             </>
           )}
@@ -426,7 +426,7 @@ export function Analysis() {
                           <td className="num">{formatLogLoss(testResult.maiaLogLoss)}</td>
                         </tr>
                         <tr>
-                          <td><strong>History book + Maia-3</strong><span className="cell-sub">training-game book mixed into Maia policy, with no Stockfish quality filter</span></td>
+                          <td><strong>History book + Maia-3</strong><span className="cell-sub">training-game book mixed into Maia policy, with no Reckless quality filter</span></td>
                           <td className="num"><span className={testResult.blendTop1 >= testResult.maiaTop1 ? 'delta-up' : 'delta-down'}>{testResult.blendTop1.toFixed(1)}%</span></td>
                           <td className="num"><span className={testResult.blendTop3 >= testResult.maiaTop3 ? 'delta-up' : 'delta-down'}>{testResult.blendTop3.toFixed(1)}%</span></td>
                           <td className="num">{formatLogLoss(testResult.blendLogLoss)}</td>
@@ -437,7 +437,7 @@ export function Analysis() {
                   <div className="validation-kpis">
                     <Stat label="Book coverage" value={`${testResult.positions ? Math.round((testResult.bookCoverage / testResult.positions) * 100) : 0}%`} hint={`${testResult.bookCoverage} of ${testResult.positions} actual moves appeared in the training book at that exact position`} icon={<BookOpen size={16} />} />
                     <Stat label="Maia Elo input" value={testResult.maiaElo} hint={testResult.usedBaselineElo ? 'baseline 1500 used — no analyzed base Elo yet' : `blend base ${Math.round(testResult.baseElo)}`} icon={<Cpu size={16} />} />
-                    <Stat label="Test scope" value="Move prediction only" hint="No Stockfish quality filter, to isolate book + Maia prediction accuracy." icon={<Target size={16} />} />
+                    <Stat label="Test scope" value="Move prediction only" hint="No Reckless quality filter, to isolate book + Maia prediction accuracy." icon={<Target size={16} />} />
                   </div>
                   <p className="method-note">
                     <ShieldCheck size={14} /> {testResult.note} Held-out games are chosen by deterministic hash order from the selected games, so the split is repeatable. Book positions come only from training games. The test samples player moves across the full game, including openings; log loss uses the probability assigned to the actual move with a 1e-9 floor. Small samples (12–72 positions) are noisy; increase positions or import more games before treating a difference as real.
@@ -447,7 +447,7 @@ export function Analysis() {
               {!testResult && !testRunning && !testError && (
                 <div className="validation-placeholder">
                   <p>
-                    This runs the real Maia-3 5M model in your browser. It uses the blend selected on the Players page{blendElo ? ` (estimated base Elo ${Math.round(blendElo.elo)})` : ' (no analyzed Elo yet, so Maia uses the 1500 baseline)'}. Stockfish quality filtering is deliberately left out so the score reflects move prediction, not search strength. {selectedTcs.length === 0 ? 'Some selected accounts may have zero influence on the result.' : ''}
+                    This runs the real Maia-3 5M model in your browser. It uses the blend selected on the Players page{blendElo ? ` (estimated base Elo ${Math.round(blendElo.elo)})` : ' (no analyzed Elo yet, so Maia uses the 1500 baseline)'}. Reckless quality filtering is deliberately left out so the score reflects move prediction, not search strength. {selectedTcs.length === 0 ? 'Some selected accounts may have zero influence on the result.' : ''}
                   </p>
                 </div>
               )}

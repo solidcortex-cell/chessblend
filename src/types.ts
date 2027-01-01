@@ -154,6 +154,10 @@ export interface AppSettings {
   surfaceIdea: boolean;
   /** Show the detailed deeper idea in the move explanation bar. */
   deeperIdea: boolean;
+  /** Show the tactics finder panel in the move explanation bar. Stays on after moves. */
+  tacticsIdea: boolean;
+  /** Show the threats panel in the move explanation bar. Stays on after moves. */
+  threatsIdea: boolean;
   autoAnalyze: boolean;
   analysisDepth: 8 | 10 | 12;
   botThink: 'realistic' | 'quick';
@@ -192,6 +196,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   positionFactors: true,
   surfaceIdea: true,
   deeperIdea: true,
+  tacticsIdea: false,
+  threatsIdea: false,
   autoAnalyze: true,
   analysisDepth: 8,
   botThink: 'realistic',

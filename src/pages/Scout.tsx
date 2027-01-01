@@ -19,7 +19,7 @@ import { GameViewer } from '../components/GameViewer';
 import { PuzzleTrainerModal } from '../components/PuzzleTrainerModal';
 import { Button, Card, EmptyState, ProgressBar, Tabs } from '../components/ui';
 import { analyzeBreakthroughPositions, verifyBreakthroughLines } from '../lib/breakthroughPuzzles';
-import { getStockfish } from '../lib/engine';
+import { getReckless } from '../lib/engine';
 import {
   readPuzzleProgress,
   recordPuzzleSolved,
@@ -211,7 +211,7 @@ export function Scout({
       // verifyBreakthroughLines keeps the single verified move.
       const depth = Math.min(settings.analysisDepth, 10);
       const puzzles = await verifyBreakthroughLines(result.puzzles, async (fen) => {
-        const res = await getStockfish().analyze(fen, { depth, multipv: 1 });
+        const res = await getReckless().analyze(fen, { depth, multipv: 1 });
         const pv = res.lines[0]?.pv;
         if (pv?.length) return pv;
         return res.bestMove && res.bestMove !== '(none)' ? [res.bestMove] : [];

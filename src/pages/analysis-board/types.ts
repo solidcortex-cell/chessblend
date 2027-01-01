@@ -1,10 +1,10 @@
 import type { ChessPrinciple } from '../../lib/explain';
-import type { StockfishResult } from '../../lib/engine';
+import type { RecklessResult } from '../../lib/engine';
 
 export interface EngineState {
   fen: string;
   depth: number;
-  result: StockfishResult | null;
+  result: RecklessResult | null;
   terminal: string | null;
 }
 

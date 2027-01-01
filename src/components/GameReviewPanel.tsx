@@ -113,7 +113,7 @@ export function GameReviewPanel({
           <span className="eyebrow">Post-game review</span>
           <strong>{botName} reviews your game</strong>
           <small>
-            Every move is checked with Stockfish 19{review ? ` at depth ${review.depth}` : ''}. The notes use the board and
+            Every move is checked with Reckless{review ? ` at depth ${review.depth}` : ''}. The notes use the board and
             the engine result, not memorised lines.
           </small>
         </div>
@@ -152,7 +152,7 @@ export function GameReviewPanel({
               <strong>{(review.acpl / 100).toFixed(2)} pawns</strong>
             </div>
             <div>
-              <span>Stockfish top moves</span>
+              <span>Reckless top moves</span>
               <strong>
                 {review.bestMoves} / {review.moves}
               </strong>

@@ -73,14 +73,14 @@ export function buildTactics(input: {
     if (brilliantMoves >= 1) {
       tactics.strengths.push({
         title: 'Finds sound sacrifices',
-        detail: `${brilliantMoves} brilliant move${brilliantMoves === 1 ? '' : 's'} (${per100(brilliantMoves).toFixed(1)} per 100 analyzed moves). Each is a sacrifice where Stockfish still rates the player as winning (n=${classifiedMoves} moves, ${analyzedCount} games).`,
+        detail: `${brilliantMoves} brilliant move${brilliantMoves === 1 ? '' : 's'} (${per100(brilliantMoves).toFixed(1)} per 100 analyzed moves). Each is a sacrifice where Reckless still rates the player as winning (n=${classifiedMoves} moves, ${analyzedCount} games).`,
         tone: 'positive',
       });
     }
     if (bestMoveRate !== null && bestMoveRate >= 0.35) {
       tactics.strengths.push({
-        title: 'Often finds Stockfish’s top move',
-        detail: `Matches Stockfish’s first choice on ${(bestMoveRate * 100).toFixed(0)}% of analyzed moves (n=${classifiedMoves}).`,
+        title: 'Often finds Reckless’s top move',
+        detail: `Matches Reckless’s first choice on ${(bestMoveRate * 100).toFixed(0)}% of analyzed moves (n=${classifiedMoves}).`,
         tone: 'positive',
       });
     }

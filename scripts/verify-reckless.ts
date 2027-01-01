@@ -3,16 +3,17 @@
  * Reckless chess engine (https://github.com/codedeliveryservice/Reckless).
  *
  * Usage:
- *   RECKLESS_BIN=/path/to/reckless npx vite-node scripts/verify-reckless.ts
- *   (or pass the binary path as the first argument)
+ *   npm run verify:reckless
+ *   (optional: RECKLESS_DEPTH=10 for a faster check)
  *
- * Reckless is a UCI engine. Its `score cp`/`score mate` values are from the
- * side-to-move's point of view, just like Stockfish. This script feeds those
- * values into the app's own analysis functions and checks the White and Black
- * accuracy numbers and both sides of the evaluation bar.
+ * The script runs the bundled Reckless WASM build in Node. Reckless `score cp`/
+ * `score mate` values are from the side-to-move's point of view. This script
+ * feeds those values into the app's own analysis functions and checks the White
+ * and Black accuracy numbers, best-move credits and both sides of the eval bar.
  */
-import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { Chess } from 'chess.js';
+import initReckless, { Engine } from '../public/engine/reckless.js';
 import { clamp, formatEval, replayMoves } from '../src/lib/chess';
 import { explainMove } from '../src/lib/explain';
 import {
@@ -20,12 +21,15 @@ import {
   analyzeGame,
   evalBarWhitePercent,
   evalForWhite,
-  moveAccuracy,
+  recklessAccuracy,
 } from '../src/lib/analysis';
 import type { Color, StoredGame } from '../src/types';
 
-const binary = (process.env.RECKLESS_BIN || process.argv[2] || 'reckless').trim();
 const depth = Number(process.env.RECKLESS_DEPTH || 12);
+
+const wasmBytes = readFileSync(new URL('../public/engine/reckless_bg.wasm', import.meta.url));
+await initReckless({ module_or_path: wasmBytes });
+const engine = new Engine();
 
 function mateToCp(mate: number): number {
   if (mate > 0) return 10000 - Math.min(500, mate) * 10;
@@ -34,15 +38,15 @@ function mateToCp(mate: number): number {
 }
 
 function evalWithReckless(fen: string): { cp: number; bestMove: string } {
-  const input = `uci\nisready\nposition fen ${fen}\ngo depth ${depth}\nquit\n`;
-  const proc = spawnSync(binary, { input, encoding: 'utf8', timeout: 60000, maxBuffer: 16 * 1024 * 1024 });
-  if (proc.error) throw proc.error;
-  const out = proc.stdout || '';
+  const infos: string[] = [];
+  engine.reset();
+  engine.set_position(fen);
+  engine.go_uci(depth, 0, 1, (line: string) => infos.push(String(line)));
+  const bestMove = engine.last_bestmove();
   let scoreType = '';
   let scoreValue = 0;
   let depthSeen = 0;
-  let bestMove = '';
-  for (const line of out.split(/\r?\n/)) {
+  for (const line of infos) {
     if (line.startsWith('info ') && line.includes(' pv ')) {
       const dm = / depth (\d+)/.exec(line);
       const sm = / score (cp|mate) (-?\d+)/.exec(line);
@@ -52,9 +56,8 @@ function evalWithReckless(fen: string): { cp: number; bestMove: string } {
         scoreValue = Number(sm[2]);
       }
     }
-    if (line.startsWith('bestmove ')) bestMove = line.split(/\s+/)[1] || '';
   }
-  if (!bestMove) throw new Error(`Reckless returned no move for ${fen}.\n${proc.stderr}`);
+  if (!bestMove) throw new Error(`Reckless returned no move for ${fen}.`);
   return { cp: scoreType === 'mate' ? mateToCp(scoreValue) : scoreValue, bestMove };
 }
 
@@ -103,7 +106,7 @@ async function verifyGame(id: string, moves: string[], startFen?: string) {
     const move = replay.moves[i];
     const before = raw[i].cp; // side-to-move POV at position i
     const after = -raw[i + 1].cp; // next side-to-move POV flipped to the mover's view
-    expected[move.color].accuracy.push(moveAccuracy(before, after));
+    expected[move.color].accuracy.push(recklessAccuracy(before, after, raw[i].bestMove === replay.ucis[i]));
     expected[move.color].cpl.push(clamp(before - after, 0, 1000));
   }
   const mean = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / Math.max(1, values.length);
@@ -177,15 +180,17 @@ async function verifyGame(id: string, moves: string[], startFen?: string) {
     });
     const directBefore = rawEval(fenBefore).cp;
     const directAfter = -rawEval(fenAfter).cp;
-    const liveAccuracy = moveAccuracy(explanation.evalBefore, explanation.evalAfter);
-    const expectedAccuracy = moveAccuracy(directBefore, directAfter);
+    const liveAccuracy = recklessAccuracy(explanation.evalBefore, explanation.evalAfter, explanation.isBest);
+    const expectedAccuracy = recklessAccuracy(directBefore, directAfter, raw[index].bestMove === replay.ucis[index]);
     check(
       `${move.color === 'w' ? 'White' : 'Black'} live explanation accuracy (${move.san})`,
       explanation.turn === move.color &&
         explanation.evalBefore === directBefore &&
         explanation.evalAfter === directAfter &&
+        explanation.bestUci === raw[index].bestMove &&
+        explanation.isBest === (raw[index].bestMove === replay.ucis[index]) &&
         Math.abs(liveAccuracy - expectedAccuracy) < 1e-9,
-      `mover POV ${explanation.evalBefore}/${explanation.evalAfter} cp · accuracy ${liveAccuracy.toFixed(3)}%`,
+      `mover POV ${explanation.evalBefore}/${explanation.evalAfter} cp · best ${explanation.bestUci || '-'} · accuracy ${liveAccuracy.toFixed(3)}%`,
     );
   }
 }

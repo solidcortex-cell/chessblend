@@ -367,7 +367,7 @@ export function ChessWrapped({
                 {m.cls === 'blunder' ? 'was your costliest blunder' : 'was your costliest move'}
               </h3>
               <p className="wrapped-body">
-                In the {m.opening} against <strong>{m.opponent}</strong>, Stockfish’s evaluation for you fell from{' '}
+                In the {m.opening} against <strong>{m.opponent}</strong>, Reckless’s evaluation for you fell from{' '}
                 <strong>{formatEval(m.evalBefore)}</strong> to <strong>{formatEval(m.evalAfter)}</strong>. The move cost about{' '}
                 <strong>{m.cpl >= 1000 ? '10 or more pawns of value' : pawnText(m.cpl)}</strong>. Replay the game and find the
                 better move.
@@ -440,7 +440,7 @@ export function ChessWrapped({
             <div><span>Your moves analyzed</span><strong>{p.analyzedMoves}</strong></div>
             <div><span>Overall accuracy</span><strong>{p.accuracy !== null ? `${Math.round(p.accuracy)}%` : 'Not analyzed'}</strong></div>
             <div><span>Average loss per move</span><strong>{p.acpl !== null ? `${(p.acpl / 100).toFixed(2)} pawns` : 'Not analyzed'}</strong></div>
-            <div><span>Stockfish top move rate</span><strong>{p.bestMoveRate !== null ? `${Math.round(p.bestMoveRate)}%` : 'Not analyzed'}</strong></div>
+            <div><span>Reckless top move rate</span><strong>{p.bestMoveRate !== null ? `${Math.round(p.bestMoveRate)}%` : 'Not analyzed'}</strong></div>
             <div><span>Estimated Elo from moves</span><strong>{p.estElo !== null ? `${Math.round(p.estElo)} Elo` : 'Not analyzed'}</strong></div>
           </div>
 
@@ -542,7 +542,7 @@ export function ChessWrapped({
               {progress.paused
                 ? 'Analysis is paused. Continue it to fill the remaining chapters.'
                 : progress.running
-                  ? `Stockfish is analyzing your filtered games at depth ${progress.depth}.${progress.current ? ` Now: ${progress.current}.` : ''} Chapters fill in as each game finishes.`
+                  ? `Reckless is analyzing your filtered games at depth ${progress.depth}.${progress.current ? ` Now: ${progress.current}.` : ''} Chapters fill in as each game finishes.`
                   : progress.error
                     ? `Analysis stopped: ${progress.error}`
                     : `Some games in this filter are not analyzed at depth ${progress.depth} yet.`}

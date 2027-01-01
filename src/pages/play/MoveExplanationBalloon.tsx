@@ -218,7 +218,7 @@ export function MoveExplanationBalloon(props: MoveExplanationBalloonProps) {
                     </span>
                     {tacticsLoading || (!tacticsReport && !tacticsError) ? (
                       <p className="move-balloon-loading">
-                        <LoaderCircle size={12} className="spin" aria-hidden="true" /> Stockfish is finding tactics…
+                        <LoaderCircle size={12} className="spin" aria-hidden="true" /> Reckless is finding tactics…
                       </p>
                     ) : tacticsError ? (
                       <p className="move-balloon-error">{tacticsError}</p>
@@ -298,7 +298,7 @@ export function MoveExplanationBalloon(props: MoveExplanationBalloonProps) {
             ) : (
               <div className="move-balloon-loading">
                 <LoaderCircle size={14} className="spin" aria-hidden="true" />{' '}
-                {pending ? 'Stockfish is checking the idea behind this move…' : 'Preparing explanation…'}
+                {pending ? 'Reckless is checking the idea behind this move…' : 'Preparing explanation…'}
               </div>
             ))}
           </div>
@@ -326,7 +326,7 @@ export function MoveExplanationBalloon(props: MoveExplanationBalloonProps) {
               {showDeeper && (
                 <div className="move-idea">
                   <span>Deeper idea</span>
-                  <p>The plan and the Stockfish check will appear here.</p>
+                  <p>The plan and the Reckless check will appear here.</p>
                 </div>
               )}
               {!showSurface && !showDeeper && <p className="move-balloon-ideas-empty">Both ideas are hidden.</p>}

@@ -55,12 +55,12 @@ export function TacticsTab({
             subtitle={
               scout.tactics.analysis.moves > 0
                 ? `From ${scout.tactics.analysis.games} analyzed games and ${scout.tactics.analysis.moves} player moves.`
-                : 'Needs Stockfish background analysis.'
+                : 'Needs Reckless background analysis.'
             }
           />
           {scout.tactics.analysis.moves === 0 ? (
             <Notice tone="info" icon={<Info size={16} />}>
-              No analyzed player moves in this sample yet. Brilliant moves, missed checkmates and blunder rates appear only after Stockfish grades the moves. Run analysis from the Analysis page.
+              No analyzed player moves in this sample yet. Brilliant moves, missed checkmates and blunder rates appear only after Reckless grades the moves. Run analysis from the Analysis page.
             </Notice>
           ) : (
             <>
@@ -70,7 +70,7 @@ export function TacticsTab({
                 <div><span>Blunders</span><strong>{(scout.tactics.analysis.blunderRate! * 100).toFixed(1)}%</strong><small>{scout.tactics.analysis.blunderRate !== null ? `${Math.round(scout.tactics.analysis.blunderRate * scout.tactics.analysis.moves)} moves · lost more than 2.0 pawns` : ''}</small></div>
                 <div><span>Mistakes</span><strong>{(scout.tactics.analysis.mistakeRate! * 100).toFixed(1)}%</strong><small>lost more than 1.0 and up to 2.0 pawns</small></div>
                 <div><span>Inaccuracies</span><strong>{(scout.tactics.analysis.inaccuracyRate! * 100).toFixed(1)}%</strong><small>lost more than 0.5 and up to 1.0 pawn</small></div>
-                <div><span>Stockfish top move</span><strong>{(scout.tactics.analysis.bestMoveRate! * 100).toFixed(1)}%</strong><small>the engine’s first choice was played</small></div>
+                <div><span>Reckless top move</span><strong>{(scout.tactics.analysis.bestMoveRate! * 100).toFixed(1)}%</strong><small>the engine’s first choice was played</small></div>
                 <div><span>Missed checkmates</span><strong>{scout.tactics.analysis.missedMates}</strong><small>a forced mate was available, but another move was played</small></div>
                 <div><span>Move accuracy</span><strong>{scout.tactics.analysis.accuracy.toFixed(1)}%</strong><small>average per game · average loss {(scout.tactics.analysis.acpl / 100).toFixed(2)} pawns per move</small></div>
               </div>
@@ -110,7 +110,7 @@ export function TacticsTab({
       </div>
 
       <Card className="brilliant-card">
-        <CardHeader icon={<Sparkles size={18} />} title="Engine-verified brilliant moves" subtitle="A brilliant move is a sound sacrifice within 0.20 pawns of Stockfish’s best move that leaves the mover winning by at least +1.00. Rating changes the bar: a sacrifice that earns Brilliant for a lower-rated player can be only Best for a higher-rated player. This search requires at least 1.50 pawns of material given up." />
+        <CardHeader icon={<Sparkles size={18} />} title="Engine-verified brilliant moves" subtitle="A brilliant move is a sound sacrifice within 0.20 pawns of Reckless’s best move that leaves the mover winning by at least +1.00. Rating changes the bar: a sacrifice that earns Brilliant for a lower-rated player can be only Best for a higher-rated player. This search requires at least 1.50 pawns of material given up." />
         {scout.tactics.analysis.brilliantExamples.length === 0 ? (
           <p className="muted-note">
             {scout.tactics.analysis.moves === 0
@@ -139,7 +139,7 @@ export function TacticsTab({
                     <td>{b.opponent} · {formatDate(b.date || 0)}</td>
                     <td>{b.opening}</td>
                     <td className="num good-text">{formatEval(b.evalAfter)}</td>
-                    <td className="num" title={`${b.cpl} centipawns from Stockfish's best move`}>{(b.cpl / 100).toFixed(2)}</td>
+                    <td className="num" title={`${b.cpl} centipawns from Reckless's best move`}>{(b.cpl / 100).toFixed(2)}</td>
                     <td><Button variant="secondary" size="sm" onClick={() => onOpenGame(b.gameRecordId, { ply: b.ply + 1, brilliant: b.ply + 1 })} title="Open the board at the brilliant move"><Play size={13} /> Replay</Button></td>
                   </tr>
                 ))}

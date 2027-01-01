@@ -72,18 +72,18 @@ export function PlayBot({ onNavigate }: { onNavigate: (page: PageId, opts?: NavO
           <div className="eyebrow">Legend Bots</div>
           <h1 className="page-title">Play the legends</h1>
           <p className="page-subtitle">
-            Pick one of {LEGENDS.length} famous players from chess history. Each bot opens with that player&apos;s signature lines, then plays with Maia-3 and Stockfish at a strength set for the player.
+            Pick one of {LEGENDS.length} famous players from chess history. Each bot opens with that player&apos;s signature lines, then plays with Maia-3 and Reckless at a strength set for the player.
           </p>
         </div>
         <div className="page-actions">
           <Badge tone="green"><Crown size={13} /> {LEGENDS.length} legend bots</Badge>
-          <Badge tone="green"><Cpu size={13} /> Stockfish 19 · local</Badge>
+          <Badge tone="green"><Cpu size={13} /> Reckless · local</Badge>
           <Badge tone="green"><Sparkles size={13} /> Maia-3 5M · local</Badge>
         </div>
       </div>
 
       <Notice tone="info" icon={<Info size={16} />}>
-        <strong>How legend bots play.</strong> Each bot follows a small book of the player&apos;s signature opening lines. Outside those lines, or when you leave the line, Maia-3 and Stockfish choose the moves. The bot strength is an engine target, not a historical rating, and Maia-3 is capped at Elo 2600. These bots do not replay the player&apos;s career games.
+        <strong>How legend bots play.</strong> Each bot follows a small book of the player&apos;s signature opening lines. Outside those lines, or when you leave the line, Maia-3 and Reckless choose the moves. The bot strength is an engine target, not a historical rating, and Maia-3 is capped at Elo 2600. These bots do not replay the player&apos;s career games.
       </Notice>
 
       <FilterBar

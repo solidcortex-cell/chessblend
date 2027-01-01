@@ -55,6 +55,10 @@ export interface MoveExplanation {
   /** Chess principle that the move follows. */
   principle: ChessPrinciple;
   bestSan: string | null;
+  /** Best move found by Reckless for the position before this move. */
+  bestUci: string;
+  /** True when this move matches Reckless's best move. */
+  isBest: boolean;
   sacrifice: boolean;
 }
 
@@ -475,7 +479,7 @@ function classifyPrinciple(args: {
 
 /**
  * Classify the chess principle behind a move using only board features.
- * This is the same tag used by the move explanation, without a Stockfish
+ * This is the same tag used by the move explanation, without a Reckless
  * search, so analysis panels can show it immediately.
  */
 export function principleForMove(fenBefore: string, uci: string, ply: number): ChessPrinciple | null {
@@ -500,7 +504,7 @@ export interface BrilliantExplanation {
   surface: string;
   /** Why the engine graded this move brilliant. */
   why: string;
-  /** Short Stockfish verdict sentence when the analysis values are known. */
+  /** Short Reckless verdict sentence when the analysis values are known. */
   engine: string;
   /** Material offered on the destination square, in pawns. */
   seeSacrifice: number;
@@ -555,7 +559,7 @@ export function describeBrilliantMove(input: {
       typeof input.depth === 'number' &&
       input.depth > 0;
     const engine = hasAfter && hasEngine
-      ? `Stockfish (depth ${input.depth}) agrees: ${advantageText(input.evalAfter as number, mover)}`
+      ? `Reckless (depth ${input.depth}) agrees: ${advantageText(input.evalAfter as number, mover)}`
       : '';
     return { moveLabel: `${moveLabel(input.ply, move.san)}!!`, mover, surface, why, engine, seeSacrifice, principle };
   } catch {
@@ -685,6 +689,8 @@ export async function explainMove(input: {
     cls,
     principle,
     bestSan,
+    bestUci,
+    isBest,
     sacrifice,
   };
 }

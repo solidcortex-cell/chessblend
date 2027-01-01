@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Move } from 'chess.js';
 import {
+  Bot,
   Cpu,
+  Eraser,
+  FlipVertical2,
   Lightbulb,
   LoaderCircle,
   Maximize2,
@@ -10,6 +13,8 @@ import {
   RotateCcw,
   Sparkles,
   TriangleAlert,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   DEFAULT_TC_INFLUENCE,
@@ -24,7 +29,7 @@ import {
 import { useApp } from '../state/AppContext';
 import type { NavOptions, PageId } from '../nav';
 import { START_FEN, replayUcis, uciToMove } from '../lib/chess';
-import { getStockfish } from '../lib/engine';
+import { getReckless } from '../lib/engine';
 import { SELECTED_BOT_KEY, SELECTED_LEGEND_KEY, loadBuilderConfig } from '../lib/blendStorage';
 import {
   blendEntryCount,
@@ -47,7 +52,7 @@ import { buildCoachBook, coachUpdateFor } from '../lib/coachFen';
 import { playGameEndSound, playHikaruCastle, playMoveSound, playSound } from '../lib/sounds';
 import { pickSpecialAnimation } from '../lib/specialAnimations';
 import { useSpecialAnimations } from '../components/SpecialAnimationsControl';
-import { analyzeGame, moveAccuracy, summarizeWeightedElo } from '../lib/analysis';
+import { analyzeGame, recklessAccuracy, summarizeWeightedElo } from '../lib/analysis';
 import { classifyOpening, isKnownOpeningPosition } from '../lib/openings';
 import { explainMove, type MoveExplanation } from '../lib/explain';
 import { buildGameReview, type GameReview } from '../lib/review';
@@ -57,12 +62,15 @@ import { buildThreatReport, type ThreatReport } from '../lib/threats';
 import { buildPositionFactors } from '../lib/positionFactors';
 import { buildTacticsFinder, type TacticsFinderReport } from '../lib/tacticsFinder';
 import { newActiveGameId, type ActiveGame } from '../lib/activeGames';
-import { AccuracyMeter } from '../components/AccuracyMeter';
+import { AccuracyMeter, AccuracyToggle } from '../components/AccuracyMeter';
+import { MatchTools, MatchToolToggle } from '../components/MatchTools';
 import { Board, type BoardMarker } from '../components/Board';
 import { GameReviewPanel } from '../components/GameReviewPanel';
 import { Avatar, Badge, Button, Card, CardHeader, Notice } from '../components/ui';
 
 import {
+  BOARD_ZOOM_MAX,
+  BOARD_ZOOM_MIN,
   BOARD_ZOOM_STEP,
   boardZoomPercent,
   stepBoardZoom,
@@ -73,8 +81,9 @@ import {
   makeInitialState,
   outcomeForSelfResignation,
 } from './play/playCore';
-import { EvalBar, PositionFactors, useBoardEval } from '../components/BoardEval';
+import { EvalBar, EvalSymbolsToggle, EvalToggle, PositionFactors, PositionFactorsToggle, useBoardEval } from '../components/BoardEval';
 import { MoveExplanationBalloon } from './play/MoveExplanationBalloon';
+import { SpecialAnimationsControl } from '../components/SpecialAnimationsControl';
 import { PlayUnderboard } from './play/PlayUnderboard';
 import { PlayExtrasCards } from './play/PlayExtrasCards';
 import { PlaySidePanel } from './play/PlaySidePanel';
@@ -182,8 +191,6 @@ export function Play({
   const [hintLoading, setHintLoading] = useState(false);
   const [hintError, setHintError] = useState<string | null>(null);
   const hintRequestRef = useRef(0);
-  const [threatsPly, setThreatsPly] = useState<number | null>(null);
-  const [tacticsPly, setTacticsPly] = useState<number | null>(null);
   const [tacticsReport, setTacticsReport] = useState<TacticsFinderReport | null>(null);
   const [tacticsLoading, setTacticsLoading] = useState(false);
   const [tacticsError, setTacticsError] = useState<string | null>(null);
@@ -291,8 +298,6 @@ export function Play({
     setHint(null);
     setHintError(null);
     setHintLoading(false);
-    setThreatsPly(null);
-    setTacticsPly(null);
     setTacticsReport(null);
     setTacticsLoading(false);
     setTacticsError(null);
@@ -628,8 +633,6 @@ export function Play({
     setHint(null);
     setHintError(null);
     setHintLoading(false);
-    setThreatsPly(null);
-    setTacticsPly(null);
     setTacticsReport(null);
     setTacticsLoading(false);
     setTacticsError(null);
@@ -794,7 +797,7 @@ export function Play({
       mover: !self && move.color === cur.botColor ? 'bot' : 'player',
       moverName: botName,
       voiceId: legend?.id ?? null,
-      evaluate: (fen, depth) => getStockfish().evaluate(fen, depth),
+      evaluate: (fen, depth) => getReckless().evaluate(fen, depth),
       depth: 9,
     })
       .then((exp) => {
@@ -816,7 +819,7 @@ export function Play({
           delete n[ply];
           return n;
         });
-        setExplainErrors((p) => ({ ...p, [ply]: (err as Error).message || 'Stockfish could not evaluate this move.' }));
+        setExplainErrors((p) => ({ ...p, [ply]: (err as Error).message || 'Reckless could not evaluate this move.' }));
       });
   };
 
@@ -827,9 +830,15 @@ export function Play({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.moves.length, state.token, explainPly]);
 
-  // Find tactics and ideas for the move selected in the tactics finder.
+  // Find tactics and ideas for the current move when the Tactics toggle is on.
+  // The preference lives in settings, so it stays on for every later move.
   useEffect(() => {
-    if (tacticsPly === null || tacticsPly < 1 || tacticsPly > state.moves.length) {
+    const targetPly = settings.tacticsIdea
+      ? viewPly !== null
+        ? Math.min(viewPly, state.moves.length)
+        : state.moves.length
+      : 0;
+    if (targetPly < 1) {
       tacticsRequestRef.current++;
       setTacticsReport(null);
       setTacticsLoading(false);
@@ -843,16 +852,16 @@ export function Play({
     setTacticsReport(null);
     let fen: string;
     try {
-      fen = replayUcis(state.historyUcis.slice(0, tacticsPly), START_FEN).finalFen;
+      fen = replayUcis(state.historyUcis.slice(0, targetPly), START_FEN).finalFen;
     } catch (err) {
       setTacticsError(err instanceof Error ? err.message : 'Could not read this position.');
       setTacticsLoading(false);
       return;
     }
-    const movesSan = state.moves.slice(0, tacticsPly).map((m) => m.san);
-    const lastMoveSan = state.moves[tacticsPly - 1]?.san ?? null;
+    const movesSan = state.moves.slice(0, targetPly).map((m) => m.san);
+    const lastMoveSan = state.moves[targetPly - 1]?.san ?? null;
     const depth = 12;
-    getStockfish()
+    getReckless()
       .analyze(fen, { depth, multipv: 3 })
       .then((res) => {
         if (tacticsRequestRef.current !== requestId) return;
@@ -861,11 +870,11 @@ export function Play({
       })
       .catch((err: unknown) => {
         if (tacticsRequestRef.current !== requestId) return;
-        setTacticsError(err instanceof Error ? err.message : 'Stockfish could not analyse tactics.');
+        setTacticsError(err instanceof Error ? err.message : 'Reckless could not analyse tactics.');
         setTacticsLoading(false);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tacticsPly, state.historyUcis, state.moves, state.token, ready, configReady]);
+  }, [settings.tacticsIdea, viewPly, state.historyUcis, state.moves, state.token, ready, configReady]);
 
   /* ------------------------------ saved active game -------------------------- */
   // Keep the ongoing game in the Active games list after each move or setting
@@ -947,7 +956,7 @@ export function Play({
       importedAt: Date.now(),
     };
     const reviewEvaluate = async (fen: string, d: number) => {
-      const res = await getStockfish().analyze(fen, { depth: d, multipv: 5 });
+      const res = await getReckless().analyze(fen, { depth: d, multipv: 5 });
       const first = res.lines[0];
       const topMoves = res.lines.map((line) => line.pv[0]).filter(Boolean);
       const best = res.bestMove === '(none)' ? '' : res.bestMove;
@@ -1054,7 +1063,6 @@ export function Play({
     const next = commitMoveState(cur, chess, move, self);
     clearSpecialAnimation();
     commit(next);
-    setTacticsPly(null);
     setBotHold(false);
     if (custom) setCustomBotMove(false);
     const playedPly = next.moves.length;
@@ -1165,7 +1173,6 @@ export function Play({
         tokenRef.current++;
         const overState = { ...finalState, token: tokenRef.current, premove: null };
         commit(overState);
-        setTacticsPly(null);
         showBotExplanation();
         openResultAfterGameEnd(finalState.result.termination, true);
         setBotStage('');
@@ -1173,7 +1180,6 @@ export function Play({
         playGameEndSound(finalState.result.outcome, finalState.result.termination, settings.sound);
       } else {
         commit(finalState);
-        setTacticsPly(null);
         showBotExplanation();
         setBotStage('');
         setThinking(false);
@@ -1267,7 +1273,7 @@ export function Play({
     for (const [key, exp] of Object.entries(explanations)) {
       const ply = Number(key);
       if (!exp || ply > state.moves.length) continue;
-      totals[exp.turn].sum += moveAccuracy(exp.evalBefore, exp.evalAfter);
+      totals[exp.turn].sum += recklessAccuracy(exp.evalBefore, exp.evalAfter, exp.isBest);
       totals[exp.turn].count += 1;
     }
     return {
@@ -1306,14 +1312,12 @@ export function Play({
     setResultPending(false);
     setExplainPly(ply);
     requestExplanation(ply);
-    setTacticsPly(ply);
     if (ply >= totalPlies) setViewPly(null);
     else setViewPly(ply);
   };
 
   const returnToLive = () => {
     setViewPly(null);
-    setTacticsPly(null);
     const latest = stateRef.current?.moves.length ?? 0;
     setExplainPly(latest > 0 ? latest : null);
     if (latest > 0) requestExplanation(latest);
@@ -1376,12 +1380,10 @@ export function Play({
     clearSpecialAnimation();
     setBotInfo(null);
     setCustomBotMove(false);
-    setTacticsPly(null);
     setTacticsReport(null);
     setTacticsLoading(false);
     setTacticsError(null);
     tacticsRequestRef.current++;
-    setThreatsPly(null);
     reviewAbortRef.current?.abort();
     setReview(null);
     setReviewRunning(false);
@@ -1442,7 +1444,7 @@ export function Play({
     setTopMovesLoading(true);
     setTopMovesError(null);
     const timer = window.setTimeout(() => {
-      getStockfish()
+      getReckless()
         .analyze(fen, { depth, multipv: 3 })
         .then((res) => {
           if (cancelled) return;
@@ -1453,7 +1455,7 @@ export function Play({
         .catch((err: unknown) => {
           if (cancelled) return;
           setTopMoves(null);
-          setTopMovesError(err instanceof Error ? err.message : 'Stockfish could not analyse this position.');
+          setTopMovesError(err instanceof Error ? err.message : 'Reckless could not analyse this position.');
           setTopMovesLoading(false);
         });
     }, 150);
@@ -1494,11 +1496,11 @@ export function Play({
   const botTopMode = botPreviewLive ? botPreviewLive.mode : botInfo?.mode ?? null;
   const botTopSourceLabel = botTopUsedBook
     ? 'Opening book'
-    : botTopMode === 'maia+stockfish+history'
-      ? 'Maia-3 + Stockfish + history'
+    : botTopMode === 'maia+reckless+history'
+      ? 'Maia-3 + Reckless + history'
       : botTopMode === 'maia+history'
-        ? 'Maia-3 + history (Stockfish unavailable)'
-        : 'Stockfish + history (Maia unavailable)';
+        ? 'Maia-3 + history (Reckless unavailable)'
+        : 'Reckless + history (Maia unavailable)';
   const botTopSubtitle = botPreviewLive
     ? `${botName} is choosing now · ${botTopUsedBook ? 'opening book' : botTopSourceLabel}`
     : botInfo
@@ -1537,15 +1539,15 @@ export function Play({
     }
     setHintLoading(true);
     try {
-      const res = await getStockfish().analyze(fen, { depth: 12, multipv: 1 });
+      const res = await getReckless().analyze(fen, { depth: 12, multipv: 1 });
       if (hintRequestRef.current !== requestId) return;
       const uci = res.lines[0]?.pv[0] ?? res.bestMove;
       const built = buildHint(fen, uci);
-      if (!built) throw new Error('Stockfish did not return a legal move.');
+      if (!built) throw new Error('Reckless did not return a legal move.');
       setHint(built);
     } catch (err) {
       if (hintRequestRef.current !== requestId) return;
-      setHintError(err instanceof Error ? err.message : 'Stockfish could not find a hint.');
+      setHintError(err instanceof Error ? err.message : 'Reckless could not find a hint.');
     } finally {
       if (hintRequestRef.current === requestId) setHintLoading(false);
     }
@@ -1575,10 +1577,11 @@ export function Play({
     return { targetPly: explainPly, targetMove, exp, pending, err, shownPly, shownExp, shownMove: state.moves[shownPly - 1] ?? targetMove };
   })();
 
-  // Threats are tied to the move whose position is on the board, so they clear
-  // as soon as a new move is played or another move is selected.
-  const threatPly = activeViewPly !== null ? activeViewPly : totalPlies;
-  const threatsOpen = threatsPly !== null && threatsPly === threatPly;
+  // Threats follow the move whose position is on the board. The toggle is a saved
+  // preference, so it stays on when a new move is played or another move is selected.
+  const currentMovePly = activeViewPly ?? totalPlies;
+  const threatPly = currentMovePly;
+  const threatsOpen = settings.threatsIdea && threatPly >= 1;
   const threatMove = threatPly >= 1 ? state.moves[threatPly - 1] ?? null : null;
   const threatReport: ThreatReport | null = (() => {
     if (!threatsOpen || !threatMove) return null;
@@ -1593,11 +1596,10 @@ export function Play({
   const threatSquares = threatReport ? [...new Set(threatReport.threats.map((t) => t.to))] : [];
 
   // Tactics data for the move currently shown in the explanation balloon.
-  const currentMovePly = activeViewPly ?? totalPlies;
-  const tacticsOpen = currentMovePly >= 1 && tacticsPly === currentMovePly;
-  const tacticsMove = tacticsOpen && tacticsPly !== null ? state.moves[tacticsPly - 1] ?? null : null;
+  const tacticsOpen = settings.tacticsIdea && currentMovePly >= 1;
+  const tacticsMove = tacticsOpen ? state.moves[currentMovePly - 1] ?? null : null;
   const tacticsForPly =
-    tacticsOpen && tacticsPly !== null && tacticsReport && tacticsReport.fen === (replay.positions[tacticsPly] ?? '')
+    tacticsOpen && tacticsReport && tacticsReport.fen === (replay.positions[currentMovePly] ?? '')
       ? tacticsReport
       : null;
   const tacticsArrows = tacticsForPly ? tacticsForPly.arrows : [];
@@ -1665,7 +1667,15 @@ export function Play({
       evalAfter: exp.evalAfter,
       knownOpening: isKnownOpeningPosition(replay.positions[latestGradedPly] ?? ''),
     });
-    const next = pickSpecialAnimation({ cls, fenBefore, uci: move.uci });
+    const next = pickSpecialAnimation({
+      cls,
+      fenBefore,
+      uci: move.uci,
+      evalBefore: exp.evalBefore,
+      evalAfter: exp.evalAfter,
+      cpl: exp.cpl,
+      bestSan: exp.bestSan,
+    });
     if (!next) return;
     triggerSpecialAnimation(next);
   }, [specialAnimations, latestGradedPly, state.token, state.moves, explanations, replay.positions, triggerSpecialAnimation, cancelPreview]);
@@ -1723,14 +1733,14 @@ export function Play({
             {selfPlay
               ? 'Two-player local game. You control both White and Black on this device.'
               : legend?.isCoach && coachOpening
-                ? `Coach Fen plays ${coachOpening.name} against you (${sideName(coachOpening.side)}) and explains the plan move by move. The opening follows a curated book, then normal Maia and Stockfish play takes over.`
+                ? `Coach Fen plays ${coachOpening.name} against you (${sideName(coachOpening.side)}) and explains the plan move by move. The opening follows a curated book, then normal Maia and Reckless play takes over.`
                 : legend
-                ? `A stylised legend bot: it opens with ${legend.name}'s signature lines, then plays with Maia-3 human move predictions and a Stockfish quality check at the bot strength of about ${legend.strength} Elo.`
-                : `${customBlendName ? `${customBlendName}: ` : ''}${blend.style.summary} Every bot move combines Maia-3 human move predictions at the blended Elo, the players' learned history, and a Stockfish quality check at a fixed quality bar.`}
+                ? `A stylised legend bot: it opens with ${legend.name}'s signature lines, then plays with Maia-3 human move predictions and a Reckless quality check at the bot strength of about ${legend.strength} Elo.`
+                : `${customBlendName ? `${customBlendName}: ` : ''}${blend.style.summary} Every bot move combines Maia-3 human move predictions at the blended Elo, the players' learned history, and a Reckless quality check at a fixed quality bar.`}
           </p>
         </div>
         <div className="page-actions">
-          <Badge tone="green"><Cpu size={13} /> Stockfish 19 · local</Badge>
+          <Badge tone="green"><Cpu size={13} /> Reckless · local</Badge>
           <Badge tone="green"><Sparkles size={13} /> Maia-3 5M · local</Badge>
         </div>
       </div>
@@ -1810,7 +1820,7 @@ export function Play({
                 <div className="play-board-stage">
                   <div className={`play-board-main${showEval ? ' has-eval' : ''}${settings.positionFactors ? ' has-factors' : ''}`}>
                     {showEval && (
-                      <EvalBar label={evalView.label} pct={evalView.pct} whiteOnTop={whiteOnTop} title="Stockfish 19 evaluation from White's view, depth 8" />
+                      <EvalBar label={evalView.label} pct={evalView.pct} whiteOnTop={whiteOnTop} title="Reckless evaluation from White's view, depth 8" />
                     )}
                     {settings.positionFactors && <PositionFactors factors={positionFactors.factors} />}
                     <div className={`play-board-canvas${boardZoom > 1 ? ' is-zoomed' : ''}`}>
@@ -1903,43 +1913,17 @@ export function Play({
 
             <div className="play-extras-group">
             <PlayUnderboard
-              setFlipped={setFlipped}
-              showEval={showEval}
-              setShowEval={setShowEval}
-              positionFactors={settings.positionFactors}
-              onTogglePositionFactors={() => updateSettings({ positionFactors: !settings.positionFactors })}
-              evalSymbols={settings.evalSymbols}
-              onToggleEvalSymbols={() => updateSettings({ evalSymbols: !settings.evalSymbols })}
-              accuracyMeters={settings.accuracyMeters}
-              onToggleAccuracyMeters={() => updateSettings({ accuracyMeters: !settings.accuracyMeters })}
-              specialAnimations={specialAnimations}
-              onToggleSpecialAnimations={toggleSpecialAnimations}
-              exampleStatus={previewLabel ? `Example: ${previewLabel}` : null}
-              onPlayExample={playPreview}
-              onStopExample={stopPreview}
-              legend={legend}
-              showTopMoves={showTopMoves}
-              setShowTopMoves={setShowTopMoves}
               hintForFen={hintForFen}
               hintLoading={hintLoading}
-              clearHint={clearHint}
-              requestHint={requestHint}
               canHint={canHint}
               customBotMove={customBotMove}
-              toggleCustomBotMove={toggleCustomBotMove}
               selfPlay={selfPlay}
               state={state}
-              activeViewPly={activeViewPly}
-              setClearMarksKey={setClearMarksKey}
               resign={resign}
               botName={botName}
               live={live}
               hintError={hintError}
               setCustomBotMove={setCustomBotMove}
-              boardZoom={boardZoom}
-              onZoomIn={() => setBoardZoom((value) => stepBoardZoom(value, BOARD_ZOOM_STEP))}
-              onZoomOut={() => setBoardZoom((value) => stepBoardZoom(value, -BOARD_ZOOM_STEP))}
-              onResetZoom={() => setBoardZoom(1)}
             />
 
             {settings.positionFactors && <PositionFactors factors={positionFactors.factors} className="play-fs-factors" />}
@@ -2042,29 +2026,155 @@ export function Play({
               collapsed={explanationCollapsed}
               onToggleCollapsed={() => setExplanationCollapsed((value) => !value)}
               tacticsOpen={tacticsOpen}
-              onToggleTactics={() => {
-                if (currentMovePly < 1) return;
-                setTacticsPly((current) => (current === currentMovePly ? null : currentMovePly));
-              }}
-              tacticsPly={tacticsPly}
+              onToggleTactics={() => updateSettings({ tacticsIdea: !settings.tacticsIdea })}
+              tacticsPly={tacticsOpen ? currentMovePly : null}
               tacticsMove={tacticsMove}
               tacticsLoading={tacticsLoading}
               tacticsReport={tacticsForPly}
               tacticsError={tacticsError}
               threatsOpen={threatsOpen}
               threatPly={threatPly}
-              onToggleThreats={() => setThreatsPly((current) => (current === threatPly ? null : threatPly))}
+              onToggleThreats={() => updateSettings({ threatsIdea: !settings.threatsIdea })}
               threatMove={threatMove}
               threatReport={threatReport}
               onClose={() => {
                 setExplainPly(null);
-                setThreatsPly(null);
-                setTacticsPly(null);
               }}
             />
           </div>
 
           <PlaySidePanel
+            tools={
+              <MatchTools subtitle="Board and match options. Hide this list to focus on the game.">
+                <div className="match-tools-grid">
+                  <Button variant="ghost" size="sm" onClick={() => setFlipped((f) => !f)}>
+                    <FlipVertical2 size={15} /> Flip board
+                  </Button>
+                  <div className="board-zoom" role="group" aria-label="Board zoom">
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => setBoardZoom((value) => stepBoardZoom(value, -BOARD_ZOOM_STEP))}
+                      disabled={boardZoom <= BOARD_ZOOM_MIN}
+                      aria-label="Zoom out"
+                      title="Zoom out"
+                    >
+                      <ZoomOut size={15} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="board-zoom-value"
+                      onClick={() => setBoardZoom(1)}
+                      aria-label={`Board zoom ${boardZoomPercent(boardZoom)} percent. Reset to 100 percent.`}
+                      title="Reset board zoom to 100%"
+                    >
+                      {boardZoomPercent(boardZoom)}%
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => setBoardZoom((value) => stepBoardZoom(value, BOARD_ZOOM_STEP))}
+                      disabled={boardZoom >= BOARD_ZOOM_MAX}
+                      aria-label="Zoom in"
+                      title="Zoom in"
+                    >
+                      <ZoomIn size={15} aria-hidden="true" />
+                    </button>
+                  </div>
+                  <EvalToggle showEval={showEval} onToggle={() => setShowEval((v) => !v)} />
+                  <PositionFactorsToggle
+                    show={settings.positionFactors}
+                    onToggle={() => updateSettings({ positionFactors: !settings.positionFactors })}
+                  />
+                  <EvalSymbolsToggle
+                    show={settings.evalSymbols}
+                    onToggle={() => updateSettings({ evalSymbols: !settings.evalSymbols })}
+                  />
+                  <AccuracyToggle
+                    show={settings.accuracyMeters}
+                    onToggle={() => updateSettings({ accuracyMeters: !settings.accuracyMeters })}
+                  />
+                </div>
+                <SpecialAnimationsControl
+                  specialAnimations={specialAnimations}
+                  onToggleSpecialAnimations={toggleSpecialAnimations}
+                  exampleStatus={previewLabel ? `Example: ${previewLabel}` : null}
+                  onPlayExample={playPreview}
+                  onStopExample={stopPreview}
+                />
+                <div className="match-tools-grid">
+                  {legend && (
+                    <Button
+                      variant={showTopMoves ? 'secondary' : 'ghost'}
+                      size="sm"
+                      aria-pressed={showTopMoves}
+                      onClick={() => setShowTopMoves((v) => !v)}
+                      title="Show the top engine moves and their evaluations"
+                    >
+                      <Lightbulb size={15} /> Top engine moves
+                    </Button>
+                  )}
+                  <Button
+                    variant={hintForFen ? 'secondary' : 'ghost'}
+                    size="sm"
+                    aria-pressed={!!hintForFen}
+                    aria-busy={hintLoading}
+                    onClick={() => {
+                      if (hintForFen) clearHint();
+                      else void requestHint();
+                    }}
+                    disabled={!canHint && !hintForFen}
+                    title={canHint ? 'Highlight the piece for Reckless’s top move' : 'Hint is available on your turn'}
+                  >
+                    {hintLoading ? <LoaderCircle size={15} className="spin" /> : <Lightbulb size={15} />}{' '}
+                    {hintLoading ? 'Finding hint…' : 'Hint'}
+                  </Button>
+                  {!selfPlay && (
+                    <Button
+                      variant={customBotMove ? 'secondary' : 'ghost'}
+                      size="sm"
+                      aria-pressed={customBotMove}
+                      onClick={toggleCustomBotMove}
+                      disabled={state.status !== 'playing' || activeViewPly !== null}
+                      title="Make the bot's next move yourself"
+                    >
+                      <Bot size={15} /> Custom bot move
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setClearMarksKey((k) => k + 1)}
+                    title="Remove your arrows and highlights"
+                  >
+                    <Eraser size={15} /> Clear marks
+                  </Button>
+                </div>
+                <span className="match-tools-subhead">Move explanation</span>
+                <div className="match-tools-pills" role="group" aria-label="Explanation options">
+                  <MatchToolToggle
+                    label="Surface"
+                    show={settings.surfaceIdea}
+                    onToggle={() => updateSettings({ surfaceIdea: !settings.surfaceIdea })}
+                  />
+                  <MatchToolToggle
+                    label="Deeper"
+                    show={settings.deeperIdea}
+                    onToggle={() => updateSettings({ deeperIdea: !settings.deeperIdea })}
+                  />
+                  <MatchToolToggle
+                    label="Tactics"
+                    show={settings.tacticsIdea}
+                    onToggle={() => updateSettings({ tacticsIdea: !settings.tacticsIdea })}
+                  />
+                  <MatchToolToggle
+                    label="Threats"
+                    show={settings.threatsIdea}
+                    onToggle={() => updateSettings({ threatsIdea: !settings.threatsIdea })}
+                  />
+                </div>
+              </MatchTools>
+            }
             selfPlay={selfPlay}
             botName={botName}
             botAccent={botAccent}

@@ -44,9 +44,21 @@ export interface AnalysisProgress {
   total: number;
 }
 
+/**
+ * Reckless accuracy calibration. Reckless reports `score cp` from the side to
+ * move. The slope and decay below are tuned for Reckless evaluations so the
+ * accuracy meter checks each move against the Reckless engine's own numbers.
+ */
+export const RECKLESS_ACCURACY_CALIBRATION = {
+  winSlope: 0.00368208,
+  accuracyScale: 103.1668,
+  accuracyDecay: 0.04354,
+  accuracyFloor: 3.1669,
+} as const;
+
 export function winPercentFromCp(cp: number): number {
   const c = clamp(cp, -MATE_CP, MATE_CP);
-  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * c)) - 1);
+  return 50 + 50 * (2 / (1 + Math.exp(-RECKLESS_ACCURACY_CALIBRATION.winSlope * c)) - 1);
 }
 
 /** Convert an engine score from the side-to-move's view to White's view. */
@@ -59,11 +71,26 @@ export function evalBarWhitePercent(whiteCp: number): number {
   return 100 / (1 + Math.exp(-clamp(whiteCp, -1000, 1000) / 300));
 }
 
-/** Lichess move-accuracy formula, applied to one move. */
+/** Reckless-calibrated move accuracy from the evaluation drop. */
 export function moveAccuracy(evalBeforeForMover: number, evalAfterForMover: number): number {
   const drop = winPercentFromCp(evalBeforeForMover) - winPercentFromCp(evalAfterForMover);
-  const acc = 103.1668 * Math.exp(-0.04354 * drop) - 3.1669;
+  const { accuracyScale, accuracyDecay, accuracyFloor } = RECKLESS_ACCURACY_CALIBRATION;
+  const acc = accuracyScale * Math.exp(-accuracyDecay * drop) - accuracyFloor;
   return clamp(acc, 0, 100);
+}
+
+/**
+ * Reckless move accuracy. If the player plays the move that Reckless finds
+ * best, the move gets full credit. Other moves use the Reckless-calibrated
+ * evaluation drop.
+ */
+export function recklessAccuracy(
+  evalBeforeForMover: number,
+  evalAfterForMover: number,
+  isBestRecklessMove: boolean,
+): number {
+  if (isBestRecklessMove) return 100;
+  return moveAccuracy(evalBeforeForMover, evalAfterForMover);
 }
 
 /**
@@ -139,7 +166,7 @@ export function summarizePhaseAssessments(
       continue;
     }
     const acpl = list.reduce((sum, a) => sum + a.cpl, 0) / list.length;
-    const accuracy = list.reduce((sum, a) => sum + moveAccuracy(a.evalBefore, a.evalAfter), 0) / list.length;
+    const accuracy = list.reduce((sum, a) => sum + recklessAccuracy(a.evalBefore, a.evalAfter, a.cls === 'best'), 0) / list.length;
     result[phase] = { moves: list.length, acpl, accuracy, estElo: acplToElo(acpl) };
   }
   return result;
@@ -188,7 +215,7 @@ export function assessFromEvaluations(
       evalAfter,
       sacrifice,
     });
-    accuracies[color].push(moveAccuracy(evalBefore, evalAfter));
+    accuracies[color].push(recklessAccuracy(evalBefore, evalAfter, isBest));
     movePhases[color].push(phaseForPly(replay.positions[i] ?? replay.startFen, i));
   }
   return {

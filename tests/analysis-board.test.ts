@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { START_FEN, replayMoves, replayUcis } from '../src/lib/chess';
-import type { StockfishResult } from '../src/lib/engine';
+import type { RecklessResult } from '../src/lib/engine';
 import {
   buildCandidateLines,
   buildRefutationReport,
@@ -13,7 +13,7 @@ import {
 function analysis(
   lines: { cp: number; pv: string[]; mate?: number | null }[],
   bestMove?: string,
-): StockfishResult {
+): RecklessResult {
   return {
     bestMove: bestMove ?? lines[0]?.pv[0] ?? '',
     lines: lines.map((line, i) => ({

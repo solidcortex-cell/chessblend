@@ -10,7 +10,7 @@ import {
 import { Button } from './ui';
 
 /** Keep in step with the special overlay animation length in board.css. */
-export const SPECIAL_ANIMATION_MS = 2800;
+export const SPECIAL_ANIMATION_MS = 5000;
 
 export interface SpecialAnimationsApi {
   specialAnimations: boolean;

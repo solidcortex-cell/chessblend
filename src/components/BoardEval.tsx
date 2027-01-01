@@ -4,7 +4,7 @@ import { BarChart3, Sparkles } from 'lucide-react';
 import type { Color } from '../types';
 import { evalBarWhitePercent, evalForWhite } from '../lib/analysis';
 import { formatEval } from '../lib/chess';
-import { getStockfish } from '../lib/engine';
+import { getReckless } from '../lib/engine';
 import type { PositionFactor } from '../lib/positionFactors';
 import { Button } from './ui';
 
@@ -14,7 +14,7 @@ export interface BoardEvalView {
   pct: number;
 }
 
-/** Live Stockfish evaluation for a position, from White's point of view. */
+/** Live Reckless evaluation for a position, from White's point of view. */
 export function useBoardEval(fen: string, enabled: boolean, depth = 8): BoardEvalView {
   const [info, setInfo] = useState<{ fen: string; cp: number }>({ fen: '', cp: 0 });
 
@@ -34,7 +34,7 @@ export function useBoardEval(fen: string, enabled: boolean, depth = 8): BoardEva
     }
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      getStockfish()
+      getReckless()
         .evaluate(fen, depth)
         .then((res) => {
           if (cancelled) return;
@@ -42,7 +42,7 @@ export function useBoardEval(fen: string, enabled: boolean, depth = 8): BoardEva
           setInfo({ fen, cp: evalForWhite(res.cp, turn) });
         })
         .catch(() => {
-          /* Keep the previous value when Stockfish is unavailable. */
+          /* Keep the previous value when Reckless is unavailable. */
         });
     }, 120);
     return () => {
@@ -64,7 +64,7 @@ export function EvalBar({
   label,
   pct,
   whiteOnTop,
-  title = "Stockfish 19 evaluation from White's view",
+  title = "Reckless evaluation from White's view",
 }: {
   label: string;
   pct: number;
@@ -72,7 +72,7 @@ export function EvalBar({
   title?: string;
 }) {
   return (
-    <div className="eval-bar" role="img" aria-label={`Stockfish evaluation ${label} for White`}>
+    <div className="eval-bar" role="img" aria-label={`Reckless evaluation ${label} for White`}>
       <div className="eval-bar-track" style={{ flexDirection: whiteOnTop ? 'column' : 'column-reverse' }}>
         <div className="eval-bar-white" style={{ height: `${pct}%` }} />
         <div className="eval-bar-black" style={{ height: `${100 - pct}%` }} />

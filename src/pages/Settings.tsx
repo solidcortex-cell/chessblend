@@ -176,7 +176,7 @@ export function Settings({ onNavigate }: { onNavigate: (page: 'dashboard') => vo
 
         <div className="settings-side">
           <Card className="settings-engine-card">
-            <CardHeader icon={<Cpu size={18} />} title="Engine & play" subtitle="Stockfish 19 Lite handles analysis and bot quality checks. Maia-3 5M predicts human moves." />
+            <CardHeader icon={<Cpu size={18} />} title="Engine & play" subtitle="Reckless handles analysis and bot quality checks. Maia-3 5M predicts human moves." />
             <div className="settings-form">
               <label className="field">
                 <span>Analysis depth</span>
@@ -196,7 +196,7 @@ export function Settings({ onNavigate }: { onNavigate: (page: 'dashboard') => vo
                 <small>Realistic uses the player&apos;s median clock time per phase, position complexity and remaining time, with a maximum of 10 seconds. Quick shortens the pause to about 0.4–1.8 seconds for testing.</small>
               </div>
               <div className="toggle-list">
-                <ToggleRow label="Auto-analyze after import" hint="Starts Stockfish background analysis automatically for new games and resumes unfinished work after reload." checked={settings.autoAnalyze} onChange={(v) => set('autoAnalyze', v)} />
+                <ToggleRow label="Auto-analyze after import" hint="Starts Reckless background analysis automatically for new games and resumes unfinished work after reload." checked={settings.autoAnalyze} onChange={(v) => set('autoAnalyze', v)} />
               </div>
             </div>
           </Card>
@@ -249,7 +249,7 @@ export function Settings({ onNavigate }: { onNavigate: (page: 'dashboard') => vo
               </a>
             </div>
             <ul className="asset-list">
-              <li><span>Stockfish 19 Lite (single-thread WASM, NNUE)</span><Badge tone="green">local · 1.8 MB</Badge></li>
+              <li><span>Reckless (single-thread WASM, NNUE)</span><Badge tone="green">local · WASM</Badge></li>
               <li><span>Maia-3 5M (ONNX, fp16)</span><Badge tone="green">local · 10.8 MB</Badge></li>
               <li><span>ONNX Runtime Web (WASM)</span><Badge tone="green">local · 15 MB</Badge></li>
               <li><span>Opening table · lichess-org/chess-openings</span><Badge tone="neutral">CC0 · bundled</Badge></li>
@@ -262,10 +262,10 @@ export function Settings({ onNavigate }: { onNavigate: (page: 'dashboard') => vo
           <Card className="settings-about-card">
             <CardHeader icon={<Shield size={18} />} title="Accuracy notes & licences" subtitle="What is measured, what is estimated, and what is never used." />
             <ul className="about-list">
-              <li><strong>Estimated Elo</strong> uses only Stockfish move quality. Account ratings, opponent ratings and game age are not inputs. It is a rough performance estimate, not an official rating.</li>
+              <li><strong>Estimated Elo</strong> uses only Reckless move quality. Account ratings, opponent ratings and game age are not inputs. It is a rough performance estimate, not an official rating.</li>
               <li><strong>Statistics</strong> come from imported games in the selected filter. Every rate shows its sample. Missing clocks or missing analysis appear as “Pending” or “—”, never as invented values.</li>
               <li><strong>Maia-3</strong> (CSSLab, University of Toronto) weights are AGPL-3.0. The browser worker is adapted from Lorenchess/maia3-uci (AGPL-3.0); licence and notice are in <code>maia/</code>.</li>
-              <li><strong>Stockfish.js 19</strong> by Nathan Rugg / Chess.com is GPL-3.0. <strong>chess.js</strong> is BSD-2-Clause. <strong>Openings</strong> data is CC0 from lichess-org/chess-openings.</li>
+              <li><strong>Reckless</strong> by Nathan Rugg / Chess.com is GPL-3.0. <strong>chess.js</strong> is BSD-2-Clause. <strong>Openings</strong> data is CC0 from lichess-org/chess-openings.</li>
               <li><strong>Held-out test</strong> reports real Maia-3 top-1, top-3 and log loss on a deterministic 20% split. It is a move-prediction check, not a playing-strength guarantee.</li>
             </ul>
             <Button variant="ghost" size="sm" onClick={() => onNavigate('dashboard')}>

@@ -10,7 +10,7 @@ import {
   seeGain,
   uciToMove,
 } from './chess';
-import type { StockfishLine, StockfishResult } from './engine';
+import type { RecklessLine, RecklessResult } from './engine';
 import { classifyOpening, openingFamily, openingVariation } from './openings';
 
 /* --------------------------------- Helpers -------------------------------- */
@@ -141,7 +141,7 @@ export interface AnalysisCandidate {
 
 function buildCandidate(
   fen: string,
-  line: StockfishLine,
+  line: RecklessLine,
   rank: number,
   turn: Color,
   fallbackBest?: string,
@@ -173,7 +173,7 @@ function buildCandidate(
 }
 
 /** Top engine lines as display candidates for the side to move. */
-export function buildCandidateLines(fen: string, analysis: StockfishResult | null, limit = 3): AnalysisCandidate[] {
+export function buildCandidateLines(fen: string, analysis: RecklessResult | null, limit = 3): AnalysisCandidate[] {
   let chess: Chess;
   try {
     chess = new Chess(fen);
@@ -206,14 +206,14 @@ export interface RefutationReport {
 
 /**
  * Build candidate refutations for the position on the board. Each line is a
- * Stockfish top reply for the side to move. When the board has a last move,
+ * Reckless top reply for the side to move. When the board has a last move,
  * the lines are the candidate refutations of that move.
  */
 export function buildRefutationReport(input: {
   fen: string;
   lastMoveSan?: string | null;
   depth: number;
-  analysis: StockfishResult | null;
+  analysis: RecklessResult | null;
 }): RefutationReport {
   const { fen, depth, analysis } = input;
   let chess: Chess;
@@ -253,13 +253,13 @@ export function buildRefutationReport(input: {
 
   let summary: string;
   if (!lines.length) {
-    summary = `Stockfish (depth ${depth}) did not return a reply line for ${sideName} in this position.`;
+    summary = `Reckless (depth ${depth}) did not return a reply line for ${sideName} in this position.`;
   } else {
     const top = lines[0];
     if (lastMoveSan) {
-      summary = `Stockfish (depth ${depth}) gives ${sideName} ${lines.length} candidate refutation${lines.length === 1 ? '' : 's'} of ${lastMoveSan}. The top reply is ${top.label}: ${top.idea} The evaluation is ${top.evalText} from White's side.`;
+      summary = `Reckless (depth ${depth}) gives ${sideName} ${lines.length} candidate refutation${lines.length === 1 ? '' : 's'} of ${lastMoveSan}. The top reply is ${top.label}: ${top.idea} The evaluation is ${top.evalText} from White's side.`;
     } else {
-      summary = `No move has been played on this board yet, so there is no last move to refute. Stockfish (depth ${depth}) gives the top choices for ${sideName}. The first choice is ${top.label}: ${top.idea} The evaluation is ${top.evalText} from White's side.`;
+      summary = `No move has been played on this board yet, so there is no last move to refute. Reckless (depth ${depth}) gives the top choices for ${sideName}. The first choice is ${top.label}: ${top.idea} The evaluation is ${top.evalText} from White's side.`;
     }
   }
 
@@ -703,13 +703,13 @@ function captureGains(fen: string, moves: Move[]): { san: string; gain: number }
 /**
  * Build a plan for the position on the board. Opening ideas come from the
  * opening name in the bundled table; board ideas and candidate moves come
- * from the position and the Stockfish lines. Nothing is invented.
+ * from the position and the Reckless lines. Nothing is invented.
  */
 export function buildTacticsPlan(input: {
   fen: string;
   movesSan: string[];
   depth: number;
-  analysis: StockfishResult | null;
+  analysis: RecklessResult | null;
 }): TacticsPlan {
   let chess: Chess;
   try {

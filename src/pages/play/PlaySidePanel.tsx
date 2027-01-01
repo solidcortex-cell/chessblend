@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type SetStateAction } from 'react';
+import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import {
   Bot,
   Check,
@@ -33,6 +33,8 @@ import { TIME_CLASSES, type BlendConfig, type SavedBot, type TimeClass } from '.
 import { TC_LABEL, type BlendMember, type BotInfo, type PlayState } from './playCore';
 
 export interface PlaySidePanelProps {
+  /** The compact right-side Tools list shared by all matches. */
+  tools?: ReactNode;
   selfPlay: boolean;
   botName: string;
   botAccent: string | undefined;
@@ -84,6 +86,7 @@ export interface PlaySidePanelProps {
 
 export function PlaySidePanel(props: PlaySidePanelProps) {
   const {
+    tools,
     selfPlay,
     botName,
     botAccent,
@@ -137,6 +140,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
   const [decisionOpen, setDecisionOpen] = useState(true);
   return (
           <aside className="play-side">
+            {tools}
             {coachOpening && coachUpdate && (
               <CoachFenCard opening={coachOpening} update={coachUpdate} onRetry={onRetryCoach} />
             )}
@@ -185,7 +189,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                     ) : legend ? (
                       <Badge tone="green"><Crown size={12} /> Legend bot</Badge>
                     ) : (
-                      <Badge tone="green">Maia-3 + Stockfish</Badge>
+                      <Badge tone="green">Maia-3 + Reckless</Badge>
                     )}
                   </div>
                 </div>
@@ -217,7 +221,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                     </div>
                   </div>
                   <div className="legend-note">
-                    Coach Fen follows a curated book for your chosen opening and explains each move in the Coach Fen card. When the game leaves the book, Maia-3 and Stockfish choose the moves at the strength above.
+                    Coach Fen follows a curated book for your chosen opening and explains each move in the Coach Fen card. When the game leaves the book, Maia-3 and Reckless choose the moves at the strength above.
                   </div>
                 </>
                 ) : (
@@ -252,7 +256,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                     </div>
                   </div>
                   <div className="legend-note">
-                    Stylised legend bot. The opening book follows this player&apos;s signature lines, and the style tags move the choice toward attacking or quiet play. Other moves come from Maia-3 and Stockfish at the strength above. It does not replay career games or use real career statistics.
+                    Stylised legend bot. The opening book follows this player&apos;s signature lines, and the style tags move the choice toward attacking or quiet play. Other moves come from Maia-3 and Reckless at the strength above. It does not replay career games or use real career statistics.
                   </div>
                   <div className="legend-note">
                     Time-control exclusions apply to blend and saved bots, which use your imported games. This legend bot uses fixed signature lines and the strength above, so it has no imported time controls to exclude.
@@ -311,7 +315,7 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                   <div className="opponent-mix">
                     <div className="mix-row">
                       <span>Accounts</span>
-                      <strong>{activeShares.length ? activeShares.map((a) => `${a.name.split(' ')[0]} ${(a.share * 100).toFixed(0)}%`).join(' · ') : activeLegendShares.length ? 'None' : 'None — pure Maia + Stockfish'}</strong>
+                      <strong>{activeShares.length ? activeShares.map((a) => `${a.name.split(' ')[0]} ${(a.share * 100).toFixed(0)}%`).join(' · ') : activeLegendShares.length ? 'None' : 'None — pure Maia + Reckless'}</strong>
                     </div>
                     <div className="mix-row">
                       <span>Historical players</span>
@@ -569,25 +573,25 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
               />
               {decisionOpen && (<>
               {!botInfo ? (
-                <p className="moves-empty">No bot move yet. Maia-3 and Stockfish run locally in Web Workers; the first bot move may wait a few seconds while Maia loads its model.</p>
+                <p className="moves-empty">No bot move yet. Maia-3 and Reckless run locally in Web Workers; the first bot move may wait a few seconds while Maia loads its model.</p>
               ) : (
                 <div className="decision-body">
                   <div className="decision-main">
                     <div className="decision-san">{botInfo.san}</div>
                     <div>
                       <strong>{botInfo.uci.slice(0, 2)} → {botInfo.uci.slice(2, 4)}{botInfo.uci[4] ? `=${botInfo.uci[4].toUpperCase()}` : ''}</strong>
-                      <span>{botInfo.mode === 'maia+stockfish+history' ? 'Maia-3 + Stockfish + history' : botInfo.mode === 'maia+history' ? 'Maia-3 + history (Stockfish unavailable)' : 'Stockfish + history (Maia unavailable)'}</span>
+                      <span>{botInfo.mode === 'maia+reckless+history' ? 'Maia-3 + Reckless + history' : botInfo.mode === 'maia+history' ? 'Maia-3 + history (Reckless unavailable)' : 'Reckless + history (Maia unavailable)'}</span>
                     </div>
                   </div>
                   <div className="decision-grid">
                     <div><span>Maia probability for this move</span><strong>{(botInfo.decision.chosen.maiaProb * 100).toFixed(1)}%</strong></div>
-                    <div><span>Stockfish loss vs best</span><strong>{(botInfo.decision.chosen.cpl / 100).toFixed(2)} pawns</strong></div>
+                    <div><span>Reckless loss vs best</span><strong>{(botInfo.decision.chosen.cpl / 100).toFixed(2)} pawns</strong></div>
                     <div><span>Final move weight</span><strong>{(botInfo.decision.chosen.probability * 100).toFixed(1)}%</strong></div>
                     <div><span>History mix</span><strong>{(botInfo.decision.lambda * 100).toFixed(0)}%</strong></div>
                     <div><span>Loss cap / variety</span><strong>{(botInfo.decision.cplCap / 100).toFixed(2)} pawns / {botInfo.decision.temperature}</strong></div>
                     <div><span>Think target / actual</span><strong>{(botInfo.targetMs / 1000).toFixed(1)}s / {(botInfo.elapsedMs / 1000).toFixed(1)}s</strong></div>
                     <div><span>Book hit</span><strong>{botInfo.usedBook ? `Yes · top ${(botInfo.decision.bookTopProb * 100).toFixed(0)}%` : 'No'}</strong></div>
-                    <div><span>Stockfish lines / Maia Elo</span><strong>{botInfo.sfLines} / {botInfo.maiaElo}</strong></div>
+                    <div><span>Reckless lines / Maia Elo</span><strong>{botInfo.sfLines} / {botInfo.maiaElo}</strong></div>
                   </div>
                   <div className="decision-candidates">
                     {botInfo.decision.candidates

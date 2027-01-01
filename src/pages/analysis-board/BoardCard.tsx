@@ -5,20 +5,15 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
-  Eraser,
-  FlipVertical2,
   Info,
-  RotateCcw,
-  Target,
 } from 'lucide-react';
 import type { Color } from '../../types';
 import { Board, type BoardArrow, type BoardMarker } from '../../components/Board';
-import { EvalBar, EvalSymbolsToggle, EvalToggle, PositionFactors, PositionFactorsToggle } from '../../components/BoardEval';
-import { AccuracyMeter, AccuracyToggle } from '../../components/AccuracyMeter';
+import { EvalBar, PositionFactors } from '../../components/BoardEval';
+import { AccuracyMeter } from '../../components/AccuracyMeter';
 import { Badge, Button } from '../../components/ui';
 import type { OpeningInfo } from '../../lib/openings';
-import type { SpecialAnimation, SpecialAnimationKind } from '../../lib/specialAnimations';
-import { SpecialAnimationsControl } from '../../components/SpecialAnimationsControl';
+import type { SpecialAnimation } from '../../lib/specialAnimations';
 import { buildPositionFactors } from '../../lib/positionFactors';
 import type { ThreatReport } from '../../lib/threats';
 import type { LoadedGameInfo } from './types';
@@ -40,11 +35,7 @@ export interface BoardCardProps {
   canShowThreats: boolean;
   threatReport: ThreatReport | null;
   threatSquares: string[];
-  onToggleThreats: () => void;
-  showEvalSymbols: boolean;
-  onToggleEvalSymbols: () => void;
   showAccuracyMeters: boolean;
-  onToggleAccuracyMeters: () => void;
   accuracyByColor: Record<Color, number | null>;
   evalLabel: string;
   whiteOnTop: boolean;
@@ -58,11 +49,6 @@ export interface BoardCardProps {
   clearMarksKey: number;
   onBoardMove: (from: string, to: string) => void;
   onViewPly: (ply: number) => void;
-  onFlip: () => void;
-  onReset: () => void;
-  onToggleEval: () => void;
-  onTogglePositionFactors: () => void;
-  onClearMarks: () => void;
   onOpenSaveModal: () => void;
   loadInput: string;
   onLoadInputChange: (value: string) => void;
@@ -72,11 +58,6 @@ export interface BoardCardProps {
   pgnFileRef: RefObject<HTMLInputElement | null>;
   onLoadPgnFile: (event: ChangeEvent<HTMLInputElement>) => void | Promise<void>;
   specialAnimation: SpecialAnimation | null;
-  specialAnimations: boolean;
-  onToggleSpecialAnimations: () => void;
-  specialExampleStatus: string | null;
-  onPlaySpecialAnimation: (kind: SpecialAnimationKind) => void;
-  onStopSpecialAnimation: () => void;
 }
 
 export function BoardCard({
@@ -96,11 +77,7 @@ export function BoardCard({
   canShowThreats,
   threatReport,
   threatSquares,
-  onToggleThreats,
-  showEvalSymbols,
-  onToggleEvalSymbols,
   showAccuracyMeters,
-  onToggleAccuracyMeters,
   accuracyByColor,
   evalLabel,
   whiteOnTop,
@@ -114,11 +91,6 @@ export function BoardCard({
   clearMarksKey,
   onBoardMove,
   onViewPly,
-  onFlip,
-  onReset,
-  onToggleEval,
-  onTogglePositionFactors,
-  onClearMarks,
   onOpenSaveModal,
   loadInput,
   onLoadInputChange,
@@ -128,11 +100,6 @@ export function BoardCard({
   pgnFileRef,
   onLoadPgnFile,
   specialAnimation,
-  specialAnimations,
-  onToggleSpecialAnimations,
-  specialExampleStatus,
-  onPlaySpecialAnimation,
-  onStopSpecialAnimation,
 }: BoardCardProps) {
   const positionFactors = useMemo(() => buildPositionFactors(displayFen).factors, [displayFen]);
   const threatsActive = showThreats && canShowThreats;
@@ -158,17 +125,6 @@ export function BoardCard({
         <span className="analysis-board-opening">
           {opening ? `${opening.name}${opening.eco ? ` (${opening.eco})` : ''}` : safePly === 0 ? 'Starting position' : 'No named opening for this line'}
         </span>
-        <Button
-          variant={threatsActive ? 'secondary' : 'ghost'}
-          size="sm"
-          className="analysis-threats-btn"
-          aria-pressed={threatsActive}
-          onClick={onToggleThreats}
-          disabled={!canShowThreats}
-          title={canShowThreats ? 'Show or hide threats from the last move' : 'Play a move to see threats'}
-        >
-          <Target size={15} /> Threats
-        </Button>
       </div>
 
       {showAccuracyMeters && (
@@ -203,7 +159,7 @@ export function BoardCard({
         <div className="play-board-stage">
           <div className={`play-board-main${showEval && engineOn ? ' has-eval' : ''}${showPositionFactors && engineOn ? ' has-factors' : ''}`}>
             {showEval && engineOn && (
-              <EvalBar label={evalLabel} pct={evalPct} whiteOnTop={whiteOnTop} title="Stockfish 19 evaluation from White's view" />
+              <EvalBar label={evalLabel} pct={evalPct} whiteOnTop={whiteOnTop} title="Reckless evaluation from White's view" />
             )}
             {showPositionFactors && engineOn && <PositionFactors factors={positionFactors} />}
             <div className="play-board-canvas">
@@ -244,31 +200,6 @@ export function BoardCard({
             <ChevronsRight size={15} />
           </Button>
           <span className="analysis-ply-indicator">{safePly} / {totalPlies}</span>
-          <Button variant="ghost" size="sm" onClick={onFlip}>
-            <FlipVertical2 size={15} /> Flip
-          </Button>
-          <Button variant="ghost" size="sm" onClick={onReset}>
-            <RotateCcw size={15} /> Reset
-          </Button>
-          <EvalToggle showEval={showEval} onToggle={onToggleEval} />
-          <PositionFactorsToggle show={showPositionFactors} onToggle={onTogglePositionFactors} />
-          <EvalSymbolsToggle show={showEvalSymbols} onToggle={onToggleEvalSymbols} />
-          <AccuracyToggle show={showAccuracyMeters} onToggle={onToggleAccuracyMeters} />
-          <SpecialAnimationsControl
-            specialAnimations={specialAnimations}
-            onToggleSpecialAnimations={onToggleSpecialAnimations}
-            exampleStatus={specialExampleStatus}
-            onPlayExample={onPlaySpecialAnimation}
-            onStopExample={onStopSpecialAnimation}
-          />
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onClearMarks}
-            title="Remove your arrows and highlights"
-          >
-            <Eraser size={15} /> Clear marks
-          </Button>
         </div>
         <span className="play-underboard-hint">
           <Info size={14} />{' '}

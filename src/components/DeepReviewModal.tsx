@@ -12,7 +12,7 @@ import type { StoredGame } from '../types';
 import type { HistoryGame } from '../lib/gameHistory';
 import { analyzeGame, type PositionEvaluator } from '../lib/analysis';
 import { classifyOpening } from '../lib/openings';
-import { getStockfish } from '../lib/engine';
+import { getReckless } from '../lib/engine';
 import {
   buildDeepReview,
   type DeepReview,
@@ -21,7 +21,7 @@ import {
 } from '../lib/review';
 import { Badge, Modal, ProgressBar } from './ui';
 
-/** Stockfish depth for the Deep Review run. */
+/** Reckless depth for the Deep Review run. */
 export const DEEP_REVIEW_DEPTH = 10;
 
 const ERROR_LABEL: Record<DeepReviewErrorClass, string> = {
@@ -170,7 +170,7 @@ export function DeepReviewModal({ game, onClose }: { game: HistoryGame; onClose:
       importedAt: game.playedAt,
     };
     const evaluate: PositionEvaluator = async (fen, depth) => {
-      const res = await getStockfish().analyze(fen, { depth, multipv: 5 });
+      const res = await getReckless().analyze(fen, { depth, multipv: 5 });
       const first = res.lines[0];
       const topMoves = res.lines.map((line) => line.pv[0]).filter(Boolean);
       const best = res.bestMove === '(none)' ? '' : res.bestMove;
@@ -214,7 +214,7 @@ export function DeepReviewModal({ game, onClose }: { game: HistoryGame; onClose:
         <span>
           {game.botName} · {game.title} · You played {game.playerColor === 'w' ? 'White' : 'Black'}
           {review?.opening ? ` · ${review.opening}` : ''}
-          {review ? ` · Stockfish depth ${review.depth}` : ''}
+          {review ? ` · Reckless depth ${review.depth}` : ''}
         </span>
       }
     >
@@ -229,7 +229,7 @@ export function DeepReviewModal({ game, onClose }: { game: HistoryGame; onClose:
           <div className="deep-review-running" role="status">
             <LoaderCircle size={16} className="spin" />
             <div>
-              <strong>Stockfish is checking every position…</strong>
+              <strong>Reckless is checking every position…</strong>
               <span>
                 {progress.total > 0 ? `${progress.done} of ${progress.total} positions checked` : 'Starting the engine…'}
               </span>

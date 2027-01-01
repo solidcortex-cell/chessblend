@@ -4,7 +4,7 @@ import { blendEntryCount, buildBlendData, buildBook, defaultBlendConfig, effecti
 import { buildLegendBook } from '../src/lib/legends';
 import { getLegend } from '../src/data/legends';
 import { actualMaiaElo, blendCandidates, chooseBotMove, estimateThinkTimeMs, lookupBook as lookupBookBot, topBotMoves, type BotCandidateInput } from '../src/lib/bot';
-import type { MaiaClient, StockfishClient } from '../src/lib/engine';
+import type { MaiaClient, RecklessClient } from '../src/lib/engine';
 import { START_FEN, normalizeFenKey, phaseForPly, replayUcis } from '../src/lib/chess';
 import { DEFAULT_TC_INFLUENCE, TIME_CLASSES, type BlendConfig, type PlayerAccount, type StoredGame, type TimeClass } from '../src/types';
 
@@ -221,7 +221,7 @@ describe('blend configuration and weights', () => {
           { multipv: 2, depth: 8, cp: 30, mate: null, pv: ['c7c5'] },
         ],
       }),
-    } as unknown as StockfishClient;
+    } as unknown as RecklessClient;
     for (const [id, expected] of [['kann', 'c7c6'], ['tal', 'c7c5']] as const) {
       const book = buildLegendBook(getLegend(id)!, 'b');
       const chess = new Chess();
@@ -378,7 +378,7 @@ describe('bot candidate blending', () => {
     expect(withHistory.lambda).toBeGreaterThan(0);
     expect(pD4(withHistory)).toBeGreaterThan(pD4(withoutHistory));
     expect(pE4(withHistory)).toBeLessThan(pE4(withoutHistory));
-    // A heavily known 900 cp blunder is still excluded by Stockfish quality filtering.
+    // A heavily known 900 cp blunder is still excluded by Reckless quality filtering.
     const badHistory = blendCandidates(
       inputs.map((c) => ({ ...c, historyWeight: c.uci === 'g2g4' ? 5000 : 0 })),
       () => 0.5,
@@ -421,7 +421,7 @@ describe('bot candidate blending', () => {
           { multipv: 2, depth: 8, cp: 20, mate: null, pv: ['d2d4'] },
         ],
       }),
-    } as unknown as StockfishClient;
+    } as unknown as RecklessClient;
     const result = await chooseBotMove({
       chess: new Chess(),
       book: data.book,
@@ -495,7 +495,7 @@ describe('bot candidate blending', () => {
           { multipv: 2, depth: 8, cp: 80, mate: null, pv: ['g1f3'] },
         ],
       }),
-    } as unknown as StockfishClient;
+    } as unknown as RecklessClient;
     let preview: Parameters<NonNullable<Parameters<typeof chooseBotMove>[0]['onDecision']>>[0] | null = null;
     const result = await chooseBotMove({
       chess,
@@ -536,7 +536,7 @@ describe('bot candidate blending', () => {
           { multipv: 2, depth: 8, cp: 80, mate: null, pv: ['g1f3'] },
         ],
       }),
-    } as unknown as StockfishClient;
+    } as unknown as RecklessClient;
     const result = await chooseBotMove({
       chess,
       book,
@@ -575,7 +575,7 @@ describe('bot candidate blending', () => {
           { multipv: 2, depth: 8, cp: 90, mate: null, pv: ['d2d4'] },
         ],
       }),
-    } as unknown as StockfishClient;
+    } as unknown as RecklessClient;
     const result = await chooseBotMove({
       chess,
       book,

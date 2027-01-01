@@ -414,7 +414,7 @@ function buildPuzzle(
 /**
  * Analyze one player's imported games and turn recurring stuck positions
  * ("stalemate positions") and evaluation slippage points into puzzle positions.
- * Only games with stored Stockfish analysis can become puzzles. Games are
+ * Only games with stored Reckless analysis can become puzzles. Games are
  * filtered with the same GameFilter as the rest of Player Insights.
  */
 export function analyzeBreakthroughPositions(

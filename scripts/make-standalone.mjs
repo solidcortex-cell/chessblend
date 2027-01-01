@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Build chessblend-standalone.html: one HTML file with the interface, React app,
- * Stockfish 19 Lite (WASM), Maia-3 5M (ONNX), ONNX Runtime Web, and the bundled
+ * Reckless (WASM), Maia-3 5M (ONNX), ONNX Runtime Web, and the bundled
  * opening table. Engine payloads are gzip + base64 inside the HTML and unpacked
  * into Blob workers when the file opens.
  *
@@ -36,24 +36,18 @@ if (/<\/script/i.test(appJs)) fail('The app bundle contains a closing script tag
 if (/\bimport\s+[^(]/.test(appJs.slice(0, 4000))) console.warn('Warning: app bundle may contain static imports; standalone output may need review.');
 
 const readPublic = (rel) => readFileSync(join(publicDir, rel));
-const sfJs = readPublic('engine/stockfish-19-lite-single.js').toString('utf8');
-const sfWasm = readPublic('engine/stockfish-19-lite-single.wasm');
+const recklessWorkerJs = readPublic('engine/reckless-worker.js').toString('utf8');
+const recklessJs = readPublic('engine/reckless.js').toString('utf8');
+const recklessWasm = readPublic('engine/reckless_bg.wasm');
 const maiaWorker = readPublic('maia/maia3-worker.js').toString('utf8');
 const maiaModel = readPublic('maia/maia3-5m-fp16.onnx');
 const ortJs = readPublic('maia/ort.wasm.min.js').toString('utf8');
 const ortMjs = readPublic('maia/ort-wasm-simd-threaded.mjs');
 const ortWasm = readPublic('maia/ort-wasm-simd-threaded.wasm');
 
-/* --------------------------- Patch Stockfish worker --------------------------- */
-// The stockfish.js worker fetches its .wasm relative to its own script URL. In a
-// Blob worker that URL cannot be fetched, so inject the embedded binary through
-// the Emscripten instantiateWasm hook.
-const sfMarker = '.instantiateWasm=function(e,r){';
-if (sfJs.split(sfMarker).length !== 2) fail('Unexpected stockfish-19-lite-single.js layout (instantiateWasm hook not found once).');
-const sfInjected =
-  sfMarker +
-  'if(globalThis.__CHESSBLEND_SF_WASM__){WebAssembly.instantiate(globalThis.__CHESSBLEND_SF_WASM__,e).then(function(res){r(res.instance,res.module)}).catch(function(err){setTimeout(function(){throw err},1)});return {};}';
-const patchedSfJs = sfJs.replace(sfMarker, sfInjected);
+/* Reckless is a wasm-bindgen module worker. The boot script embeds reckless.js,
+ * reckless-worker.js and the WASM binary as Blob URLs and patches the relative
+ * WASM URL in reckless.js. */
 
 /* ------------------------------ Patch Maia worker ----------------------------- */
 let maiaSrc = maiaWorker;
@@ -91,10 +85,11 @@ if (modelSha !== '4a013e05d69da7e74f102874384c41de93c761b7758cbda9368eb76d7da1af
 if (maiaModel.length !== 10823483) fail(`Maia-3 model size mismatch (${maiaModel.length}).`);
 
 const payloads = {
-  'gz-sf': gzB64(sfWasm),
+  'gz-reckless': gzB64(recklessWasm),
   'gz-ort': gzB64(ortWasm),
   'gz-model': gzB64(maiaModel),
-  'txt-sf': b64(Buffer.from(patchedSfJs, 'utf8')),
+  'txt-reckless': b64(Buffer.from(recklessJs, 'utf8')),
+  'txt-reckless-worker': b64(Buffer.from(recklessWorkerJs, 'utf8')),
   'txt-ort': b64(Buffer.from(ortJs, 'utf8')),
   'txt-ort-mjs': b64(ortMjs),
   'txt-maia': b64(Buffer.from(maiaSrc, 'utf8')),
@@ -126,13 +121,18 @@ const boot = `(() => {
         return new Uint8Array(await new Response(stream).arrayBuffer());
       };
       const text = (id) => new TextDecoder().decode(b64bytes(tag(id)));
-      const [sfWasm, ortWasm, model] = await Promise.all([gunzip(tag('gz-sf')), gunzip(tag('gz-ort')), gunzip(tag('gz-model'))]);
+      const [recklessWasm, ortWasm, model] = await Promise.all([gunzip(tag('gz-reckless')), gunzip(tag('gz-ort')), gunzip(tag('gz-model'))]);
 
-      // Stockfish Blob worker: embedded wasm is handed to Emscripten through a global.
-      const sfSource =
-        'globalThis.__CHESSBLEND_SF_WASM__=Uint8Array.from(atob("' + bytesB64(sfWasm) + '"),function(c){return c.charCodeAt(0)}).buffer;\\n' +
-        text('txt-sf');
-      const sfUrl = URL.createObjectURL(new Blob([sfSource], { type: 'text/javascript' }));
+      // Reckless module worker: reckless.js fetches its WASM relative to import.meta.url.
+      // Give it a Blob URL for the embedded binary, then import reckless.js from its own Blob URL.
+      const recklessWasmUrl = URL.createObjectURL(new Blob([recklessWasm], { type: 'application/wasm' }));
+      const recklessModule =
+        'globalThis.__CHESSBLEND_RECKLESS_WASM_URL__="' + recklessWasmUrl + '";\\n' +
+        text('txt-reckless').replace("new URL('reckless_bg.wasm', import.meta.url)", 'globalThis.__CHESSBLEND_RECKLESS_WASM_URL__');
+      const recklessModuleUrl = URL.createObjectURL(new Blob([recklessModule], { type: 'text/javascript' }));
+      const recklessWorkerSource =
+        text('txt-reckless-worker').replace("'./reckless.js'", JSON.stringify(recklessModuleUrl));
+      const recklessWorkerUrl = URL.createObjectURL(new Blob([recklessWorkerSource], { type: 'text/javascript' }));
 
       // Maia Blob worker: preamble decodes ORT wasm and the model, then ORT JS and the patched worker run inline.
       const ortMjsUrl = URL.createObjectURL(new Blob([b64bytes(tag('txt-ort-mjs'))], { type: 'text/javascript' }));
@@ -145,10 +145,10 @@ const boot = `(() => {
       const maiaUrl = URL.createObjectURL(new Blob([maiaSource], { type: 'text/javascript' }));
 
       window.__CHESSBLEND_ASSETS__ = {
-        'engine/stockfish-19-lite-single.js': sfUrl,
+        'engine/reckless-worker.js': recklessWorkerUrl,
         'maia/maia3-worker.js': maiaUrl,
       };
-      window.__CHESSBLEND_STANDALONE__ = { sfWasm: sfWasm.length, ortWasm: ortWasm.length, model: model.length };
+      window.__CHESSBLEND_STANDALONE__ = { recklessWasm: recklessWasm.length, ortWasm: ortWasm.length, model: model.length };
     } catch (err) {
       console.error('ChessBlend standalone assets could not be prepared:', err);
       window.__CHESSBLEND_BOOT_ERROR__ = String((err && err.message) || err);
@@ -167,7 +167,7 @@ const html = `<!DOCTYPE html>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="theme-color" content="#080b0a" />
-<meta name="description" content="ChessBlend standalone — import real chess games, scout players and play human-like bots with Maia-3 and Stockfish." />
+<meta name="description" content="ChessBlend standalone — import real chess games, scout players and play human-like bots with Maia-3 and Reckless." />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1210'/%3E%3Cpath d='M14 16h18v18H14z' fill='%238be36b'/%3E%3Cpath d='M32 16h18v18H32zM14 34h18v18H14z' fill='%23243a2e'/%3E%3Cpath d='M32 34h18v18H32z' fill='%238be36b'/%3E%3Ccircle cx='41' cy='43' r='5' fill='%230d1210'/%3E%3C/svg%3E" />
 <title>ChessBlend — Human chess, blended</title>
 <style>
@@ -186,7 +186,7 @@ await globalThis.__CHESSBLEND_READY__;
 const bootError = window.__CHESSBLEND_BOOT_ERROR__;
 if (bootError) {
   const box = document.getElementById('standalone-boot-error');
-  if (box) { box.style.display = 'block'; box.textContent = 'Embedded engine assets could not be unpacked in this browser: ' + bootError + ' The interface still runs, but Stockfish and Maia-3 may be unavailable.'; }
+  if (box) { box.style.display = 'block'; box.textContent = 'Embedded engine assets could not be unpacked in this browser: ' + bootError + ' The interface still runs, but Reckless and Maia-3 may be unavailable.'; }
 }
 ${appJs}
 </script>
@@ -207,14 +207,14 @@ const report = {
   appJsBytes: appJs.length,
   appCssBytes: appCss.length,
   embedded: {
-    stockfishWasmRaw: sfWasm.length,
-    stockfishWasmGzip: gzipSync(sfWasm, { level: 9 }).length,
+    recklessWasmRaw: recklessWasm.length,
+    recklessWasmGzip: gzipSync(recklessWasm, { level: 9 }).length,
     maiaModelRaw: maiaModel.length,
     maiaModelSha256: modelSha,
     ortWasmRaw: ortWasm.length,
     ortWasmGzip: gzipSync(ortWasm, { level: 9 }).length,
     standaloneManifest: {
-      stockfish: hashOf(sfWasm),
+      reckless: hashOf(recklessWasm),
       maia: hashOf(maiaModel),
       ort: hashOf(ortWasm),
     },
@@ -223,7 +223,7 @@ const report = {
 writeFileSync(join(dist, 'standalone-manifest.json'), JSON.stringify(report, null, 2), 'utf8');
 console.log(`Standalone HTML written: ${outPath} (${fmt(Buffer.byteLength(html))})`);
 console.log(`  app JS ${(appJs.length / 1024).toFixed(0)} KB, CSS ${(appCss.length / 1024).toFixed(0)} KB`);
-console.log(`  Stockfish wasm ${fmt(sfWasm.length)} raw / ${fmt(gzipSync(sfWasm, { level: 9 }).length)} gzip`);
+console.log(`  Reckless wasm ${fmt(recklessWasm.length)} raw / ${fmt(gzipSync(recklessWasm, { level: 9 }).length)} gzip`);
 console.log(`  Maia model ${fmt(maiaModel.length)} raw / ${fmt(gzipSync(maiaModel, { level: 9 }).length)} gzip`);
 console.log(`  ORT wasm ${fmt(ortWasm.length)} raw / ${fmt(gzipSync(ortWasm, { level: 9 }).length)} gzip`);
 console.log('A copy was also written to public/chessblend-standalone.html for the Settings download link.');

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Move, type Square } from 'chess.js';
-import { Cpu } from 'lucide-react';
+import { Cpu, Eraser, FlipVertical2, RotateCcw, Target } from 'lucide-react';
 import { useApp } from '../state/AppContext';
 import type { HistoricalGame } from '../data/historicalGames';
 import { historicalGameUcis } from '../lib/historical';
@@ -23,8 +23,8 @@ import {
   seeGain,
   uciToMove,
 } from '../lib/chess';
-import { MATE_CP, classifyMove, evalBarWhitePercent, evalForWhite, moveAccuracy } from '../lib/analysis';
-import { getStockfish, type StockfishResult } from '../lib/engine';
+import { MATE_CP, classifyMove, evalBarWhitePercent, evalForWhite, recklessAccuracy } from '../lib/analysis';
+import { getReckless, type RecklessResult } from '../lib/engine';
 import { classifyReviewMove } from '../lib/review';
 import { qualityMarkerFor } from '../lib/moveQuality';
 import { classifyOpening } from '../lib/openings';
@@ -35,9 +35,12 @@ import { buildThreatReport } from '../lib/threats';
 import type { HistoryGame } from '../lib/gameHistory';
 import { CHESS_PRINCIPLE_LABEL, principleForMove, type ChessPrinciple } from '../lib/explain';
 import { playGameEndSound, playMoveSound } from '../lib/sounds';
-import { useSpecialAnimations } from '../components/SpecialAnimationsControl';
+import { SpecialAnimationsControl, useSpecialAnimations } from '../components/SpecialAnimationsControl';
+import { AccuracyToggle } from '../components/AccuracyMeter';
+import { EvalSymbolsToggle, EvalToggle, PositionFactorsToggle } from '../components/BoardEval';
+import { MatchTools } from '../components/MatchTools';
 import type { BoardMarker } from '../components/Board';
-import { Badge } from '../components/ui';
+import { Badge, Button } from '../components/ui';
 import { BoardCard } from './analysis-board/BoardCard';
 import { MovesCard } from './analysis-board/MovesCard';
 import { ToolsCard } from './analysis-board/EngineCards';
@@ -80,7 +83,7 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
   const loadedHistoryRef = useRef<string | null>(null);
   // A custom move during review keeps the real game here; the active line holds the branch.
   const [variation, setVariation] = useState<{ fromPly: number; mainUcis: string[] } | null>(null);
-  // Stockfish always runs on the analysis board at depth 12.
+  // Reckless always runs on the analysis board at depth 12.
   const engineOn = true;
   const depth = 12;
   const [engine, setEngine] = useState<EngineState | null>(null);
@@ -140,7 +143,7 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
     engineOn: true,
   });
   // Engine results cached by FEN at the fixed analysis depth, used to grade moves.
-  const engineCacheRef = useRef<Map<string, StockfishResult>>(new Map());
+  const engineCacheRef = useRef<Map<string, RecklessResult>>(new Map());
 
   const line = useMemo(() => {
     try {
@@ -212,7 +215,7 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
     }
     engineBusyRef.current = true;
     setEngineLoading(true);
-    getStockfish()
+    getReckless()
       .analyze(fen, { depth: reqDepth, multipv: 3 })
       .then((result) => {
         engineCacheRef.current.set(fen, result);
@@ -239,7 +242,7 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
         engineBusyRef.current = false;
         const desired = engineDesiredRef.current;
         if (desired.engineOn && desired.fen === fen && desired.depth === reqDepth) {
-          setEngineError((err as Error).message || 'Stockfish could not analyze this position.');
+          setEngineError((err as Error).message || 'Reckless could not analyze this position.');
           setEngineLoading(false);
         }
         const pending = enginePendingRef.current;
@@ -767,14 +770,15 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
       const uci = line.ucis[ply - 1];
       const san = line.san[ply - 1] ?? '';
       if (!beforeFen || !afterFen || !uci) continue;
-      const before = engineCacheRef.current.get(beforeFen)?.lines[0];
+      const beforeResult = engineCacheRef.current.get(beforeFen);
+      const before = beforeResult?.lines[0];
       const checkmate = san.endsWith('#');
       const after = engineCacheRef.current.get(afterFen)?.lines[0];
       if (!before || (!checkmate && !after)) continue;
       const evalBefore = clamp(Math.round(before.cp), -MATE_CP, MATE_CP);
       const evalAfter = checkmate ? MATE_CP : -clamp(Math.round(after!.cp), -MATE_CP, MATE_CP);
       const color: Color = ply % 2 === 1 ? 'w' : 'b';
-      totals[color].sum += moveAccuracy(evalBefore, evalAfter);
+      totals[color].sum += recklessAccuracy(evalBefore, evalAfter, beforeResult?.bestMove === uci);
       totals[color].count += 1;
     }
     return {
@@ -866,12 +870,12 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
           <div className="eyebrow">Analysis board</div>
           <h1 className="page-title">Analysis</h1>
           <p className="page-subtitle">
-            Play moves for either side on an open board. The top 3 engine moves sit beside the board, the Threats
-            button shows the threats from the last move, and the Refutation finder and Tactics planner suggest deeper ideas.
+            Play moves for either side on an open board. The top engine moves sit beside the board, the Tools list
+            holds every board option and the Threats panel, and the Refutation finder and Tactics planner suggest deeper ideas.
           </p>
         </div>
         <div className="page-actions">
-          <Badge tone="green"><Cpu size={13} /> Stockfish 19 · local</Badge>
+          <Badge tone="green"><Cpu size={13} /> Reckless · local</Badge>
           <Badge tone="neutral">{opening ? `${opening.eco} · ${opening.name}` : safePly === 0 ? 'Starting position' : 'Opening not in the table'}</Badge>
         </div>
       </div>
@@ -898,11 +902,7 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
             canShowThreats={canShowThreats}
             threatReport={threatReport}
             threatSquares={threatSquares}
-            onToggleThreats={() => setShowThreats((value) => !value)}
-            showEvalSymbols={showEvalSymbols}
-            onToggleEvalSymbols={() => setShowEvalSymbols((value) => !value)}
             showAccuracyMeters={showAccuracyMeters}
-            onToggleAccuracyMeters={() => setShowAccuracyMeters((value) => !value)}
             accuracyByColor={accuracyByColor}
             arrows={[...threatArrows, ...arrows]}
             boardMarkers={[...threatMarkers, ...boardMarkersAll]}
@@ -913,11 +913,6 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
             clearMarksKey={clearMarksKey}
             onBoardMove={handleBoardMove}
             onViewPly={setViewPly}
-            onFlip={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
-            onReset={resetBoard}
-            onToggleEval={() => setShowEval((value) => !value)}
-            onTogglePositionFactors={() => setShowPositionFactors((value) => !value)}
-            onClearMarks={() => setClearMarksKey((k) => k + 1)}
             onOpenSaveModal={openSaveModal}
             loadInput={loadInput}
             onLoadInputChange={setLoadInput}
@@ -927,11 +922,6 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
             pgnFileRef={pgnFileRef}
             onLoadPgnFile={loadPgnFile}
             specialAnimation={specialAnimation}
-            specialAnimations={specialAnimations}
-            onToggleSpecialAnimations={toggleSpecialAnimations}
-            specialExampleStatus={previewLabel ? `Example: ${previewLabel}` : null}
-            onPlaySpecialAnimation={playPreview}
-            onStopSpecialAnimation={stopPreview}
           />
 
           <InsightsCard
@@ -949,6 +939,41 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
         </div>
 
         <aside className="play-side">
+          <MatchTools subtitle="Board options. Hide this list to focus on the analysis board.">
+            <div className="match-tools-grid">
+              <Button variant="ghost" size="sm" onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}>
+                <FlipVertical2 size={15} /> Flip board
+              </Button>
+              <Button variant="ghost" size="sm" onClick={resetBoard}>
+                <RotateCcw size={15} /> Reset board
+              </Button>
+              <EvalToggle showEval={showEval} onToggle={() => setShowEval((value) => !value)} />
+              <PositionFactorsToggle show={showPositionFactors} onToggle={() => setShowPositionFactors((value) => !value)} />
+              <EvalSymbolsToggle show={showEvalSymbols} onToggle={() => setShowEvalSymbols((value) => !value)} />
+              <AccuracyToggle show={showAccuracyMeters} onToggle={() => setShowAccuracyMeters((value) => !value)} />
+              <Button
+                variant={showThreats && canShowThreats ? 'secondary' : 'ghost'}
+                size="sm"
+                aria-pressed={showThreats && canShowThreats}
+                onClick={() => setShowThreats((value) => !value)}
+                disabled={!canShowThreats}
+                title={canShowThreats ? 'Show or hide threats from the last move' : 'Play a move to see threats'}
+              >
+                <Target size={15} /> Threats
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setClearMarksKey((k) => k + 1)} title="Remove your arrows and highlights">
+                <Eraser size={15} /> Clear marks
+              </Button>
+            </div>
+            <SpecialAnimationsControl
+              specialAnimations={specialAnimations}
+              onToggleSpecialAnimations={toggleSpecialAnimations}
+              exampleStatus={previewLabel ? `Example: ${previewLabel}` : null}
+              onPlayExample={playPreview}
+              onStopExample={stopPreview}
+            />
+          </MatchTools>
+
           <TopMovesCard
             engineOn={engineOn}
             engineReady={engineReady}

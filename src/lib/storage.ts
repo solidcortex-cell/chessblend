@@ -99,6 +99,8 @@ function cleanSettings(raw: unknown): AppSettings {
     positionFactors: typeof r.positionFactors === 'boolean' ? r.positionFactors : DEFAULT_SETTINGS.positionFactors,
     surfaceIdea: typeof r.surfaceIdea === 'boolean' ? r.surfaceIdea : DEFAULT_SETTINGS.surfaceIdea,
     deeperIdea: typeof r.deeperIdea === 'boolean' ? r.deeperIdea : DEFAULT_SETTINGS.deeperIdea,
+    tacticsIdea: typeof r.tacticsIdea === 'boolean' ? r.tacticsIdea : DEFAULT_SETTINGS.tacticsIdea,
+    threatsIdea: typeof r.threatsIdea === 'boolean' ? r.threatsIdea : DEFAULT_SETTINGS.threatsIdea,
     autoAnalyze: typeof r.autoAnalyze === 'boolean' ? r.autoAnalyze : DEFAULT_SETTINGS.autoAnalyze,
     analysisDepth: r.analysisDepth === 10 || r.analysisDepth === 12 ? r.analysisDepth : 8,
     botThink: r.botThink === 'quick' ? 'quick' : 'realistic',

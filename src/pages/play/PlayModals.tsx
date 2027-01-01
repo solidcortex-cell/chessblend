@@ -196,7 +196,7 @@ export function PlayModals(props: PlayModalsProps) {
               </div>
             )}
             {selfPlay ? (
-              <p className="blend-breakdown-note">This was a local two-player game. Open Analysis to review the moves with Stockfish.</p>
+              <p className="blend-breakdown-note">This was a local two-player game. Open Analysis to review the moves with Reckless.</p>
             ) : (
               <div className="result-review-wrap">
                 <GameReviewPanel

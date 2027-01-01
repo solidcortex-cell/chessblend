@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import pool from '../src/data/puzzlePool.json';
 import { engineVerdictText, explainPuzzle, formatSanLine } from '../src/lib/puzzleExplain';
-import type { StockfishResult } from '../src/lib/engine';
+import type { RecklessResult } from '../src/lib/engine';
 
 type PoolPuzzle = { id: string; tier: string; rating: number; fen: string; solution: string[]; san: string[]; themes: string[] };
 const pools = pool as unknown as Record<string, PoolPuzzle[]>;
@@ -92,12 +92,12 @@ describe('puzzle explanation', () => {
   });
 });
 
-describe('Stockfish best-move check for puzzles', () => {
+describe('Reckless best-move check for puzzles', () => {
   const fork = byId('01U73');
   const puzzle = { fen: fork.fen, solution: fork.solution, san: fork.san };
 
   it('confirms the best move and compares it with the next best move', () => {
-    const result: StockfishResult = {
+    const result: RecklessResult = {
       bestMove: 'c5d3',
       lines: [
         { multipv: 1, depth: 12, cp: 400, mate: null, pv: ['c5d3', 'f4e3', 'd3f2'] },
@@ -105,23 +105,23 @@ describe('Stockfish best-move check for puzzles', () => {
       ],
     };
     expect(engineVerdictText(puzzle, result, 12)).toBe(
-      'Stockfish (depth 12) agrees: Nd3+ is the best move (+4.00 for Black). The next best move, Ke6, is rated +1.50 for Black.',
+      'Reckless (depth 12) agrees: Nd3+ is the best move (+4.00 for Black). The next best move, Ke6, is rated +1.50 for Black.',
     );
   });
 
   it('reports a forced mate when the best line is mate', () => {
     const mate = byId('04tL4');
-    const result: StockfishResult = {
+    const result: RecklessResult = {
       bestMove: 'e2e8',
       lines: [{ multipv: 1, depth: 12, cp: 9990, mate: 1, pv: ['e2e8'] }],
     };
     expect(engineVerdictText({ fen: mate.fen, solution: mate.solution, san: mate.san }, result, 12)).toBe(
-      'Stockfish (depth 12) agrees: Rxe8# is the best move (a forced mate in 1).',
+      'Reckless (depth 12) agrees: Rxe8# is the best move (a forced mate in 1).',
     );
   });
 
   it('does not claim first place when the puzzle move is a later top move', () => {
-    const result: StockfishResult = {
+    const result: RecklessResult = {
       bestMove: 'f6e6',
       lines: [
         { multipv: 1, depth: 12, cp: 420, mate: null, pv: ['f6e6'] },
@@ -129,12 +129,12 @@ describe('Stockfish best-move check for puzzles', () => {
       ],
     };
     expect(engineVerdictText(puzzle, result, 12)).toBe(
-      'Stockfish (depth 12) also puts Nd3+ among the top moves (+3.80 for Black).',
+      'Reckless (depth 12) also puts Nd3+ among the top moves (+3.80 for Black).',
     );
   });
 
   it('returns null when the engine lines do not include the puzzle move', () => {
-    const result: StockfishResult = {
+    const result: RecklessResult = {
       bestMove: 'f6e6',
       lines: [{ multipv: 1, depth: 12, cp: 420, mate: null, pv: ['f6e6'] }],
     };

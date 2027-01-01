@@ -24,7 +24,7 @@ export function OverviewTab({
         <CardHeader
           icon={<Shield size={18} />}
           title={`Estimated Elo from ${sample.games} selected game${sample.games === 1 ? '' : 's'}`}
-          subtitle={`Uses only Stockfish move grades from the selected games. It does not use site ratings.${sample.analyzedGames < sample.games ? ` ${sample.analyzedGames} of ${sample.games} selected games are analyzed so far.` : ''}`}
+          subtitle={`Uses only Reckless move grades from the selected games. It does not use site ratings.${sample.analyzedGames < sample.games ? ` ${sample.analyzedGames} of ${sample.games} selected games are analyzed so far.` : ''}`}
         />
         {eloEstimate ? (
           <>
@@ -65,7 +65,7 @@ export function OverviewTab({
           </>
         ) : (
           <p className="muted-note">
-            No analyzed games in this sample yet. Stockfish grades the moves first. The Elo estimate then uses only the
+            No analyzed games in this sample yet. Reckless grades the moves first. The Elo estimate then uses only the
             selected games.
           </p>
         )}

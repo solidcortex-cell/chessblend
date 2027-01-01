@@ -199,7 +199,7 @@ function Shell() {
         )}
 
         <div className="sidebar-foot">
-          <div className="engine-chip"><Cpu size={14} /><div><strong>Stockfish 19 Lite</strong><span>local WASM · GPL-3.0</span></div><i className="engine-dot" /></div>
+          <div className="engine-chip"><Cpu size={14} /><div><strong>Reckless</strong><span>local WASM · GPL-3.0</span></div><i className="engine-dot" /></div>
           <div className="engine-chip"><Cpu size={14} /><div><strong>Maia-3 5M</strong><span>local ONNX · AGPL-3.0</span></div><i className="engine-dot" /></div>
           <div className="local-note">
             <strong>{persistence === 'indexeddb' ? 'Local-first' : 'Memory mode'}</strong>

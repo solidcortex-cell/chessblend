@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { replayUcis } from '../src/lib/chess';
-import type { StockfishResult } from '../src/lib/engine';
+import type { RecklessResult } from '../src/lib/engine';
 import { buildTacticsFinder } from '../src/lib/tacticsFinder';
 
-function analysis(fenTurn: 'w' | 'b', moves: string[]): StockfishResult {
+function analysis(fenTurn: 'w' | 'b', moves: string[]): RecklessResult {
   const line = {
     multipv: 1,
     depth: 12,

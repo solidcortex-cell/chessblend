@@ -237,7 +237,7 @@ export function GameViewer({
                 label={evalLabel}
                 pct={evalPct}
                 whiteOnTop={whiteOnTop}
-                title={storedEvalCp !== null ? "Stockfish 19 evaluation from White's view" : "Live Stockfish evaluation from White's view"}
+                title={storedEvalCp !== null ? "Reckless evaluation from White's view" : "Live Reckless evaluation from White's view"}
               />
             )}
             {showPositionFactors && <PositionFactors factors={positionFactors} />}
@@ -287,7 +287,7 @@ export function GameViewer({
             <div className="viewer-controls-spacer" />
             <EvalToggle showEval={showEval} onToggle={() => setShowEval((value) => !value)} />
             <PositionFactorsToggle show={showPositionFactors} onToggle={() => setShowPositionFactors((value) => !value)} />
-            <Button variant={showArrow ? 'secondary' : 'ghost'} size="sm" onClick={() => setShowArrow((s) => !s)} title="Toggle Stockfish best-move arrow">
+            <Button variant={showArrow ? 'secondary' : 'ghost'} size="sm" onClick={() => setShowArrow((s) => !s)} title="Toggle Reckless best-move arrow">
               Best-move arrow
             </Button>
             <Button variant="ghost" size="icon" onClick={() => setFlipped((f) => !f)} aria-label="Flip board">
@@ -323,7 +323,7 @@ export function GameViewer({
               </p>
             )}
             {!game.analysis && (
-              <p className="viewer-note">This game has not been engine-analyzed yet. The evaluation bar uses live Stockfish; best-move arrows appear after background analysis.</p>
+              <p className="viewer-note">This game has not been engine-analyzed yet. The evaluation bar uses live Reckless; best-move arrows appear after background analysis.</p>
             )}
           </div>
 

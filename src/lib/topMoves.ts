@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js';
-import type { StockfishLine } from './engine';
+import type { RecklessLine } from './engine';
 import { evalForWhite } from './analysis';
 import { formatEval, uciToMove } from './chess';
 
@@ -56,10 +56,10 @@ export function buildHint(fen: string, uci: string): TopHint | null {
 }
 
 /**
- * Turn Stockfish MultiPV lines into top recommended moves. Evaluations are
+ * Turn Reckless MultiPV lines into top recommended moves. Evaluations are
  * converted from the side-to-move's view to White's view, matching the eval bar.
  */
-export function buildTopMoves(fen: string, lines: StockfishLine[], limit = 3): TopMove[] {
+export function buildTopMoves(fen: string, lines: RecklessLine[], limit = 3): TopMove[] {
   const position = new Chess(fen);
   const turn = position.turn();
   const moves: TopMove[] = [];

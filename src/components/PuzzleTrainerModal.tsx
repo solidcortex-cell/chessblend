@@ -26,7 +26,7 @@ import {
   type SolverState,
 } from '../lib/puzzleSolver';
 import { engineVerdictText, explainPuzzle } from '../lib/puzzleExplain';
-import { getStockfish } from '../lib/engine';
+import { getReckless } from '../lib/engine';
 
 interface PuzzleTrainerModalProps {
   open: boolean;
@@ -90,7 +90,7 @@ export function PuzzleTrainerModal({
   const explanation = useMemo(() => (puzzle ? explainPuzzle(puzzle) : null), [puzzle]);
   const answerShown = solver.status === 'solved' || solver.status === 'revealed';
 
-  // After a correct answer or "Show answer", Stockfish confirms the key move.
+  // After a correct answer or "Show answer", Reckless confirms the key move.
   useEffect(() => {
     if (!open || !puzzle || !answerShown) {
       setEngineNote(null);
@@ -101,7 +101,7 @@ export function PuzzleTrainerModal({
     setEngineNote(null);
     setEngineChecking(true);
     const depth = 12;
-    getStockfish()
+    getReckless()
       .analyze(puzzle.fen, { depth, multipv: 3 })
       .then((result) => {
         if (cancelled) return;
@@ -268,7 +268,7 @@ export function PuzzleTrainerModal({
                 </p>
               )}
               {engineChecking && !engineNote && (
-                <p className="pt-engine-note is-checking">Stockfish is checking the move…</p>
+                <p className="pt-engine-note is-checking">Reckless is checking the move…</p>
               )}
             </div>
           )}

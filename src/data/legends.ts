@@ -11,7 +11,7 @@ import { COACH_FEN } from './coachFen';
  *   NOT a historical rating. Maia-3 is capped at Elo 2600.
  *
  * These bots do not contain full career databases. Outside the opening lines
- * they play with Maia-3 and Stockfish at the chosen strength.
+ * they play with Maia-3 and Reckless at the chosen strength.
  */
 export interface LegendBot {
   id: string;

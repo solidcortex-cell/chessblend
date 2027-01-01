@@ -179,6 +179,13 @@ export function BoardSpecialFx({
       <span className="fx-title-wrap">
         <strong className="fx-title">{TITLE[kind]}</strong>
       </span>
+
+      {animation.explanation && (
+        <span className="fx-explain" role="note">
+          <strong>{animation.explanation.headline}</strong>
+          <span>{animation.explanation.body}</span>
+        </span>
+      )}
     </div>
   );
 }

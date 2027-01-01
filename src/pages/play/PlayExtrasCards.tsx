@@ -59,11 +59,11 @@ export function PlayExtrasCards(props: PlayExtrasCardsProps) {
               <Card className="top-moves-card">
                 <CardHeader
                   icon={<Lightbulb size={18} />}
-                  title="Top 3 recommended moves"
+                  title="Top engine moves"
                   subtitle={
                     topMovesForFen
-                      ? `Stockfish 19 · depth ${topMovesForFen.depth} · ${topMovesForFen.side === 'w' ? 'White' : 'Black'} to move`
-                      : 'Stockfish 19 · depth 12'
+                      ? `Reckless · depth ${topMovesForFen.depth} · ${topMovesForFen.side === 'w' ? 'White' : 'Black'} to move`
+                      : 'Reckless · depth 12'
                   }
                   action={
                     <div className="card-actions">
@@ -76,7 +76,7 @@ export function PlayExtrasCards(props: PlayExtrasCardsProps) {
                 />
                 {topMovesOpen && (<>
                 {topMovesLoading && !topMovesForFen ? (
-                  <div className="top-moves-state"><LoaderCircle size={15} className="spin" /> Stockfish is finding the top 3 moves…</div>
+                  <div className="top-moves-state"><LoaderCircle size={15} className="spin" /> Reckless is finding the top engine moves…</div>
                 ) : topMovesError ? (
                   <p className="top-moves-error">{topMovesError}</p>
                 ) : topMovesForFen && topMovesForFen.moves.length > 0 ? (
@@ -158,11 +158,11 @@ export function PlayExtrasCards(props: PlayExtrasCardsProps) {
                   <p className="bot-top-note">
                     {botTopUsedBook
                       ? `Percentages are this bot’s opening-book weights. A move that occurs more often in its lines gets a higher chance. Only legal book moves are shown.`
-                      : botTopMode === 'maia+stockfish+history'
-                        ? `Percentages are this bot’s real pick chances, blended from Maia-3 policy, learned history and Stockfish move quality. They sum to 100% over all legal moves.`
+                      : botTopMode === 'maia+reckless+history'
+                        ? `Percentages are this bot’s real pick chances, blended from Maia-3 policy, learned history and Reckless move quality. They sum to 100% over all legal moves.`
                         : botTopMode === 'maia+history'
-                          ? `Percentages are this bot’s real pick chances, blended from Maia-3 policy and learned history. Stockfish is unavailable, so quality filtering is off. They sum to 100% over all legal moves.`
-                          : `Percentages are this bot’s real pick chances, blended from Stockfish move quality and learned history. Maia-3 is unavailable. They sum to 100% over all legal moves.`}
+                          ? `Percentages are this bot’s real pick chances, blended from Maia-3 policy and learned history. Reckless is unavailable, so quality filtering is off. They sum to 100% over all legal moves.`
+                          : `Percentages are this bot’s real pick chances, blended from Reckless move quality and learned history. Maia-3 is unavailable. They sum to 100% over all legal moves.`}
                   </p>
                 </>
               ) : (

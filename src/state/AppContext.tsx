@@ -21,7 +21,7 @@ import {
   type StoredGame,
 } from '../types';
 import { analysisMatches, analyzeGame } from '../lib/analysis';
-import { getStockfish } from '../lib/engine';
+import { getReckless } from '../lib/engine';
 import {
   readActiveGames,
   removeActiveGameFromList,
@@ -239,7 +239,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           currentGameId: game.recordId,
         }));
         try {
-          const result = await analyzeGame(game, depth, (fen, d) => getStockfish().evaluate(fen, d));
+          const result = await analyzeGame(game, depth, (fen, d) => getReckless().evaluate(fen, d));
           if (generation !== generationRef.current) return;
           applyAnalysis(job.accountId, job.recordId, result);
           consecutiveErrors = 0;

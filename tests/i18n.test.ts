@@ -82,10 +82,10 @@ describe('interface translation', () => {
     expect(PHRASES['Premove']?.[7]).toBe('ကြိုတင်ရွေ့');
     expect(PHRASES['PREMOVE']?.[7]).toBe('ကြိုတင်ရွေ့');
     expect(PHRASES['Repertoire']?.[7]).toBe('အဖွင့်စာရင်း');
-    expect(PHRASES['Stockfish 19']?.[7]).toBe('Stockfish 19');
+    expect(PHRASES['Reckless']?.[7]).toBe('Reckless');
     expect(PHRASES['Move explanation']?.[7]).toMatch(/[\u1000-\u109f]/);
     expect(translatePhrase('Lichess', 'my')).toBe('Lichess');
-    expect(translatePhrase('Stockfish 19 · depth 12', 'my')).toBe('Stockfish 19 · အတိမ်အနက် 12');
+    expect(translatePhrase('Reckless · depth 12', 'my')).toBe('Reckless · အတိမ်အနက် 12');
   });
 
   it('does not keep wrong machine-translated words in Burmese values', () => {
@@ -109,18 +109,18 @@ describe('interface translation', () => {
       expect(values.some((value) => value.includes(bad)), bad).toBe(false);
     }
     expect(translatePhrase('Threatens Qh7+ — checkmate on h7.', 'my')).toContain('အပ်ကွက်');
-    expect(translatePhrase('A blunder. Stockfish preferred Nf3; this costs about 1 pawns.', 'my')).toContain(
+    expect(translatePhrase('A blunder. Reckless preferred Nf3; this costs about 1 pawns.', 'my')).toContain(
       'အမှားကြီး',
     );
-    expect(translatePhrase('A blunder. Stockfish preferred Nf3; this costs about 1 pawns.', 'my')).toContain(
-      'Stockfish',
+    expect(translatePhrase('A blunder. Reckless preferred Nf3; this costs about 1 pawns.', 'my')).toContain(
+      'Reckless',
     );
   });
 
   it('translates nested phrase arguments and newer UI strings in Burmese', () => {
     expect(
       translatePhrase(
-        "White to move. Stockfish (depth 12) prefers 1. e4: Improves the piece placement without an immediate capture or check. The evaluation is +0.31 from White's side.",
+        "White to move. Reckless (depth 12) prefers 1. e4: Improves the piece placement without an immediate capture or check. The evaluation is +0.31 from White's side.",
         'my',
       ),
     ).toContain('ချက်ချင်း ဖမ်းယူခြင်း သို့မဟုတ် ခွေခြင်းမရှိဘဲ');

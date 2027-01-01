@@ -1,7 +1,7 @@
 import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js';
 import type { Color } from '../types';
 import { PIECE_NAMES, PIECE_VALUES, describeGameOver, seeGain, uciToMove } from './chess';
-import type { StockfishResult } from './engine';
+import type { RecklessResult } from './engine';
 import {
   buildCandidateLines,
   buildTacticsPlan,
@@ -341,21 +341,21 @@ function tagsForMove(fen: string, uci: string, turn: Color): string[] {
 
 function candidateExplanation(candidate: AnalysisCandidate, tags: string[]): string {
   const line = candidate.pvSan ? `Main line: ${candidate.pvSan}.` : '';
-  const evaluation = `Stockfish evaluates this at ${candidate.evalText} from White's side.`;
+  const evaluation = `Reckless evaluates this at ${candidate.evalText} from White's side.`;
   return [candidate.idea, `Tactical notes: ${tags.join('; ')}.`, line, evaluation].filter(Boolean).join(' ');
 }
 
 /**
  * Build a detailed tactics and ideas report for the side to move in `fen`.
  * The board motifs are found from the position; the candidate moves and their
- * main lines come from Stockfish.
+ * main lines come from Reckless.
  */
 export function buildTacticsFinder(input: {
   fen: string;
   movesSan: string[];
   lastMoveSan?: string | null;
   depth: number;
-  analysis: StockfishResult | null;
+  analysis: RecklessResult | null;
 }): TacticsFinderReport {
   const { fen, depth, analysis } = input;
   const lastMoveSan = input.lastMoveSan?.trim() || null;
@@ -426,8 +426,8 @@ export function buildTacticsFinder(input: {
 
   const top = candidates[0];
   const summary = top
-    ? `${lastMoveSan ? `After ${lastMoveSan}, ` : ''}${side} to move. Stockfish (depth ${depth}) prefers ${top.label}: ${top.idea} The evaluation is ${top.evalText} from White's side.`
-    : `${lastMoveSan ? `After ${lastMoveSan}, ` : ''}${side} to move. Stockfish (depth ${depth}) did not return a candidate line for this position.`;
+    ? `${lastMoveSan ? `After ${lastMoveSan}, ` : ''}${side} to move. Reckless (depth ${depth}) prefers ${top.label}: ${top.idea} The evaluation is ${top.evalText} from White's side.`
+    : `${lastMoveSan ? `After ${lastMoveSan}, ` : ''}${side} to move. Reckless (depth ${depth}) did not return a candidate line for this position.`;
 
   return {
     fen,

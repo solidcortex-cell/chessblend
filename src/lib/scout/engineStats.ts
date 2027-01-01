@@ -1,5 +1,5 @@
 import type { ColorAnalysis, GameAnalysis, StoredGame } from '../../types';
-import { moveAccuracy } from '../analysis';
+import { recklessAccuracy } from '../analysis';
 import { average } from './gameScan';
 import type { BrilliantExample } from './types';
 
@@ -82,8 +82,8 @@ export function scanAnalyzedGames(games: StoredGame[]): EngineStats {
     // compared with their accuracy before it.
     const firstBlunderIdx = list.findIndex((a) => a.cls === 'blunder');
     if (firstBlunderIdx >= 2) {
-      const beforeAcc = average(list.slice(0, firstBlunderIdx).map((a) => moveAccuracy(a.evalBefore, a.evalAfter)));
-      const afterAcc = average(list.slice(firstBlunderIdx + 1, firstBlunderIdx + 7).map((a) => moveAccuracy(a.evalBefore, a.evalAfter)));
+      const beforeAcc = average(list.slice(0, firstBlunderIdx).map((a) => recklessAccuracy(a.evalBefore, a.evalAfter, a.cls === 'best')));
+      const afterAcc = average(list.slice(firstBlunderIdx + 1, firstBlunderIdx + 7).map((a) => recklessAccuracy(a.evalBefore, a.evalAfter, a.cls === 'best')));
       if (beforeAcc !== null && afterAcc !== null && list.length - firstBlunderIdx - 1 >= 2) {
         tiltSamples.push({ before: beforeAcc, after: afterAcc, drop: Math.max(0, beforeAcc - afterAcc), recordId: game.recordId });
       }

@@ -27,10 +27,12 @@ class UciWorkerBase {
   status: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
   errorMessage = '';
   protected workerUrl: string;
+  protected workerOptions?: WorkerOptions;
   protected chain: Promise<void> = Promise.resolve();
 
-  constructor(workerUrl: string) {
+  constructor(workerUrl: string, workerOptions?: WorkerOptions) {
     this.workerUrl = workerUrl;
+    this.workerOptions = workerOptions;
   }
 
   protected setStatus(status: UciWorkerBase['status'], detail = '') {
@@ -111,7 +113,7 @@ class UciWorkerBase {
   }
 
   protected spawn(): Worker {
-    this.worker = new Worker(this.workerUrl);
+    this.worker = new Worker(this.workerUrl, this.workerOptions);
     this.worker.onmessage = (event: MessageEvent) => {
       const data = event.data;
       const line = typeof data === 'string' ? data : typeof data?.data === 'string' ? data.data : String(data ?? '');
@@ -130,7 +132,7 @@ class UciWorkerBase {
   }
 }
 
-export interface StockfishLine {
+export interface RecklessLine {
   multipv: number;
   depth: number;
   /** Centipawns from the side to move's point of view (mates converted near +/-10000). */
@@ -139,42 +141,22 @@ export interface StockfishLine {
   pv: string[];
 }
 
-export interface StockfishResult {
+export interface RecklessResult {
   bestMove: string;
-  lines: StockfishLine[];
+  lines: RecklessLine[];
 }
 
-function mateToCp(mate: number): number {
-  if (mate > 0) return 10000 - Math.min(500, mate) * 10;
-  if (mate < 0) return -10000 + Math.min(500, Math.abs(mate)) * 10;
-  return -10000;
-}
-
-function parseInfoLine(line: string): StockfishLine | null {
-  if (!line.startsWith('info ') || !line.includes(' pv ')) return null;
-  const mpvMatch = / multipv (\d+)/.exec(line);
-  const depthMatch = / depth (\d+)/.exec(line);
-  const scoreMatch = / score (cp|mate) (-?\d+)/.exec(line);
-  const pvIdx = line.indexOf(' pv ');
-  if (!scoreMatch || pvIdx < 0) return null;
-  const pv = line.slice(pvIdx + 4).trim().split(/\s+/).filter(Boolean);
-  if (!pv.length) return null;
-  const mate = scoreMatch[1] === 'mate' ? Number(scoreMatch[2]) : null;
-  const cp = mate !== null ? mateToCp(mate) : Number(scoreMatch[2]);
-  return {
-    multipv: mpvMatch ? Number(mpvMatch[1]) : 1,
-    depth: depthMatch ? Number(depthMatch[1]) : 0,
-    cp,
-    mate,
-    pv,
-  };
-}
-
-export class StockfishClient extends UciWorkerBase {
+/**
+ * Local Reckless engine client (WASM in a module worker).
+ * Reckless is a UCI engine; its worker returns JSON built from `info` lines.
+ * https://github.com/codedeliveryservice/Reckless
+ */
+export class RecklessClient extends UciWorkerBase {
   private cache = new Map<string, PositionEval>();
+  private requestSeq = 0;
 
   constructor() {
-    super(assetUrl('engine/stockfish-19-lite-single.js'));
+    super(assetUrl('engine/reckless-worker.js'), { type: 'module' });
   }
 
   private async ensureReady(): Promise<void> {
@@ -184,58 +166,53 @@ export class StockfishClient extends UciWorkerBase {
       this.spawn();
     }
     try {
-      const uciWaiter = this.waitFor((line) => line.trim() === 'uciok', 30000, {
-        errorPredicate: (line) => line.startsWith('info string error'),
+      await this.waitFor((line) => line.trim() === 'ready', 180000, {
+        errorPredicate: (line) => line.startsWith('error '),
       });
-      this.send('uci');
-      await uciWaiter;
-      const readyWaiter = this.waitFor((line) => line.trim() === 'readyok', 30000, {
-        errorPredicate: (line) => line.startsWith('info string error'),
-      });
-      this.send('isready');
-      await readyWaiter;
       this.ready = true;
       this.setStatus('ready');
     } catch (err) {
+      const message = (err as Error).message.replace(/^error\s*/, '');
       this.ready = false;
-      this.setStatus('error', (err as Error).message);
+      this.setStatus('error', message);
       try {
         this.worker?.terminate();
       } catch {
         /* ignore */
       }
       this.worker = null;
-      throw err;
+      throw new Error(message);
     }
   }
 
-  private async runAnalyze(fen: string, depth: number, multipv: number): Promise<StockfishResult> {
+  private async runAnalyze(fen: string, depth: number, multipv: number): Promise<RecklessResult> {
     await this.ensureReady();
-    const lines = new Map<number, StockfishLine>();
-    let latestDepth = 0;
-    this.send(`setoption name MultiPV value ${multipv}`);
-    this.send(`position fen ${fen}`);
-    const bestLinePromise = this.waitFor((line) => line.startsWith('bestmove '), 90000, {
-      errorPredicate: (line) => line.startsWith('info string error'),
-      onLine: (line) => {
-        const parsed = parseInfoLine(line);
-        if (!parsed) return;
-        if (parsed.depth < latestDepth && lines.size >= multipv) return;
-        if (parsed.depth > latestDepth) latestDepth = parsed.depth;
-        lines.set(parsed.multipv, parsed);
-      },
+    const id = ++this.requestSeq;
+    const resultLine = this.waitFor((line) => line.startsWith(`ok ${id} `), 180000, {
+      errorPredicate: (line) => line.startsWith(`err ${id} `),
     });
-    this.send(`go depth ${depth}`);
-    const bestLine = await bestLinePromise;
-    const bestMove = bestLine.split(/\s+/)[1] ?? '';
-    const ordered = [...lines.values()].sort((a, b) => a.multipv - b.multipv);
-    if (!ordered.length && bestMove && bestMove !== '(none)') {
-      ordered.push({ multipv: 1, depth, cp: 0, mate: null, pv: [bestMove] });
+    this.worker?.postMessage({ type: 'analyze', id, fen, depth, multipv });
+    let line: string;
+    try {
+      line = await resultLine;
+    } catch (err) {
+      const message = (err as Error).message;
+      const match = /^err \d+\s*(.*)$/.exec(message);
+      throw new Error(match ? match[1] || 'Reckless could not analyze this position.' : message);
     }
-    return { bestMove, lines: ordered };
+    const payload = JSON.parse(line.slice(`ok ${id} `.length)) as {
+      bestMove?: string;
+      lines?: RecklessLine[];
+    };
+    const bestMove = payload.bestMove || '(none)';
+    const lines = Array.isArray(payload.lines) ? payload.lines : [];
+    if (!lines.length && bestMove && bestMove !== '(none)') {
+      lines.push({ multipv: 1, depth, cp: 0, mate: null, pv: [bestMove] });
+    }
+    return { bestMove, lines };
   }
 
-  analyze(fen: string, options: { depth?: number; multipv?: number } = {}): Promise<StockfishResult> {
+  analyze(fen: string, options: { depth?: number; multipv?: number } = {}): Promise<RecklessResult> {
     const depth = options.depth ?? 10;
     const multipv = options.multipv ?? 1;
     return this.enqueue(() => this.runAnalyze(fen, depth, multipv));
@@ -376,12 +353,12 @@ export class MaiaClient extends UciWorkerBase {
   }
 }
 
-let stockfishSingleton: StockfishClient | null = null;
+let recklessSingleton: RecklessClient | null = null;
 let maiaSingleton: MaiaClient | null = null;
 
-export function getStockfish(): StockfishClient {
-  if (!stockfishSingleton) stockfishSingleton = new StockfishClient();
-  return stockfishSingleton;
+export function getReckless(): RecklessClient {
+  if (!recklessSingleton) recklessSingleton = new RecklessClient();
+  return recklessSingleton;
 }
 
 export function getMaia(): MaiaClient {

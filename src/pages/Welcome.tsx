@@ -35,7 +35,7 @@ const FEATURES = [
   {
     icon: <ShieldCheck size={20} />,
     title: 'Private and local',
-    text: 'Your games stay in this browser. Maia-3 and Stockfish 19 run on your device, with no account or upload.',
+    text: 'Your games stay in this browser. Maia-3 and Reckless run on your device, with no account or upload.',
   },
 ];
 
@@ -89,7 +89,7 @@ export function Welcome({ onStart, headerAction }: { onStart: () => void; header
               </Button>
             </div>
             <div className="hero-engines">
-              <span><i className="pulse-dot" /> Stockfish 19 Lite · local WASM</span>
+              <span><i className="pulse-dot" /> Reckless · local WASM</span>
               <span><i className="pulse-dot" /> Maia-3 5M · local ONNX</span>
               <span><i className="pulse-dot" /> Data stays in this browser</span>
             </div>
@@ -110,7 +110,7 @@ export function Welcome({ onStart, headerAction }: { onStart: () => void; header
             <div className="floating-chip chip-top">
               <span className="chip-icon"><Cpu size={15} /></span>
               <div>
-                <strong>Maia-3 + Stockfish 19</strong>
+                <strong>Maia-3 + Reckless</strong>
                 <small>Human moves, engine-checked</small>
               </div>
             </div>

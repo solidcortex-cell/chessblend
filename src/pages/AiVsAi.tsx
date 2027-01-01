@@ -26,6 +26,7 @@ import { unlockSounds } from '../lib/sounds';
 import { pickSpecialAnimation } from '../lib/specialAnimations';
 import { SpecialAnimationsControl, useSpecialAnimations } from '../components/SpecialAnimationsControl';
 import { AccuracyMeter, AccuracyToggle } from '../components/AccuracyMeter';
+import { MatchTools } from '../components/MatchTools';
 import { Avatar, Badge, Button, Card, CardHeader, Notice } from '../components/ui';
 
 interface CustomOption {
@@ -406,11 +407,11 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
           <p className="page-subtitle">
             Put any two bots on the board: your custom blends and {LEGENDS.length} historical legend bots. Legend bots can face each
             other, custom bots can face each other, or mix both. Both sides move automatically with Maia-3 human move predictions, a
-            Stockfish quality check and their own opening books.
+            Reckless quality check and their own opening books.
           </p>
         </div>
         <div className="page-actions">
-          <Badge tone="green"><Cpu size={13} /> Stockfish 19 · local</Badge>
+          <Badge tone="green"><Cpu size={13} /> Reckless · local</Badge>
           <Badge tone="green"><Sparkles size={13} /> Maia-3 5M · local</Badge>
         </div>
       </div>
@@ -432,7 +433,7 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
           <Notice tone="info" icon={<Swords size={16} />}>
             <strong>How AI vs AI works.</strong> Custom bots use your blend: their learned opening book, playing style and blended
             Elo. Legend bots follow that player&apos;s signature opening lines and play at the legend&apos;s engine
-            strength. Both bots use the local Maia-3 and Stockfish engines. Each side takes at least 3 seconds per move so you can follow the game, and a full game can take a few minutes.
+            strength. Both bots use the local Maia-3 and Reckless engines. Each side takes at least 3 seconds per move so you can follow the game, and a full game can take a few minutes.
             Press Simulate until the end to play all remaining moves at once; the match is concluded and saved to History. A live match
             also appears in Active games with its move number, whose turn it is and both accuracy scores. A match keeps playing when you go
             to another page.
@@ -521,6 +522,23 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
                       <FastForward size={15} /> Simulate until the end
                     </Button>
                   )}
+                  {state.simulating && (
+                    <span className="arena-status">
+                      <span className="thinking-dots"><i /><i /><i /></span> Simulating to the end…
+                    </span>
+                  )}
+                  {state.status === 'playing' && !state.simulating && state.thinkingSide && (
+                    <span className="arena-status">
+                      <span className="thinking-dots"><i /><i /><i /></span> {nameFor(state.thinkingSide)} is thinking…
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="arena-side">
+              <MatchTools subtitle="Board options. Hide this list to focus on the match.">
+                <div className="match-tools-grid">
                   <Button variant="ghost" size="sm" onClick={() => setFlipped((value) => !value)} aria-pressed={flipped} title="Flip the board">
                     <FlipVertical2 size={15} /> Flip board
                   </Button>
@@ -537,28 +555,16 @@ export function AiVsAi({ onNavigate }: { onNavigate: (page: PageId) => void }) {
                     show={settings.accuracyMeters}
                     onToggle={() => updateSettings({ accuracyMeters: !settings.accuracyMeters })}
                   />
-                  <SpecialAnimationsControl
-                    specialAnimations={specialAnimations}
-                    onToggleSpecialAnimations={toggleSpecialAnimations}
-                    exampleStatus={previewLabel ? `Example: ${previewLabel}` : null}
-                    onPlayExample={playPreview}
-                    onStopExample={stopPreview}
-                  />
-                  {state.simulating && (
-                    <span className="arena-status">
-                      <span className="thinking-dots"><i /><i /><i /></span> Simulating to the end…
-                    </span>
-                  )}
-                  {state.status === 'playing' && !state.simulating && state.thinkingSide && (
-                    <span className="arena-status">
-                      <span className="thinking-dots"><i /><i /><i /></span> {nameFor(state.thinkingSide)} is thinking…
-                    </span>
-                  )}
                 </div>
-              </div>
-            </div>
+                <SpecialAnimationsControl
+                  specialAnimations={specialAnimations}
+                  onToggleSpecialAnimations={toggleSpecialAnimations}
+                  exampleStatus={previewLabel ? `Example: ${previewLabel}` : null}
+                  onPlayExample={playPreview}
+                  onStopExample={stopPreview}
+                />
+              </MatchTools>
 
-            <div className="arena-side">
               <Card>
                 <CardHeader icon={<Swords size={18} />} title="Match setup" subtitle="Pick any two bots, then start the match." />
                 <div className="arena-picker">

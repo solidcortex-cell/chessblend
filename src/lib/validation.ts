@@ -59,7 +59,7 @@ function pickMetrics(probabilities: Record<string, number>, actual: string): { t
  * Split: 20% of the selected games (deterministic hash order) are held out.
  * The history book is built only from the other 80%. For each sampled player
  * move, both raw Maia-3 and the book+Maia blend are scored top-1, top-3 and
- * log loss. Stockfish quality filtering is intentionally omitted so the test
+ * log loss. Reckless quality filtering is intentionally omitted so the test
  * measures move prediction, not search strength.
  */
 export async function runHeldOutValidation(options: {

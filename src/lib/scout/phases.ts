@@ -1,6 +1,6 @@
 import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js';
 import type { Color, GamePhase, GameResult, MoveAssessment, MoveClass, StoredGame } from '../../types';
-import { GAME_PHASES, PHASE_LABEL, acplToElo, moveAccuracy } from '../analysis';
+import { GAME_PHASES, PHASE_LABEL, acplToElo, recklessAccuracy } from '../analysis';
 import { PIECE_NAMES, PIECE_VALUES, formatEval, phaseForPly, scoreOf, seeGain, uciToMove } from '../chess';
 import { openingFamily } from '../openings';
 import { average, pct, pinSkewers } from './gameScan';
@@ -433,7 +433,7 @@ export function buildPhaseReport(games: StoredGame[]): PhaseReport {
         if (assessment) {
           acc.moves++;
           analyzedMovesTotal++;
-          acc.accuracySum += moveAccuracy(assessment.evalBefore, assessment.evalAfter);
+          acc.accuracySum += recklessAccuracy(assessment.evalBefore, assessment.evalAfter, assessment.cls === 'best');
           acc.accuracyCount++;
           acc.cplSum += assessment.cpl;
           if (assessment.cls === 'inaccuracy') acc.inaccuracies++;
@@ -510,7 +510,7 @@ export function buildPhaseReport(games: StoredGame[]): PhaseReport {
           if (isCapture) acc.captures++;
           if (threat) acc.threats++;
           if (assessment) {
-            acc.forcingAccuracySum += moveAccuracy(assessment.evalBefore, assessment.evalAfter);
+            acc.forcingAccuracySum += recklessAccuracy(assessment.evalBefore, assessment.evalAfter, assessment.cls === 'best');
             acc.forcingAccuracyCount++;
             acc.forcingCplSum += assessment.cpl;
             if (assessment.evalBefore <= 50) {
@@ -583,7 +583,7 @@ export function buildPhaseReport(games: StoredGame[]): PhaseReport {
             const best = inspectMove(beforeFen, bestUci, player);
             if (best?.tactical) {
               acc.opportunities++;
-              acc.opportunityAccuracySum += moveAccuracy(assessment.evalBefore, assessment.evalAfter);
+              acc.opportunityAccuracySum += recklessAccuracy(assessment.evalBefore, assessment.evalAfter, assessment.cls === 'best');
               acc.opportunityAccuracyCount++;
               const actualUci = `${move.from}${move.to}${move.promotion ?? ''}`;
               const topUci = analysis.topMoves?.[i] ?? [];
@@ -634,7 +634,7 @@ export function buildPhaseReport(games: StoredGame[]): PhaseReport {
           phase,
           forcing,
           cpl: assessment ? assessment.cpl : null,
-          accuracy: assessment ? moveAccuracy(assessment.evalBefore, assessment.evalAfter) : null,
+          accuracy: assessment ? recklessAccuracy(assessment.evalBefore, assessment.evalAfter, assessment.cls === 'best') : null,
         });
         lastPlayerTurn = { phase, ply0: i, assessment };
       } else {
