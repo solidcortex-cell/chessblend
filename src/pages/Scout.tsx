@@ -96,8 +96,9 @@ export function Scout({
   const scout: ScoutData | null = account && scoutState?.accountId === account.id ? scoutState.data : null;
   const scanning = scanProgress !== null;
 
-  // The report is built only after the user presses Scan. Each slice does a
-  // small amount of work and then waits, so clicks and page changes stay fast.
+  // The report is built only after the user presses Scan. Run the scan at full
+  // speed with no time slice or delay cap; the progress card still shows while
+  // the tab renders and the report replaces it when the scan finishes.
   const startScan = (target: PlayerAccount, nextFilter: GameFilter) => {
     scanCancelRef.current?.();
     let cancelled = false;
@@ -111,18 +112,16 @@ export function Scout({
     setScanProgress({ progress: 1, stage: 'Filtering games' });
     const run = () => {
       if (cancelled) return;
-      const started = performance.now();
       let step = steps.next();
-      while (!step.done && performance.now() - started < 4) step = steps.next();
-      if (cancelled) return;
-      if (step.done) {
-        setScoutState({ accountId: target.id, data: step.value });
-        setScanProgress(null);
-        if (scanCancelRef.current === cancel) scanCancelRef.current = null;
-        return;
+      while (!step.done) {
+        if (cancelled) return;
+        setScanProgress(step.value);
+        step = steps.next();
       }
-      setScanProgress(step.value);
-      timer = setTimeout(run, 30);
+      if (cancelled) return;
+      setScoutState({ accountId: target.id, data: step.value });
+      setScanProgress(null);
+      if (scanCancelRef.current === cancel) scanCancelRef.current = null;
     };
     timer = setTimeout(run, 0);
   };
