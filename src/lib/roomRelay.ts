@@ -33,6 +33,7 @@ export const RELAY_ENDPOINTS: readonly RelayEndpoint[] = [
 ];
 
 const MAX_SEEN = 400;
+const SEND_TIMEOUT_MS = 8000;
 
 export function relayTopic(roomId: string): string {
   return `chessblend-room-${roomId}`;
@@ -152,16 +153,22 @@ export class RoomRelay {
     const body = JSON.stringify({ ...message, v: 1, from: this.clientId, mid: createMessageId() });
     const results = await Promise.all(
       RELAY_ENDPOINTS.map(async (endpoint) => {
+        // A relay that stops answering must not make the move look sent.
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
         try {
           const response = await fetch(`${endpoint.origin}/${this.topic}`, {
             method: 'POST',
             headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
             body,
             cache: 'no-store',
+            signal: controller.signal,
           });
           return response.ok;
         } catch {
           return false;
+        } finally {
+          clearTimeout(timer);
         }
       }),
     );

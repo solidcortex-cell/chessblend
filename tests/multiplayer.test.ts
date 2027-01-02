@@ -223,6 +223,10 @@ describe('multiplayer room messages', () => {
     expect(page).toContain('Start rematch (colors swapped)');
     expect(page).toContain('Your friend and the bot swap colors.');
     expect(page).toContain('Your move was not sent.');
+    expect(page).toContain('Your resignation was not sent.');
+    expect(page).toContain('Your draw offer was not sent.');
+    expect(page).toContain('Your rematch request was not sent.');
+    expect(page).toContain('The rematch could not be sent.');
     expect(page).toContain('Retry send');
     expect(page).toContain('data-mp-retry-send');
     expect(page).toContain('ntfy.adminforge.de');

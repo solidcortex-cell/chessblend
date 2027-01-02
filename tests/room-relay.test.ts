@@ -18,6 +18,7 @@ function stubFetch(handler: (url: string, body: any) => Promise<Response> | Resp
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -98,5 +99,22 @@ describe('room relay with public relay fallback', () => {
     const ok = await relay.send({ kind: 'move', moves: ['e2e4'], gameNo: 1 });
     expect(ok).toBe(false);
     expect(calls.length).toBe(2);
+  });
+
+  it('times out when a relay does not answer', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_input: any, init?: any) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+          }),
+      ),
+    );
+    const relay = new RoomRelay(ROOM, 'client-1');
+    const pending = relay.send({ kind: 'move', moves: ['e2e4'], gameNo: 1 });
+    await vi.advanceTimersByTimeAsync(8000);
+    await expect(pending).resolves.toBe(false);
   });
 });
