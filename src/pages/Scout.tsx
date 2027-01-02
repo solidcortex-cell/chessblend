@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { LoaderCircle, Puzzle, Radar, RefreshCw, RotateCcw, Search, Sparkles, Swords, Users } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { LoaderCircle, Puzzle, Radar, RotateCcw, ScanSearch, Search, Sparkles, Swords, Users } from 'lucide-react';
 import {
   EMPTY_FILTER,
   type Color,
@@ -76,6 +76,7 @@ export function Scout({
   const [breakthroughLoading, setBreakthroughLoading] = useState(false);
   const [scoutState, setScoutState] = useState<{ accountId: string; data: ScoutData } | null>(null);
   const [scanProgress, setScanProgress] = useState<ScoutScanProgress | null>(null);
+  const scanCancelRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (accounts.length === 0) {
@@ -93,40 +94,46 @@ export function Scout({
 
   const account: PlayerAccount | undefined = accounts.find((a) => a.id === accountId);
   const scout: ScoutData | null = account && scoutState?.accountId === account.id ? scoutState.data : null;
-  const scanning = scanProgress !== null || (!!account && scout === null);
+  const scanning = scanProgress !== null;
 
-  // Scan the selected player's games in short slices. The progress bar paints
-  // between slices, and the same path runs for the first scan and every Rescan.
-  useEffect(() => {
-    if (!account) {
-      setScoutState(null);
-      setScanProgress(null);
-      return;
-    }
+  // The report is built only after the user presses Scan. Each slice does a
+  // small amount of work and then waits, so clicks and page changes stay fast.
+  const startScan = (target: PlayerAccount, nextFilter: GameFilter) => {
+    scanCancelRef.current?.();
     let cancelled = false;
-    let frame = 0;
-    const steps = scanScoutData(account, appliedFilter);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const steps = scanScoutData(target, nextFilter);
+    const cancel = () => {
+      cancelled = true;
+      if (timer !== null) clearTimeout(timer);
+    };
+    scanCancelRef.current = cancel;
+    setScanProgress({ progress: 1, stage: 'Filtering games' });
     const run = () => {
       if (cancelled) return;
       const started = performance.now();
       let step = steps.next();
-      while (!step.done && performance.now() - started < 12) step = steps.next();
+      while (!step.done && performance.now() - started < 4) step = steps.next();
       if (cancelled) return;
       if (step.done) {
-        setScoutState({ accountId: account.id, data: step.value });
+        setScoutState({ accountId: target.id, data: step.value });
         setScanProgress(null);
+        if (scanCancelRef.current === cancel) scanCancelRef.current = null;
         return;
       }
       setScanProgress(step.value);
-      frame = requestAnimationFrame(run);
+      timer = setTimeout(run, 30);
     };
-    setScanProgress({ progress: 1, stage: 'Filtering games' });
-    frame = requestAnimationFrame(run);
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(frame);
-    };
-  }, [account, appliedFilter]);
+    timer = setTimeout(run, 0);
+  };
+
+  const stopScan = () => {
+    scanCancelRef.current?.();
+    scanCancelRef.current = null;
+    setScanProgress(null);
+  };
+
+  useEffect(() => () => scanCancelRef.current?.(), []);
 
   const eloEstimate = useMemo(
     () => (account ? estimateFromFilteredGames(account, appliedFilter) : null),
@@ -253,20 +260,17 @@ export function Scout({
     setSelectedPresetId('');
   };
 
-  const runScan = (next: GameFilter) => {
-    const copy = { ...next, timeClasses: [...next.timeClasses] };
+  const rescan = () => {
+    if (!account || scanning) return;
+    const copy = { ...filter, timeClasses: [...filter.timeClasses] };
     setAppliedFilter(copy);
     setPresetOpen(false);
-  };
-
-  const rescan = () => {
-    runScan(filter);
+    startScan(account, copy);
   };
 
   const resetFilter = () => {
     const empty = { ...EMPTY_FILTER, timeClasses: [...EMPTY_FILTER.timeClasses] };
     setFilter(empty);
-    runScan(empty);
     setSelectedPresetId('');
   };
 
@@ -274,10 +278,11 @@ export function Scout({
     setSelectedPresetId(id);
     const preset = presets.find((p) => p.id === id);
     if (!preset) return;
+    stopScan();
+    setScoutState(null);
     setAccountId(preset.accountId);
     setFilter({ ...preset.filter, timeClasses: [...preset.filter.timeClasses] });
-    runScan(preset.filter);
-    pushToast(`Applied preset “${preset.name}”.`, 'info');
+    pushToast(`Applied preset “${preset.name}”. Press Scan to update the report.`, 'info');
   };
 
   const savePreset = async () => {
@@ -377,9 +382,10 @@ export function Scout({
             variant={filtersDirty ? 'primary' : 'secondary'}
             onClick={rescan}
             disabled={!account || scanning}
-            title="Recalculate every Insights tab and the archetype from the current filters"
+            title="Scan the games in the current filter and build every Insights tab and the archetype"
+            data-scout-scan
           >
-            {scanning ? <LoaderCircle size={16} className="spin" /> : <RefreshCw size={16} />} {scanning ? 'Scanning…' : 'Rescan'}
+            {scanning ? <LoaderCircle size={16} className="spin" /> : <ScanSearch size={16} />} {scanning ? 'Scanning…' : 'Scan'}
           </Button>
           <Button
             variant="secondary"
@@ -417,7 +423,7 @@ export function Scout({
             <strong>{Math.round(scanProgress?.progress ?? 0)}%</strong>
           </div>
           <ProgressBar value={scanProgress?.progress ?? 0} max={100} tone="green" height={7} label="Player Insights scan progress" />
-          <p className="scout-scan-note">The report updates when the scan finishes.</p>
+          <p className="scout-scan-note">You can move around the site while the scan runs. The report updates when it finishes.</p>
         </Card>
       )}
 
@@ -431,6 +437,8 @@ export function Scout({
         account={account}
         accountId={accountId}
         onAccountChange={(id) => {
+          stopScan();
+          setScoutState(null);
           setAccountId(id);
           setSelectedPresetId('');
         }}
@@ -447,7 +455,17 @@ export function Scout({
         sample={sample}
       />
 
-      {scanning && !scout ? null : !account || !scout || !sample || sample.games === 0 ? (
+      {scanning && !scout ? null : !scout ? (
+        <Card>
+          <EmptyState
+            icon={<ScanSearch size={26} />}
+            title="Scan this player to build the report"
+            action={<Button variant="primary" onClick={rescan} disabled={!account || scanning}><ScanSearch size={15} /> Scan</Button>}
+          >
+            The report is not built automatically. Press Scan to build every Insights tab from the current filters.
+          </EmptyState>
+        </Card>
+      ) : !account || !sample || sample.games === 0 ? (
         <Card>
           <EmptyState
             icon={<Search size={26} />}

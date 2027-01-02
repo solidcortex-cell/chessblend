@@ -143,10 +143,10 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
         </div>
         <div className="page-actions">
           <Badge tone={games.length ? 'green' : 'neutral'}>
-            <HistoryIcon size={13} /> {games.length} finished game{games.length === 1 ? '' : 's'}
+            <HistoryIcon size={13} /> {games.length} {games.length === 1 ? 'finished game' : 'finished games'}
           </Badge>
           <Badge tone={bots.length ? 'green' : 'neutral'}>
-            <Users size={13} /> {bots.length} saved blend{bots.length === 1 ? '' : 's'}
+            <Users size={13} /> {bots.length} {bots.length === 1 ? 'saved blend' : 'saved blends'}
           </Badge>
           <Button variant="primary" size="sm" onClick={() => onNavigate('play')}>
             <PlayIcon size={15} /> New game
@@ -160,9 +160,16 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
             icon={<HistoryIcon size={18} />}
             title="Past games"
             subtitle={
-              games.length
-                ? `${wins} win${wins === 1 ? '' : 's'} · ${draws} draw${draws === 1 ? '' : 's'} · ${losses} loss${losses === 1 ? '' : 'es'}${arenaCount ? ` · ${arenaCount} AI vs AI` : ''}${hostedCount ? ` · ${hostedCount} hosted` : ''}`
-                : 'Finished games against bots, online matches and AI vs AI games will appear here.'
+              games.length ? (
+                <>
+                  {wins} {wins === 1 ? 'win' : 'wins'} · {draws} {draws === 1 ? 'draw' : 'draws'} · {losses}{' '}
+                  {losses === 1 ? 'loss' : 'losses'}
+                  {arenaCount ? <> · {arenaCount} AI vs AI</> : null}
+                  {hostedCount ? <> · {hostedCount} hosted</> : null}
+                </>
+              ) : (
+                'Finished games against bots, online matches and AI vs AI games will appear here.'
+              )
             }
           />
           {games.length === 0 ? (

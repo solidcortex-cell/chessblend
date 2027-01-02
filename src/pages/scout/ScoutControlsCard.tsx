@@ -125,7 +125,7 @@ export function ScoutControlsCard({
 
       {filtersDirty && (
         <div className="scout-pending-note" role="status">
-          <Info size={14} /> Filters changed. Press <strong>Rescan</strong> at the top to update the Insights page and archetype.
+          <Info size={14} /> Filters changed. Press <strong>Scan</strong> at the top to update the Insights page and archetype.
         </div>
       )}
 
