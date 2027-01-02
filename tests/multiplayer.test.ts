@@ -221,6 +221,7 @@ describe('multiplayer room messages', () => {
     expect(page).toContain("kind: 'rematch'");
     expect(page).toContain('Rematch (colors swapped)');
     expect(page).toContain('Start rematch (colors swapped)');
+    expect(page).toContain('Your friend and the bot swap colors.');
     expect(page).toContain('Your move was not sent.');
     expect(page).toContain('Retry send');
     expect(page).toContain('data-mp-retry-send');

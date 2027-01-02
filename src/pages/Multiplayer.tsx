@@ -244,7 +244,10 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
       setDrawNotice(null);
       setPendingPromotion(null);
       setResignOpen(false);
+      botAbortRef.current?.abort();
+      botAbortRef.current = null;
       setBotThinking(false);
+      setBotError(null);
       clearUnsentMove();
       savedGameRef.current = '';
       await publishHostState(relay);
@@ -294,7 +297,10 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
         return;
       }
       if (message.gameNo !== undefined && message.gameNo !== gameNoRef.current) return;
-      if (modeRef.current !== 'friend') return;
+      // Draw offers are for friend matches only. Rematches work in both modes.
+      if (message.kind === 'draw-offer' || message.kind === 'draw-decline' || message.kind === 'draw-accept') {
+        if (modeRef.current !== 'friend') return;
+      }
       if (message.kind === 'draw-offer') {
         if (viewForMoves(movesRef.current, resignedRef.current, drawAgreedRef.current).over) return;
         if (myDrawOfferRef.current) {
@@ -419,7 +425,10 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
         setDrawNotice(null);
         return;
       }
-      if (modeRef.current !== 'friend') return;
+      // Draw offers are for friend matches only. Rematches work in both modes.
+      if (message.kind === 'draw-offer' || message.kind === 'draw-decline' || message.kind === 'draw-accept') {
+        if (modeRef.current !== 'friend') return;
+      }
       if (message.kind === 'draw-offer') {
         if (viewForMoves(movesRef.current, resignedRef.current, drawAgreedRef.current).over) return;
         if (myDrawOfferRef.current) {
@@ -872,8 +881,9 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
   };
 
   // Both players must ask for a rematch. Then the host starts a new game with swapped colors.
+  // In a bot challenge, hostSide is the bot's color, so the bot and the human swap sides.
   const requestRematch = () => {
-    if (role === null || modeRef.current !== 'friend' || !view.over || !live) return;
+    if (role === null || !view.over || !live) return;
     if (rematchSentRef.current) return;
     rematchSentRef.current = true;
     setRematchSent(true);
@@ -1437,24 +1447,22 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                   <span>{view.result.reason} · {view.moves.length} {view.moves.length === 1 ? 'move' : 'moves'}</span>
                 </div>
                 <div className="result-banner-actions">
-                  {mode === 'friend' && (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={requestRematch}
-                      disabled={rematchSent}
-                      data-mp-rematch
-                    >
-                      <Handshake size={14} />{' '}
-                      {rematchSent
-                        ? role === 'host'
-                          ? 'Waiting for your friend…'
-                          : 'Waiting for the host…'
-                        : opponentRematch
-                          ? 'Start rematch (colors swapped)'
-                          : 'Rematch (colors swapped)'}
-                    </Button>
-                  )}
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={requestRematch}
+                    disabled={rematchSent}
+                    data-mp-rematch
+                  >
+                    <Handshake size={14} />{' '}
+                    {rematchSent
+                      ? role === 'host'
+                        ? 'Waiting for your friend…'
+                        : 'Waiting for the host…'
+                      : opponentRematch
+                        ? 'Start rematch (colors swapped)'
+                        : 'Rematch (colors swapped)'}
+                  </Button>
                   <Button variant="secondary" size="sm" onClick={leaveRoom}>
                     <RefreshCw size={14} /> New link
                   </Button>
@@ -1617,6 +1625,11 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                 swapped.
               </p>
             )}
+            {mode === 'bot' && (
+              <p className="mp-hint">
+                After the game ends, both players can start a rematch. Your friend and the bot swap colors.
+              </p>
+            )}
           </Card>
         </aside>
       </div>
@@ -1637,9 +1650,7 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
         }
       >
         <p className="resign-modal-text">
-          {mode === 'friend'
-            ? 'Your friend sees the result at once. You can then start a rematch with colors swapped or create a new link.'
-            : 'Your friend sees the result at once. You can create a new link for another game.'}
+          Your friend sees the result at once. You can then start a rematch with colors swapped or create a new link.
         </p>
       </Modal>
       {promotionModal}

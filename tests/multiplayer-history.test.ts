@@ -248,4 +248,52 @@ describe('multiplayer games in History', () => {
     expect(guestDraw.reason).toBe('Draw by agreement');
     expect(guestDraw.playerColor).toBe('w');
   });
+
+  it('saves a bot challenge rematch with the human and bot colors swapped', () => {
+    // First game: the bot plays Black, the guest plays White.
+    const first = buildMultiplayerHistoryGame({
+      roomId: ROOM,
+      role: 'guest',
+      mode: 'bot',
+      hostSide: 'b',
+      moves: ['e2e4'],
+      result: { winner: 'b', reason: 'Checkmate', termination: 'checkmate' },
+      botName: 'Test Bot',
+    })!;
+    expect(first.id).toBe(`multiplayer:${ROOM}:guest`);
+    expect(first.playerColor).toBe('w');
+
+    // Rematch: the bot plays White (hostSide 'w'), so the guest plays Black.
+    const guestRematch = buildMultiplayerHistoryGame({
+      roomId: ROOM,
+      role: 'guest',
+      mode: 'bot',
+      hostSide: 'w',
+      moves: ['d2d4', 'g8f6'],
+      result: { winner: 'w', reason: 'Checkmate', termination: 'checkmate' },
+      botName: 'Test Bot',
+      gameNo: 2,
+    })!;
+    expect(guestRematch.id).toBe(`multiplayer:${ROOM}:guest:2`);
+    expect(guestRematch.online).toBe('bot');
+    expect(guestRematch.playerColor).toBe('b');
+    expect(guestRematch.result).toBe('loss');
+    expect(guestRematch.botName).toBe('Test Bot');
+
+    const hostRematch = buildMultiplayerHistoryGame({
+      roomId: ROOM,
+      role: 'host',
+      mode: 'bot',
+      hostSide: 'w',
+      moves: ['d2d4', 'g8f6'],
+      result: { winner: 'w', reason: 'Checkmate', termination: 'checkmate' },
+      botName: 'Test Bot',
+      gameNo: 2,
+    })!;
+    expect(hostRematch.id).toBe(`multiplayer:${ROOM}:host:2`);
+    expect(hostRematch.spectator).toBe(true);
+    expect(hostRematch.online).toBe('bot');
+    expect(hostRematch.playerColor).toBe('b');
+    expect(hostRematch.title).toBe('White wins');
+  });
 });
