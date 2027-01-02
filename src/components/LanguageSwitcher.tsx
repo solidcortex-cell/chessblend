@@ -66,6 +66,20 @@ const FLAG_ART: Record<Language, ReactNode> = {
       <polygon points="11,3.8 12.03,6.58 14.99,6.7 12.66,8.54 13.47,11.4 11,9.75 8.53,11.4 9.34,8.54 7.01,6.7 9.97,6.58" fill="#fff" />
     </>
   ),
+  hi: (
+    <>
+      <rect width="22" height="16" rx="2" fill="#fff" />
+      <path d="M2 0H20Q22 0 22 2V5.34H0V2Q0 0 2 0Z" fill="#ff9933" />
+      <path d="M0 10.66H22V14Q22 16 20 16H2Q0 16 0 14Z" fill="#138808" />
+      <g stroke="#000080" strokeWidth="0.28">
+        <circle cx="11" cy="8" r="2.1" fill="none" strokeWidth="0.38" />
+        <circle cx="11" cy="8" r="0.3" fill="#000080" stroke="none" />
+        {Array.from({ length: 24 }, (_, index) => (
+          <line key={index} x1="11" y1="5.9" x2="11" y2="10.1" transform={`rotate(${index * 15} 11 8)`} />
+        ))}
+      </g>
+    </>
+  ),
 };
 
 function Flag({ code }: { code: Language }) {

@@ -2,22 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { LANGUAGES, translatePhrase } from '../src/i18n';
 import { PHRASES, PHRASE_TEMPLATES } from '../src/i18n/phrases';
 
-const TRANSLATED = ['ar', 'es', 'it', 'de', 'fr', 'hu', 'id', 'my'] as const;
+const TRANSLATED = ['ar', 'es', 'it', 'de', 'fr', 'hu', 'id', 'my', 'hi'] as const;
 
 function placeholders(text: string): string[] {
   return [...text.matchAll(/\{\{(\d+)\}\}/g)].map((match) => match[1]).sort();
 }
 
 describe('interface translation', () => {
-  it('offers English, Arabic, Spanish, Italian, German, French, Hungarian, Indonesian and Burmese with Arabic RTL', () => {
-    expect(LANGUAGES.map((item) => item.code)).toEqual(['en', 'ar', 'es', 'it', 'de', 'fr', 'hu', 'id', 'my']);
+  it('offers English, Arabic, Spanish, Italian, German, French, Hungarian, Indonesian, Burmese and Hindi with Arabic RTL', () => {
+    expect(LANGUAGES.map((item) => item.code)).toEqual(['en', 'ar', 'es', 'it', 'de', 'fr', 'hu', 'id', 'my', 'hi']);
+    expect(LANGUAGES.find((item) => item.code === 'hi')?.label).toBe('हिन्दी');
     expect(LANGUAGES.find((item) => item.code === 'ar')?.dir).toBe('rtl');
     expect(LANGUAGES.filter((item) => item.code !== 'ar').every((item) => item.dir === 'ltr')).toBe(true);
   });
 
   it('translates known phrases into every language', () => {
     const english = 'Import games';
-    expect(PHRASES[english]).toHaveLength(8);
+    expect(PHRASES[english]).toHaveLength(9);
     expect(translatePhrase(english, 'en')).toBe(english);
     for (const language of TRANSLATED) {
       const translated = translatePhrase(english, language);
@@ -88,6 +89,36 @@ describe('interface translation', () => {
     expect(translatePhrase('Reckless · depth 12', 'my')).toBe('Reckless · အတိမ်အနက် 12');
   });
 
+  it('uses proofread Hindi chess terms and keeps Hindi values complete', () => {
+    expect(PHRASES['King']?.[8]).toBe('राजा');
+    expect(PHRASES['Queen']?.[8]).toBe('रानी');
+    expect(PHRASES['Rook']?.[8]).toBe('हाथी');
+    expect(PHRASES['Bishop']?.[8]).toBe('ऊँट');
+    expect(PHRASES['Knight']?.[8]).toBe('घोड़ा');
+    expect(PHRASES['Pawn']?.[8]).toBe('प्यादा');
+    expect(PHRASES['Check']?.[8]).toBe('शह');
+    expect(PHRASES['Checkmate']?.[8]).toBe('शहमात');
+    expect(PHRASES['Stalemate']?.[8]).toBe('स्टेलमेट');
+    expect(PHRASES['Blunder']?.[8]).toBe('बड़ी गलती');
+    expect(PHRASES['Brilliant move']?.[8]).toBe('शानदार चाल');
+    expect(PHRASES['Draw']?.[8]).toBe('ड्रॉ');
+    expect(PHRASES['Opening']?.[8]).toBe('ओपनिंग');
+    expect(PHRASES['Repertoire']?.[8]).toBe('रिपर्टॉयर');
+    expect(translatePhrase('Import games', 'hi')).toBe('खेल आयात करें');
+    expect(translatePhrase('7 of 42 games', 'hi')).toBe('42 खेलों में से 7');
+    expect(translatePhrase('Threatens Qh7+ — checkmate on h7.', 'hi')).toBe(
+      'Qh7+ की धमकी — h7 पर शहमात।',
+    );
+    expect(translatePhrase("White to move. Reckless (depth 12) prefers 1. e4: Improves the piece placement without an immediate capture or check. The evaluation is +0.31 from White's side.", 'hi')).toContain('Reckless');
+    const values = [
+      ...Object.values(PHRASES).map((item) => item[8]),
+      ...PHRASE_TEMPLATES.map((item) => item.values[8]),
+    ];
+    for (const bad of ['कौआ', 'सामंत', 'संभोग', 'गतिरोध', 'खींचना', 'पहला क़दम', 'राजा का दांव', 'बिशप', 'नाइट', 'मोहरा']) {
+      expect(values.some((value) => value.includes(bad)), bad).toBe(false);
+    }
+  });
+
   it('does not keep wrong machine-translated words in Burmese values', () => {
     const values = [
       ...Object.values(PHRASES).map((item) => item[7]),
@@ -133,13 +164,13 @@ describe('interface translation', () => {
     expect(translatePhrase('Maia-3 5M · local', 'my')).toBe('Maia-3 5M · ပြည်တွင်း');
   });
 
-  it('has eight non-empty values for every phrase and template with matching placeholders', () => {
+  it('has nine non-empty values for every phrase and template with matching placeholders', () => {
     for (const values of Object.values(PHRASES)) {
-      expect(values).toHaveLength(8);
+      expect(values).toHaveLength(9);
       for (const value of values) expect(value.trim().length).toBeGreaterThan(0);
     }
     for (const template of PHRASE_TEMPLATES) {
-      expect(template.values).toHaveLength(8);
+      expect(template.values).toHaveLength(9);
       const source = placeholders(template.source);
       for (const value of template.values) {
         expect(value.trim().length).toBeGreaterThan(0);
