@@ -31,13 +31,17 @@
 .pt-foot a { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
 .pt-foot a:hover { color: var(--accent); }
 
-/* Solver modal */
-.pt-modal-layout { display: grid; grid-template-columns: minmax(0, 1fr) 244px; grid-template-areas: "board feedback" "board side"; gap: 12px 18px; align-items: start; }
-.pt-board-wrap { grid-area: board; min-width: 0; }
-.pt-board-wrap .cb-board-wrap { max-width: 470px; margin: 0 auto; }
+/* Solver modal: the board fills most of the window, with a readable side panel. */
+.pt-modal-layout { flex: 1; min-height: 0; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 310px); grid-template-areas: "board feedback" "board side"; gap: 10px 16px; align-items: start; }
+.pt-board-wrap { grid-area: board; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; }
+.pt-board-wrap .cb-board-wrap { width: min(100%, calc(min(96vh, 1180px) - 185px)); max-width: min(100%, 900px); margin: 0 auto; }
 .pt-feedback { grid-area: feedback; }
-.pt-side { grid-area: side; }
-.pt-board-note { margin-top: 9px; text-align: center; font-size: 11px; line-height: 1.5; color: var(--faint); }
+.pt-side { grid-area: side; max-height: calc(min(96vh, 1180px) - 240px); overflow-y: auto; padding-right: 2px; }
+.pt-board-toolbar { width: min(100%, calc(min(96vh, 1180px) - 185px)); max-width: min(100%, 900px); display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 6px; }
+.pt-toolbar-note { font-size: 11.5px; font-weight: 600; color: var(--accent); }
+.pt-hint-line { display: flex; align-items: flex-start; gap: 5px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); color: var(--accent) !important; font-size: 12px !important; line-height: 1.5 !important; }
+.pt-hint-line svg { flex: none; margin-top: 2px; }
+.pt-board-note { margin-top: 7px; text-align: center; font-size: 11px; line-height: 1.5; color: var(--faint); max-width: 680px; }
 .pt-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .pt-feedback { padding: 11px 12px; border: 1px solid var(--border); border-radius: 13px; background: rgba(255, 255, 255, 0.022); }
 .pt-feedback.is-solved { border-color: var(--accent-border); background: var(--accent-bg); }
@@ -86,9 +90,14 @@
   .pt-puzzle-meta { -webkit-line-clamp: 3; }
 }
 
-@media (max-width: 720px) {
-  .pt-modal-layout { grid-template-columns: 1fr; grid-template-areas: "feedback" "board" "side"; gap: 10px; }
-  .pt-board-wrap .cb-board-wrap { max-width: 340px; }
+@media (max-width: 760px) {
+  .modal-full .modal-body { overflow-y: auto; display: block; }
+  .pt-modal-layout { display: flex; flex-direction: column; gap: 8px; }
+  .pt-board-wrap { order: 1; }
+  .pt-feedback { order: 0; }
+  .pt-side { order: 2; max-height: none; overflow: visible; }
+  .pt-board-wrap .cb-board-wrap, .pt-board-toolbar { width: 100%; max-width: none; }
+  .pt-board-toolbar { justify-content: flex-start; margin-bottom: 4px; }
   .pt-feedback { padding: 9px 11px; }
   .pt-feedback p { font-size: 12px; }
   .pt-board-note { margin-top: 6px; }

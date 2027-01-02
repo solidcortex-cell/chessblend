@@ -244,10 +244,10 @@ function describeSurface(before: Chess, move: Move, fenAfter: string, ply: numbe
     text = victim
       ? `Captures the ${sideName(opponent).toLowerCase()} ${pieceName(victim.type)} on ${move.to} and promotes the pawn to a ${pieceName(move.promotion)}.`
       : `Promotes the pawn on ${move.to} to a ${pieceName(move.promotion)}.`;
+  } else if (move.flags.includes('e')) {
+    text = `Captures the pawn en passant on ${move.to} with the pawn.`;
   } else if (victim) {
     text = `Captures the ${sideName(opponent).toLowerCase()} ${pieceName(victim.type)} on ${move.to} with the ${pieceName(move.piece)}.`;
-  } else if (move.flags.includes('e')) {
-    text = `Captures the pawn en passant on ${move.to}.`;
   } else if (move.piece === 'p') {
     const control = pawnControlSquares(move.to as Square, mover);
     text = `Moves the pawn to ${move.to}.${control.length ? ` It controls ${joinTargets(control)}.` : ''}`;
@@ -296,7 +296,13 @@ function movePurpose(args: {
   if (isMate) return ['Every escape square is covered.'];
   if (sacrifice) {
     const given = seeGain(fenAfter, move.to as Square);
-    return [`It gives up ${pawnsText(given >= 0.5 ? Math.max(1, given) : 1)} on ${move.to} to keep the attack going.`];
+    const captured = move.captured ? PIECE_VALUES[move.captured] : 0;
+    const net = Math.max(0, given - captured);
+    return [
+      net >= 0.5
+        ? `It sacrifices about ${pawnsText(net)} of material on ${move.to} to gain time and activity for the attack.`
+        : `It offers the ${pieceName(move.piece)} on ${move.to} as a sacrifice to gain time and activity.`,
+    ];
   }
   if (isCastle) return ['The king moves away from the centre, and the rook joins the game.'];
   if (move.promotion) return [`The new ${pieceName(move.promotion)} is a strong piece.`];
@@ -508,14 +514,75 @@ export interface BrilliantExplanation {
   engine: string;
   /** Material offered on the destination square, in pawns. */
   seeSacrifice: number;
+  /** Net material given up after the move's own capture, in pawns. */
+  netSacrifice: number;
   /** Chess principle that the move follows. */
   principle: ChessPrinciple;
+}
+
+export interface TacticalSequenceStep {
+  /** 1-based ply in the game. */
+  ply: number;
+  san: string;
+  uci: string;
+  color: Color;
+  from: string;
+  to: string;
+  /** e.g. "11. Qxh7+" or "11... Kxh7". */
+  label: string;
+  fenBefore: string;
+  fenAfter: string;
+}
+
+/**
+ * Build the concrete move sequence that starts with the brilliant move and
+ * follows the engine's continuation. Illegal continuation moves stop the line.
+ */
+export function buildTacticalSequence(input: {
+  fenBefore: string;
+  uci: string;
+  ply: number;
+  continuation?: string[];
+}): TacticalSequenceStep[] | null {
+  try {
+    const board = new Chess(input.fenBefore);
+    const steps: TacticalSequenceStep[] = [];
+    const moves = [input.uci, ...(input.continuation ?? [])];
+    for (let i = 0; i < moves.length; i++) {
+      const uci = moves[i];
+      if (!uci || uci.length < 4) break;
+      const fenBefore = board.fen();
+      let move: Move;
+      try {
+        move = board.move(uciToMove(uci));
+      } catch {
+        if (i === 0) return null;
+        break;
+      }
+      const ply = input.ply + i;
+      steps.push({
+        ply,
+        san: move.san,
+        uci,
+        color: move.color,
+        from: move.from,
+        to: move.to,
+        label: moveLabel(ply, move.san),
+        fenBefore,
+        fenAfter: board.fen(),
+      });
+      if (board.isGameOver()) break;
+    }
+    return steps.length ? steps : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
  * Build a short, plain explanation for a move that already has an engine
  * verdict of "brilliant". It uses the stored analysis values and the same
- * board wording as the move explanation balloon.
+ * board wording as the move explanation panel.
  */
 export function describeBrilliantMove(input: {
   fenBefore: string;
@@ -535,6 +602,10 @@ export function describeBrilliantMove(input: {
     const fenAfter = after.fen();
     const surface = describeSurface(new Chess(beforeFen), move, fenAfter, input.ply);
     const seeSacrifice = Math.round(seeGain(fenAfter, move.to as Square) * 10) / 10;
+    const capturedValue = move.captured ? PIECE_VALUES[move.captured] : 0;
+    // Net material the mover gives up: the opponent's best gain on the
+    // destination square minus the material the move itself captured.
+    const netSacrifice = Math.round(Math.max(0, seeSacrifice - capturedValue) * 10) / 10;
     const materialGain = moveMaterialGain(move, fenAfter);
     const principle = classifyPrinciple({
       after,
@@ -545,12 +616,24 @@ export function describeBrilliantMove(input: {
       sacrifice: seeSacrifice >= 1,
       cpl: input.cpl ?? 0,
     });
-    const sacPawns = seeSacrifice >= 0.5 ? Math.max(1, seeSacrifice) : 0;
+    const opponent = otherSide(mover);
+    const piece = pieceName(move.promotion ?? move.piece);
+    const targetText = joinTargets(attackTargets(after, move.to as Square, mover));
+    const isMate = move.san.includes('#');
+    const isCheck = !isMate && move.san.includes('+');
     const sacText =
-      sacPawns > 0
-        ? `It gives up about ${pawnsText(sacPawns)} of material on ${move.to}.`
-        : 'It puts material at risk on purpose.';
-    const why = `${sacText} ${move.san.includes('+') ? 'The attack is' : 'The position is'} worth more than the material, so the sacrifice is sound.`;
+      netSacrifice >= 0.5
+        ? `It gives up about ${pawnsText(netSacrifice)} of material: the ${piece} on ${move.to} is offered as a sacrifice${move.captured ? ` after capturing the ${pieceName(move.captured)}` : ''}.`
+        : move.captured
+          ? `It offers the ${piece} on ${move.to} as a sacrifice after capturing the ${pieceName(move.captured)}.`
+          : 'It puts material at risk on purpose.';
+    const pressure = isMate
+      ? `It is checkmate, so the sacrifice ends the game at once.`
+      : isCheck
+        ? `It gives check, so ${sideName(opponent)} must answer at once and has no time to take the material.`
+        : targetText
+          ? `The ${piece} on ${move.to} attacks ${targetText}, so the sacrifice keeps the initiative.`
+          : `The sacrifice gains time and opens lines for the remaining pieces.`;
     const hasAfter = typeof input.evalAfter === 'number' && Number.isFinite(input.evalAfter);
     const hasEngine =
       typeof input.evalBefore === 'number' &&
@@ -558,10 +641,18 @@ export function describeBrilliantMove(input: {
       hasAfter &&
       typeof input.depth === 'number' &&
       input.depth > 0;
+    const evalAfter = typeof input.evalAfter === 'number' && Number.isFinite(input.evalAfter) ? input.evalAfter : null;
+    const soundness =
+      evalAfter === null
+        ? 'A sacrifice is sound only when the attack or the resulting position is worth more than the material.'
+        : evalAfter >= 100
+          ? `The sacrifice is sound: after the move, ${advantageText(evalAfter, mover)} The attack and active pieces are worth more than the material.`
+          : `The sacrifice offers compensation, but the engine does not rate ${sideName(mover)} as better after the move: ${advantageText(evalAfter, mover)}`;
+    const why = `${sacText} ${pressure} ${soundness}`;
     const engine = hasAfter && hasEngine
       ? `Reckless (depth ${input.depth}) agrees: ${advantageText(input.evalAfter as number, mover)}`
       : '';
-    return { moveLabel: `${moveLabel(input.ply, move.san)}!!`, mover, surface, why, engine, seeSacrifice, principle };
+    return { moveLabel: `${moveLabel(input.ply, move.san)}!!`, mover, surface, why, engine, seeSacrifice, netSacrifice, principle };
   } catch {
     return null;
   }

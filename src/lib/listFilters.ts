@@ -4,7 +4,7 @@ import type { HistoryGame } from './gameHistory';
 import type { Platform, PlayerAccount, SavedBot } from '../types';
 
 export type TurnFilter = 'all' | 'you' | 'bot';
-export type ResultFilter = 'all' | 'win' | 'draw' | 'loss';
+export type ResultFilter = 'all' | 'win' | 'draw' | 'loss' | 'arena';
 export type PlatformFilter = 'all' | Platform;
 
 export function normalizeSearchText(value: string): string {
@@ -45,8 +45,13 @@ export function filterActiveGames(games: ActiveGame[], query: string, turn: Turn
 
 export function filterHistoryGames(games: HistoryGame[], query: string, result: ResultFilter): HistoryGame[] {
   return games.filter((game) => {
-    // AI vs AI games and hosted bot challenges have no own result, so they only match "All results".
-    if (result !== 'all' && (game.arena || game.spectator || game.result !== result)) return false;
+    // AI vs AI games have their own filter. Hosted bot challenges have no own
+    // result, so they only match "All results".
+    if (result === 'arena') {
+      if (!game.arena) return false;
+    } else if (result !== 'all' && (game.arena || game.spectator || game.result !== result)) {
+      return false;
+    }
     return matchesQuery(
       query,
       game.botName,

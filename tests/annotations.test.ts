@@ -8,7 +8,7 @@ import {
   pruneAnnotations,
   toggleAnnotation,
 } from '../src/lib/annotations';
-import { describeBrilliantMove } from '../src/lib/explain';
+import { buildTacticalSequence, describeBrilliantMove } from '../src/lib/explain';
 
 describe('notation annotation symbols', () => {
   it('has the requested 23 symbols in menu order with labels and colours', () => {
@@ -86,11 +86,34 @@ describe('brilliant move explanation', () => {
     expect(explanation!.mover).toBe('w');
     expect(explanation!.surface).toMatch(/Captures the black pawn on h7/);
     expect(explanation!.surface).toMatch(/gives check/i);
-    expect(explanation!.why).toMatch(/gives up about 9 pawns/);
+    expect(explanation!.why).toMatch(/gives up about 8 pawns/);
+    expect(explanation!.why).toMatch(/after the move, White is winning/);
     expect(explanation!.why).toMatch(/sacrifice is sound/);
     expect(explanation!.engine).toMatch(/Reckless \(depth 8\)/);
     expect(explanation!.engine).toMatch(/White is winning/);
     expect(explanation!.seeSacrifice).toBeGreaterThanOrEqual(1);
+  });
+
+  it('builds a clickable sequence from the brilliant move and the engine continuation', () => {
+    const line = ['d4', 'e6', 'Nf3', 'f5', 'Nc3', 'Nf6', 'Bg5', 'Be7', 'Bxf6', 'Bxf6', 'e4', 'fxe4', 'Nxe4', 'b6', 'Ne5', 'O-O', 'Bd3', 'Bb7', 'Qh5', 'Qe7'];
+    const chess = new Chess();
+    for (const san of line) chess.move(san);
+    const fenBefore = chess.fen();
+    const sequence = buildTacticalSequence({
+      fenBefore,
+      uci: 'h5h7',
+      ply: 21,
+      continuation: ['g8h7', 'invalid', 'd3h7'],
+    });
+    expect(sequence).not.toBeNull();
+    expect(sequence!.map((step) => step.label)).toEqual(['11. Qxh7+', '11... Kxh7']);
+    expect(sequence!.map((step) => step.san)).toEqual(['Qxh7+', 'Kxh7']);
+    expect(sequence!.map((step) => step.ply)).toEqual([21, 22]);
+    expect(sequence![0].fenBefore).toBe(fenBefore);
+    expect(sequence![1].fenBefore).toBe(sequence![0].fenAfter);
+    expect(sequence![1].fenAfter).not.toBe(sequence![0].fenAfter);
+    expect(buildTacticalSequence({ fenBefore, uci: 'h5h8', ply: 21 })).toBeNull();
+    expect(buildTacticalSequence({ fenBefore: 'bad fen', uci: 'h5h7', ply: 21 })).toBeNull();
   });
 
   it('still explains the sacrifice when no engine values are known and rejects bad input', () => {

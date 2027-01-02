@@ -1,6 +1,6 @@
-import { Chess, type Move, type PieceSymbol } from 'chess.js';
+import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js';
 import type { Color } from '../types';
-import { PIECE_NAMES, PIECE_VALUES, kingSquare, uciToMove } from './chess';
+import { PIECE_NAMES, PIECE_VALUES, kingSquare, seeGain, uciToMove } from './chess';
 
 export type ThreatKind = 'mate' | 'check' | 'capture';
 
@@ -93,18 +93,25 @@ function collectThreats(fen: string, mover: Color): Threat[] {
     if (move.color !== mover) continue;
     const isCapture = !!move.captured;
     let isMate = move.san.includes('#');
-    if (!isCapture) {
-      // A quiet move is only a threat if it would be checkmate next move.
-      if (!isMate) {
-        try {
-          const test = new Chess(fenForMover);
-          test.move({ from: move.from, to: move.to, promotion: move.promotion });
-          isMate = test.isCheckmate();
-        } catch {
-          isMate = false;
+    if (!isMate) {
+      try {
+        const test = new Chess(fenForMover);
+        const played = test.move({ from: move.from, to: move.to, promotion: move.promotion ?? 'q' });
+        isMate = test.isCheckmate();
+        // A quiet move is only a threat if it would be checkmate next move.
+        if (!isCapture) {
+          if (!isMate) continue;
+        } else {
+          // A capture is a real threat only when it wins material after the
+          // best recapture (positive SEE), not when it simply trades pieces.
+          const victim = played.captured ? PIECE_VALUES[played.captured] : 0;
+          const promotion = played.promotion ? PIECE_VALUES[played.promotion] - 1 : 0;
+          const recapture = seeGain(test.fen(), played.to as Square);
+          if (victim + promotion - recapture < 0.5) continue;
         }
+      } catch {
+        continue;
       }
-      if (!isMate) continue;
     }
     const kind: ThreatKind = isMate ? 'mate' : move.san.includes('+') ? 'check' : 'capture';
     const key = `${move.from}-${move.to}-${kind}`;
@@ -144,11 +151,24 @@ function materialFor(fen: string, color: Color): number {
 }
 
 function centreControl(fen: string, color: Color): number {
-  const covered = new Set<string>();
-  for (const move of legalMovesFor(fen, color)) {
-    if (CENTRE.has(move.to)) covered.add(move.to);
+  let chess: Chess;
+  try {
+    chess = new Chess(fen);
+  } catch {
+    return 0;
   }
-  return covered.size;
+  let count = 0;
+  for (const square of CENTRE) {
+    try {
+      const occupant = chess.get(square as Square);
+      // A piece standing on a central square controls it. Other central
+      // squares are controlled only when a piece attacks them.
+      if ((occupant && occupant.color === color) || chess.attackers(square as Square, color).length > 0) count += 1;
+    } catch {
+      /* ignore a square lookup that fails on a strange position */
+    }
+  }
+  return count;
 }
 
 function kingStatus(fen: string, color: Color): string {

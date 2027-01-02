@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Chess } from 'chess.js';
 import {
   CheckCircle2,
   ChevronLeft,
@@ -27,6 +28,7 @@ import {
 } from '../lib/puzzleSolver';
 import { engineVerdictText, explainPuzzle } from '../lib/puzzleExplain';
 import { getReckless } from '../lib/engine';
+import { uciToMove } from '../lib/chess';
 
 interface PuzzleTrainerModalProps {
   open: boolean;
@@ -67,6 +69,16 @@ export function PuzzleTrainerModal({
   const [solvedAtOpen, setSolvedAtOpen] = useState(false);
   const [engineNote, setEngineNote] = useState<string | null>(null);
   const [engineChecking, setEngineChecking] = useState(false);
+  const [wrongLanding, setWrongLanding] = useState<{ fen: string; lastMove: { from: string; to: string } } | null>(null);
+  const wrongTimerRef = useRef<number | null>(null);
+
+  const clearWrongLanding = () => {
+    if (wrongTimerRef.current !== null) {
+      window.clearTimeout(wrongTimerRef.current);
+      wrongTimerRef.current = null;
+    }
+    setWrongLanding(null);
+  };
 
   const puzzle = puzzles[index] ?? null;
 
@@ -85,7 +97,16 @@ export function PuzzleTrainerModal({
     setSolvedAtOpen(wasSolved);
     setSolver(initialSolverState(puzzle));
     setShowHint(false);
+    if (wrongTimerRef.current !== null) {
+      window.clearTimeout(wrongTimerRef.current);
+      wrongTimerRef.current = null;
+    }
+    setWrongLanding(null);
   }, [open, puzzle?.id]);
+
+  useEffect(() => () => {
+    if (wrongTimerRef.current !== null) window.clearTimeout(wrongTimerRef.current);
+  }, []);
 
   const explanation = useMemo(() => (puzzle ? explainPuzzle(puzzle) : null), [puzzle]);
   const answerShown = solver.status === 'solved' || solver.status === 'revealed';
@@ -123,12 +144,14 @@ export function PuzzleTrainerModal({
   const { fen, step, status, feedback, lastMove } = solver;
   const userColor = puzzle.side;
   const expected = puzzle.source === 'personal' ? puzzle.solution[0] : puzzle.solution[step];
-  const canMove = status === 'solving' || status === 'wrong';
+  // A wrong try lands on the board for a moment, then the piece reverts.
+  const canMove = (status === 'solving' || status === 'wrong') && !wrongLanding;
   const isBreakthrough = puzzle.source === 'breakthrough';
   const isDaily = puzzle.source === 'open-pgn' || puzzle.source === 'lichess-daily';
   const deckLabel = isBreakthrough ? 'Breakthrough Puzzles' : isDaily ? 'Daily queue' : 'Your mistake drills';
 
   const reset = () => {
+    clearWrongLanding();
     setSolver(initialSolverState(puzzle));
     setShowHint(false);
   };
@@ -139,6 +162,7 @@ export function PuzzleTrainerModal({
   };
 
   const reveal = () => {
+    clearWrongLanding();
     setSolver(revealPuzzle(puzzle, solver));
     setShowHint(false);
   };
@@ -150,6 +174,23 @@ export function PuzzleTrainerModal({
     setSolver(result.state);
     if (result.solved || result.state.step !== solver.step) setShowHint(false);
     if (result.solved) onSolved(puzzle);
+    if (!result.solved && result.state.status === 'wrong' && result.state.step === solver.step) {
+      // Show the piece on the wrong square first, then put it back.
+      try {
+        const board = new Chess(solver.fen);
+        const played = board.move(uciToMove(`${from}${to}`));
+        if (played) {
+          if (wrongTimerRef.current !== null) window.clearTimeout(wrongTimerRef.current);
+          setWrongLanding({ fen: board.fen(), lastMove: { from, to } });
+          wrongTimerRef.current = window.setTimeout(() => {
+            wrongTimerRef.current = null;
+            setWrongLanding(null);
+          }, 700);
+        }
+      } catch {
+        /* The wrong move could not be replayed on a board, so keep the position. */
+      }
+    }
   };
 
   const arrows: BoardArrow[] =
@@ -180,9 +221,6 @@ export function PuzzleTrainerModal({
       <Button variant="ghost" size="sm" onClick={reset}>
         <RotateCcw size={14} /> Reset
       </Button>
-      <Button variant="ghost" size="sm" onClick={() => setShowHint(true)} disabled={!canMove || showHint}>
-        <Lightbulb size={14} /> Hint
-      </Button>
       <Button variant="secondary" size="sm" onClick={reveal} disabled={!canMove}>
         Show answer
       </Button>
@@ -207,7 +245,7 @@ export function PuzzleTrainerModal({
     <Modal
       open={open}
       onClose={onClose}
-      size="lg"
+      size="full"
       title={puzzleTitle(puzzle)}
       subtitle={`${deckLabel} · ${index + 1} of ${puzzles.length}${puzzle.rating && isDaily ? ` · ${puzzle.rating} rated` : ''}`}
       footer={footer}
@@ -216,18 +254,36 @@ export function PuzzleTrainerModal({
         <div className={`pt-feedback is-${status}`} role="status" aria-live="polite">
           <div className="pt-feedback-title">{statusTitle}</div>
           <p>{feedback}</p>
+          {showHint && canMove && expected && (
+            <p className="pt-hint-line">
+              <Lightbulb size={13} /> <span>{`Hint: the best move starts on ${expected.slice(0, 2)}.`}</span>
+            </p>
+          )}
           {(status === 'solved' || status === 'revealed') && isDaily && (
             <div className="pt-move-line">{puzzle.san.join(' ')}</div>
           )}
         </div>
 
         <div className="pt-board-wrap">
+          <div className="pt-board-toolbar">
+            <Button
+              variant={showHint ? 'secondary' : 'primary'}
+              size="sm"
+              onClick={() => setShowHint(true)}
+              disabled={!canMove || showHint}
+              aria-pressed={showHint}
+              title="Highlight the piece that starts the best move"
+            >
+              <Lightbulb size={15} /> {showHint ? 'Hint shown' : 'Hint'}
+            </Button>
+            {showHint && canMove && expected && <span className="pt-toolbar-note">{`Look at ${expected.slice(0, 2)}.`}</span>}
+          </div>
           <Board
-            fen={fen}
+            fen={wrongLanding ? wrongLanding.fen : fen}
             orientation={userColor}
             movableColor={canMove ? userColor : null}
             onMove={handleMove}
-            lastMove={lastMove}
+            lastMove={wrongLanding ? wrongLanding.lastMove : lastMove}
             hintSquare={hintSquare}
             arrows={arrows}
             interactive

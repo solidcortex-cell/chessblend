@@ -16,6 +16,9 @@ export interface PlayUnderboardProps {
   live: boolean;
   hintError: string | null;
   setCustomBotMove: Dispatch<SetStateAction<boolean>>;
+  canShowTopMoves?: boolean;
+  showTopMoves?: boolean;
+  onToggleTopMoves?: () => void;
 }
 
 /** Match actions and notes under the board. Options live in the right-side Tools list. */
@@ -31,12 +34,28 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
     live,
     hintError,
     setCustomBotMove,
+    canShowTopMoves = false,
+    showTopMoves = false,
+    onToggleTopMoves,
   } = props;
   return (
     <div className="play-underboard">
       <Button variant="danger" size="sm" className="resign-btn" onClick={resign} disabled={state.status !== 'playing'}>
         <Flag size={15} /> Resign
       </Button>
+      {canShowTopMoves && onToggleTopMoves && (
+        <Button
+          variant={showTopMoves ? 'secondary' : 'ghost'}
+          size="sm"
+          className="top-moves-toggle"
+          aria-pressed={showTopMoves}
+          aria-controls="top-engine-moves-card"
+          onClick={onToggleTopMoves}
+          title={showTopMoves ? 'Hide the top engine moves' : 'Show the top engine moves next to the board'}
+        >
+          <Lightbulb size={14} /> {showTopMoves ? 'Hide top moves' : 'Top moves'}
+        </Button>
+      )}
       <span className="play-underboard-hint">
         <Info size={14} />{' '}
         {selfPlay

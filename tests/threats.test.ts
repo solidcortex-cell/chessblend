@@ -14,9 +14,12 @@ describe('move threats report', () => {
     const mate = report!.threats.find((t) => t.to === 'f7' && t.kind === 'mate')!;
     expect(mate.san).toContain('Qxf7#');
     expect(mate.label).toMatch(/checkmate on f7/);
-    // The bishop already attacked f7 before Qh5, so that older threat is not new.
-    expect(report!.threats.some((t) => t.from === 'c4' && t.to === 'f7')).toBe(false);
-    expect(report!.ongoingCount).toBeGreaterThan(0);
+    // Before Qh5 the bishop's capture on f7 lost material, so it was not a real
+    // threat. Qh5 defends f7, so Bxf7+ becomes a second winning threat with check.
+    const bishopThreat = report!.threats.find((t) => t.from === 'c4' && t.to === 'f7');
+    expect(bishopThreat?.kind).toBe('check');
+    expect(report!.threats.some((t) => t.kind === 'capture')).toBe(false);
+    expect(report!.ongoingCount).toBe(0);
     expect(report!.dynamics.join(' ')).toMatch(/Material is level/);
     expect(report!.dynamics.join(' ')).toMatch(/Kings:/);
   });

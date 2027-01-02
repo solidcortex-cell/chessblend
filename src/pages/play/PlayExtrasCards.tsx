@@ -56,9 +56,9 @@ export function PlayExtrasCards(props: PlayExtrasCardsProps) {
   return (
     <>
             {legend && showTopMoves && (
-              <Card className="top-moves-card">
+              <Card className="top-moves-card is-compact" id="top-engine-moves-card">
                 <CardHeader
-                  icon={<Lightbulb size={18} />}
+                  icon={<Lightbulb size={15} />}
                   title="Top engine moves"
                   subtitle={
                     topMovesForFen
@@ -68,8 +68,8 @@ export function PlayExtrasCards(props: PlayExtrasCardsProps) {
                   action={
                     <div className="card-actions">
                       <CollapseButton open={topMovesOpen} onToggle={() => setTopMovesOpen((v) => !v)} />
-                      <Button variant="ghost" size="sm" onClick={() => setShowTopMoves(false)}>
-                        <X size={14} /> Hide
+                      <Button variant="ghost" size="sm" onClick={() => setShowTopMoves(false)} title="Hide the top engine moves">
+                        <X size={13} /> Hide
                       </Button>
                     </div>
                   }
@@ -100,7 +100,7 @@ export function PlayExtrasCards(props: PlayExtrasCardsProps) {
                 ) : (
                   <p className="top-moves-state">No legal moves in this position.</p>
                 )}
-                <p className="top-moves-note">Evaluation is from White&apos;s view. A positive number favours White; a negative number favours Black. M means mate in that many moves.</p>
+                <p className="top-moves-note">Scores are from White&apos;s view. Positive favours White; negative favours Black. M means mate in that many moves.</p>
                 </>)}
               </Card>
             )}

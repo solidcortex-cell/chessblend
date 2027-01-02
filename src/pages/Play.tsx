@@ -63,7 +63,7 @@ import { buildPositionFactors } from '../lib/positionFactors';
 import { buildTacticsFinder, type TacticsFinderReport } from '../lib/tacticsFinder';
 import { newActiveGameId, type ActiveGame } from '../lib/activeGames';
 import { AccuracyMeter, AccuracyToggle } from '../components/AccuracyMeter';
-import { MatchTools, MatchToolToggle } from '../components/MatchTools';
+import { MatchTools } from '../components/MatchTools';
 import { Board, type BoardMarker } from '../components/Board';
 import { GameReviewPanel } from '../components/GameReviewPanel';
 import { Avatar, Badge, Button, Card, CardHeader, Notice } from '../components/ui';
@@ -82,7 +82,7 @@ import {
   outcomeForSelfResignation,
 } from './play/playCore';
 import { EvalBar, EvalSymbolsToggle, EvalToggle, PositionFactors, PositionFactorsToggle, useBoardEval } from '../components/BoardEval';
-import { MoveExplanationBalloon } from './play/MoveExplanationBalloon';
+import { MoveExplanationBalloon, type ExplanationTab } from './play/MoveExplanationBalloon';
 import { SpecialAnimationsControl } from '../components/SpecialAnimationsControl';
 import { PlayUnderboard } from './play/PlayUnderboard';
 import { PlayExtrasCards } from './play/PlayExtrasCards';
@@ -202,6 +202,7 @@ export function Play({
   const [tcOverrides, setTcOverrides] = useState<Partial<Record<TimeClass, boolean>>>({});
   const [explainPly, setExplainPly] = useState<number | null>(null);
   const [explanationCollapsed, setExplanationCollapsed] = useState(false);
+  const [explanationTab, setExplanationTab] = useState<ExplanationTab>('surface');
   const [boardZoom, setBoardZoom] = useState(1);
   const [explanations, setExplanations] = useState<Record<number, MoveExplanation>>({});
   const [explainPending, setExplainPending] = useState<Record<number, boolean>>({});
@@ -830,10 +831,9 @@ export function Play({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.moves.length, state.token, explainPly]);
 
-  // Find tactics and ideas for the current move when the Tactics toggle is on.
-  // The preference lives in settings, so it stays on for every later move.
+  // Find tactics and ideas for the current move when the Tactics tab is open.
   useEffect(() => {
-    const targetPly = settings.tacticsIdea
+    const targetPly = explanationTab === 'tactics'
       ? viewPly !== null
         ? Math.min(viewPly, state.moves.length)
         : state.moves.length
@@ -874,7 +874,7 @@ export function Play({
         setTacticsLoading(false);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.tacticsIdea, viewPly, state.historyUcis, state.moves, state.token, ready, configReady]);
+  }, [explanationTab, viewPly, state.historyUcis, state.moves, state.token, ready, configReady]);
 
   /* ------------------------------ saved active game -------------------------- */
   // Keep the ongoing game in the Active games list after each move or setting
@@ -1577,11 +1577,10 @@ export function Play({
     return { targetPly: explainPly, targetMove, exp, pending, err, shownPly, shownExp, shownMove: state.moves[shownPly - 1] ?? targetMove };
   })();
 
-  // Threats follow the move whose position is on the board. The toggle is a saved
-  // preference, so it stays on when a new move is played or another move is selected.
+  // Threats follow the move whose position is on the board.
   const currentMovePly = activeViewPly ?? totalPlies;
   const threatPly = currentMovePly;
-  const threatsOpen = settings.threatsIdea && threatPly >= 1;
+  const threatsOpen = explanationTab === 'threats' && threatPly >= 1;
   const threatMove = threatPly >= 1 ? state.moves[threatPly - 1] ?? null : null;
   const threatReport: ThreatReport | null = (() => {
     if (!threatsOpen || !threatMove) return null;
@@ -1595,8 +1594,8 @@ export function Play({
   const threatMarkers = threatReport ? threatReport.threats.map((t) => ({ square: t.to, label: '!', color: t.color })) : [];
   const threatSquares = threatReport ? [...new Set(threatReport.threats.map((t) => t.to))] : [];
 
-  // Tactics data for the move currently shown in the explanation balloon.
-  const tacticsOpen = settings.tacticsIdea && currentMovePly >= 1;
+  // Tactics data for the move currently shown in the explanation panel.
+  const tacticsOpen = explanationTab === 'tactics' && currentMovePly >= 1;
   const tacticsMove = tacticsOpen ? state.moves[currentMovePly - 1] ?? null : null;
   const tacticsForPly =
     tacticsOpen && tacticsReport && tacticsReport.fen === (replay.positions[currentMovePly] ?? '')
@@ -1924,6 +1923,9 @@ export function Play({
               live={live}
               hintError={hintError}
               setCustomBotMove={setCustomBotMove}
+              canShowTopMoves={!!legend}
+              showTopMoves={showTopMoves}
+              onToggleTopMoves={() => setShowTopMoves((value) => !value)}
             />
 
             {settings.positionFactors && <PositionFactors factors={positionFactors.factors} className="play-fs-factors" />}
@@ -2019,24 +2021,18 @@ export function Play({
               botName={botName}
               botPortrait={botPortrait}
               botAccent={botAccent}
-              showSurface={settings.surfaceIdea}
-              showDeeper={settings.deeperIdea}
-              onToggleSurface={() => updateSettings({ surfaceIdea: !settings.surfaceIdea })}
-              onToggleDeeper={() => updateSettings({ deeperIdea: !settings.deeperIdea })}
-              collapsed={explanationCollapsed}
-              onToggleCollapsed={() => setExplanationCollapsed((value) => !value)}
-              tacticsOpen={tacticsOpen}
-              onToggleTactics={() => updateSettings({ tacticsIdea: !settings.tacticsIdea })}
-              tacticsPly={tacticsOpen ? currentMovePly : null}
+              activeTab={explanationTab}
+              onTabChange={setExplanationTab}
+              tacticsPly={currentMovePly >= 1 ? currentMovePly : null}
               tacticsMove={tacticsMove}
               tacticsLoading={tacticsLoading}
               tacticsReport={tacticsForPly}
               tacticsError={tacticsError}
-              threatsOpen={threatsOpen}
               threatPly={threatPly}
-              onToggleThreats={() => updateSettings({ threatsIdea: !settings.threatsIdea })}
               threatMove={threatMove}
               threatReport={threatReport}
+              collapsed={explanationCollapsed}
+              onToggleCollapsed={() => setExplanationCollapsed((value) => !value)}
               onClose={() => {
                 setExplainPly(null);
               }}
@@ -2103,17 +2099,6 @@ export function Play({
                   onStopExample={stopPreview}
                 />
                 <div className="match-tools-grid">
-                  {legend && (
-                    <Button
-                      variant={showTopMoves ? 'secondary' : 'ghost'}
-                      size="sm"
-                      aria-pressed={showTopMoves}
-                      onClick={() => setShowTopMoves((v) => !v)}
-                      title="Show the top engine moves and their evaluations"
-                    >
-                      <Lightbulb size={15} /> Top engine moves
-                    </Button>
-                  )}
                   <Button
                     variant={hintForFen ? 'secondary' : 'ghost'}
                     size="sm"
@@ -2151,28 +2136,9 @@ export function Play({
                   </Button>
                 </div>
                 <span className="match-tools-subhead">Move explanation</span>
-                <div className="match-tools-pills" role="group" aria-label="Explanation options">
-                  <MatchToolToggle
-                    label="Surface"
-                    show={settings.surfaceIdea}
-                    onToggle={() => updateSettings({ surfaceIdea: !settings.surfaceIdea })}
-                  />
-                  <MatchToolToggle
-                    label="Deeper"
-                    show={settings.deeperIdea}
-                    onToggle={() => updateSettings({ deeperIdea: !settings.deeperIdea })}
-                  />
-                  <MatchToolToggle
-                    label="Tactics"
-                    show={settings.tacticsIdea}
-                    onToggle={() => updateSettings({ tacticsIdea: !settings.tacticsIdea })}
-                  />
-                  <MatchToolToggle
-                    label="Threats"
-                    show={settings.threatsIdea}
-                    onToggle={() => updateSettings({ threatsIdea: !settings.threatsIdea })}
-                  />
-                </div>
+                <p className="match-tools-note">
+                  Use the Surface, Deeper, Tactics and Threats tabs in the Move explanation card.
+                </p>
               </MatchTools>
             }
             selfPlay={selfPlay}

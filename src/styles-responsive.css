@@ -65,9 +65,8 @@
 @media (max-width: 900px) {
   .page-play .play-layout { grid-template-columns: 1fr; grid-template-areas: "balloon" "main" "side"; gap: 14px; }
   .page-play .play-side-column { display: contents; }
-  .move-balloon-slot { height: 136px; min-height: 136px; max-height: 136px; }
-  .move-balloon-slot.is-collapsed { height: 42px; min-height: 42px; max-height: 42px; }
-  .move-balloon::after { display: block; }
+  .move-balloon-slot { height: auto; min-height: 0; max-height: none; }
+  .move-balloon-slot.is-collapsed { height: auto; min-height: 0; max-height: none; }
   .hero-card { grid-template-columns: 1fr; padding: 30px 26px 26px; gap: 14px; }
   .hero-copy { align-items: flex-start; }
   .hero-text { max-width: 640px; }

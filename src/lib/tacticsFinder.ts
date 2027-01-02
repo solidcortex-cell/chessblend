@@ -58,7 +58,7 @@ function opponentOf(color: Color): Color {
 }
 
 interface PinGeometry {
-  pins: { front: string; back: string; frontType: PieceSymbol; backType: PieceSymbol }[];
+  pins: { front: string; back: string; frontType: PieceSymbol; backType: PieceSymbol; absolute: boolean }[];
   skewers: { front: string; back: string; frontType: PieceSymbol; backType: PieceSymbol }[];
 }
 
@@ -95,10 +95,22 @@ function pinSkewers(chess: Chess, color: Color): PinGeometry {
         const front = occupied[0];
         const back = occupied[1];
         if (front.color === color || back.color === color) continue;
-        if (front.type === 'k') continue;
-        if (back.type === 'k' || PIECE_VALUES[front.type] < PIECE_VALUES[back.type]) {
-          pins.push({ front: front.square, back: back.square, frontType: front.type, backType: back.type });
+        // A king in front is a royal skewer: check forces the king away and
+        // exposes the piece behind it.
+        if (front.type === 'k') {
+          if (back.type !== 'k') {
+            skewers.push({ front: front.square, back: back.square, frontType: front.type, backType: back.type });
+          }
+          continue;
+        }
+        if (back.type === 'k') {
+          // Absolute pin: the front piece may not legally leave the line.
+          pins.push({ front: front.square, back: back.square, frontType: front.type, backType: back.type, absolute: true });
+        } else if (PIECE_VALUES[front.type] < PIECE_VALUES[back.type]) {
+          // Relative pin: moving is legal, but it loses the more valuable piece behind.
+          pins.push({ front: front.square, back: back.square, frontType: front.type, backType: back.type, absolute: false });
         } else if (PIECE_VALUES[front.type] > PIECE_VALUES[back.type]) {
+          // Skewer: the more valuable front piece must move and exposes the piece behind.
           skewers.push({ front: front.square, back: back.square, frontType: front.type, backType: back.type });
         }
       }
@@ -227,11 +239,12 @@ function buildMotifs(fen: string, chess: Chess, turn: Color, legal: Move[]): Tac
       kind: 'pin',
       title: 'Pin',
       detail: pins
-        .map(
-          (pin) =>
-            `The ${pieceName(pin.frontType)} on ${pin.front} is pinned to the ${pieceName(pin.backType)} on ${pin.back}`,
+        .map((pin) =>
+          pin.absolute
+            ? `The ${pieceName(pin.frontType)} on ${pin.front} is absolutely pinned to the king on ${pin.back} and cannot move off the line`
+            : `The ${pieceName(pin.frontType)} on ${pin.front} is relatively pinned to the ${pieceName(pin.backType)} on ${pin.back}; it can move, but that loses the more valuable piece behind`,
         )
-        .join('; ') + '. The pinned piece cannot move off the line without exposing the piece behind it.',
+        .join('; ') + '.',
       squares: pins.flatMap((pin) => [pin.front, pin.back]),
     });
   }
@@ -258,7 +271,7 @@ function buildMotifs(fen: string, chess: Chess, turn: Color, legal: Move[]): Tac
       title: 'Loose pieces',
       detail: shown
         .map((piece) => `the ${pieceName(piece.type)} on ${piece.square}`)
-        .join(', ') + `. ${shown.length === 1 ? 'This piece is' : 'These pieces are'} attacked and ${shown.length === 1 ? 'has' : 'have'} no defender.`,
+        .join(', ') + `. ${shown.length === 1 ? 'This piece is' : 'These pieces are'} attacked and ${shown.length === 1 ? 'has' : 'have'} no defender, so ${shown.length === 1 ? 'it must move or be defended' : 'they must move or be defended'}.`,
       squares: shown.map((piece) => piece.square),
     });
   }

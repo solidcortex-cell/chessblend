@@ -204,6 +204,7 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                     { value: 'win', label: 'Wins' },
                     { value: 'draw', label: 'Draws' },
                     { value: 'loss', label: 'Losses' },
+                    { value: 'arena', label: 'AI vs AI' },
                   ]}
                   ariaLabel="Filter by result"
                 />
@@ -254,6 +255,16 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                         <ArrowUpRight size={16} className="history-game-open-icon" aria-hidden="true" />
                       </button>
                       <div className="history-game-actions">
+                        {game.arena && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => openInAnalysis(game)}
+                            title="Open this AI vs AI game in Analysis to review the moves"
+                          >
+                            <ScanSearch size={14} /> Review
+                          </Button>
+                        )}
                         {!game.arena && !game.spectator && (
                           <Button
                             variant="secondary"

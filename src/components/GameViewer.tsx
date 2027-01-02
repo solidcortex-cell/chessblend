@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Chess } from 'chess.js';
 import {
   ChevronLeft,
   ChevronRight,
@@ -9,9 +10,10 @@ import {
   Play,
   Sparkles,
 } from 'lucide-react';
-import type { StoredGame } from '../types';
-import { formatDate, formatEval, moveToUci, replayMoves } from '../lib/chess';
-import { CHESS_PRINCIPLE_LABEL, describeBrilliantMove } from '../lib/explain';
+import type { Color, StoredGame } from '../types';
+import { formatDate, formatEval, moveToUci, replayMoves, uciToMove } from '../lib/chess';
+import { CHESS_PRINCIPLE_LABEL, buildTacticalSequence, describeBrilliantMove, type TacticalSequenceStep } from '../lib/explain';
+import { getReckless } from '../lib/engine';
 import { evalBarWhitePercent, evalForWhite } from '../lib/analysis';
 import { classifyOpening } from '../lib/openings';
 import { qualityMarkerFor } from '../lib/moveQuality';
@@ -68,6 +70,15 @@ export function GameViewer({
   const [showArrow, setShowArrow] = useState(true);
   const [showEval, setShowEval] = useState(true);
   const [showPositionFactors, setShowPositionFactors] = useState(true);
+  const [showSequence, setShowSequence] = useState(false);
+  const [sequence, setSequence] = useState<TacticalSequenceStep[] | null>(null);
+  const [sequenceLoading, setSequenceLoading] = useState(false);
+  const [sequenceError, setSequenceError] = useState<string | null>(null);
+  const [sequenceTerminal, setSequenceTerminal] = useState(false);
+  const [sequenceIndex, setSequenceIndex] = useState<number | null>(null);
+  const [sequenceDepth, setSequenceDepth] = useState<number | null>(null);
+  const sequenceRequestRef = useRef(0);
+  const sequenceKeyRef = useRef<string>('');
 
   const replay = useMemo(() => {
     if (!game) return null;
@@ -92,6 +103,8 @@ export function GameViewer({
   const brilliantIdx =
     brilliantPly && brilliantPly > 0 && replay && brilliantPly <= replay.moves.length ? brilliantPly : null;
   const brilliantMove = brilliantIdx && replay ? replay.moves[brilliantIdx - 1] : null;
+  const brilliantBeforeFen = brilliantIdx && replay ? replay.positions[brilliantIdx - 1] : null;
+  const brilliantUci = brilliantIdx && brilliantMove ? moveToUci(brilliantMove) : null;
   const total = replay?.moves.length ?? 0;
   const recordId = game?.recordId;
   useEffect(() => {
@@ -101,8 +114,17 @@ export function GameViewer({
     setFlipped(game?.playerColor === 'b');
     setShowEval(true);
     setShowPositionFactors(true);
+    setShowSequence(false);
+    setSequence(null);
+    setSequenceLoading(false);
+    setSequenceError(null);
+    setSequenceTerminal(false);
+    setSequenceIndex(null);
+    setSequenceDepth(null);
+    sequenceRequestRef.current += 1;
+    sequenceKeyRef.current = '';
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recordId]);
+  }, [recordId, brilliantPly]);
 
   useEffect(() => {
     if (!playing || !game) return;
@@ -122,9 +144,19 @@ export function GameViewer({
     if (ply > total) setPly(total);
   }, [total, ply]);
 
-  const viewerFen = replay ? replay.positions[Math.min(ply, total)] : '';
+  const sequenceActive = !!showSequence && !!sequence && sequenceIndex !== null;
+  const safeSequenceIndex = sequence && sequenceIndex !== null ? Math.max(0, Math.min(sequenceIndex, sequence.length)) : 0;
+  const sequenceFen = sequenceActive && sequence
+    ? safeSequenceIndex === 0
+      ? brilliantBeforeFen ?? replay?.positions[0] ?? ''
+      : sequence[safeSequenceIndex - 1].fenAfter
+    : null;
+  const sequenceLastMove = sequenceActive && sequence && safeSequenceIndex > 0
+    ? { from: sequence[safeSequenceIndex - 1].from, to: sequence[safeSequenceIndex - 1].to }
+    : null;
+  const viewerFen = sequenceFen ?? (replay ? replay.positions[Math.min(ply, total)] : '');
   const storedEvalCp =
-    game?.analysis && replay && ply < game.analysis.evals.length
+    game?.analysis && replay && !sequenceActive && ply < game.analysis.evals.length
       ? evalForWhite(game.analysis.evals[ply], viewerFen.split(' ')[1] === 'b' ? 'b' : 'w')
       : null;
   const liveEval = useBoardEval(viewerFen, !!game && !!replay && storedEvalCp === null);
@@ -132,18 +164,34 @@ export function GameViewer({
 
   if (!game || !replay) return null;
   const fen = viewerFen;
-  const lastMove = ply > 0 ? replay.moves[ply - 1] : null;
+  const lastMove = sequenceActive && sequence ? sequenceLastMove : ply > 0 ? replay.moves[ply - 1] : null;
   const orientation = flipped ? 'b' : 'w';
-  const movingColor = lastMove ? lastMove.color : replay.startFen.split(' ')[1] === 'b' ? 'b' : 'w';
+  const startMovingColor: Color = replay.startFen.split(' ')[1] === 'b' ? 'b' : 'w';
+  const movingColor: Color = sequenceActive
+    ? safeSequenceIndex > 0 && sequence
+      ? sequence[safeSequenceIndex - 1].color
+      : startMovingColor
+    : ply > 0 && replay.moves[ply - 1]
+      ? replay.moves[ply - 1].color
+      : startMovingColor;
   const sideToMove = fen.split(' ')[1] === 'b' ? 'Black' : 'White';
   const brilliantLabel = brilliantIdx && brilliantMove
     ? `${Math.floor((brilliantIdx - 1) / 2) + 1}${(brilliantIdx - 1) % 2 === 0 ? '.' : '…'} ${brilliantMove.san}!!`
     : null;
-  const showBrilliant = brilliantIdx !== null && ply === brilliantIdx && !!brilliantMove;
+  const showBrilliant =
+    brilliantIdx !== null &&
+    !!brilliantMove &&
+    ((sequenceActive && safeSequenceIndex === 1) || (!sequenceActive && ply === brilliantIdx));
   const lastAssessment =
     ply > 0 && game.analysis ? game.analysis.assessments[movingColor].find((a) => a.ply === ply - 1) : null;
   // Show a quality badge over the played piece while stepping through the game.
-  const plyClass: ReviewClass | undefined = showBrilliant ? 'brilliant' : reviewClasses[ply];
+  const plyClass: ReviewClass | undefined = sequenceActive
+    ? safeSequenceIndex === 1
+      ? 'brilliant'
+      : undefined
+    : showBrilliant
+      ? 'brilliant'
+      : reviewClasses[ply];
   const activeMarkerTone = plyClass;
   const activeMarker = qualityMarkerFor(activeMarkerTone);
   const markers: BoardMarker[] =
@@ -159,10 +207,16 @@ export function GameViewer({
       : [];
   const reviewDimmedSquares = markers.length && lastMove ? [lastMove.to] : [];
   const bestUci = game.analysis?.bestMoves[ply] ?? '';
-  const arrows =
+  const gameArrows =
     showArrow && bestUci && bestUci.length >= 4 && ply < total
       ? [{ from: bestUci.slice(0, 2), to: bestUci.slice(2, 4), color: '#f7d36b' }]
       : [];
+  const nextSequenceStep = sequenceActive && sequence ? sequence[safeSequenceIndex] ?? null : null;
+  const arrows = nextSequenceStep
+    ? [{ from: nextSequenceStep.from, to: nextSequenceStep.to, color: '#f7d36b' }]
+    : sequenceActive
+      ? []
+      : gameArrows;
   const shownEvalCp = storedEvalCp ?? liveEval.cpForWhite;
   const evalLabel = shownEvalCp === null ? '…' : formatEval(shownEvalCp);
   const evalPct = shownEvalCp === null ? 50 : evalBarWhitePercent(shownEvalCp);
@@ -174,8 +228,93 @@ export function GameViewer({
     brilliantIdx && brilliantColor && game.analysis
       ? game.analysis.assessments[brilliantColor].find((a) => a.ply === brilliantIdx - 1) ?? null
       : null;
-  const brilliantBeforeFen = brilliantIdx ? replay.positions[brilliantIdx - 1] : null;
-  const brilliantUci = brilliantIdx && brilliantMove ? moveToUci(brilliantMove) : null;
+  const showSequenceOnBoard = (index: number | null) => {
+    setPlaying(false);
+    setSequenceIndex(index);
+  };
+
+  const loadSequence = () => {
+    if (!brilliantIdx || !brilliantBeforeFen || !brilliantUci) return;
+    const key = `${game.recordId}:${brilliantIdx}`;
+    if (sequence && sequenceKeyRef.current === key) {
+      setShowSequence(true);
+      setSequenceIndex(1);
+      setPlaying(false);
+      return;
+    }
+    sequenceKeyRef.current = key;
+    const requestId = ++sequenceRequestRef.current;
+    setShowSequence(true);
+    setSequenceLoading(true);
+    setSequenceError(null);
+    setSequence(null);
+    setSequenceTerminal(false);
+    setSequenceDepth(null);
+    setSequenceIndex(null);
+    setPlaying(false);
+    try {
+      const after = new Chess(brilliantBeforeFen);
+      after.move(uciToMove(brilliantUci));
+      const fenAfterBrilliant = after.fen();
+      const baseSteps = buildTacticalSequence({ fenBefore: brilliantBeforeFen, uci: brilliantUci, ply: brilliantIdx });
+      if (!baseSteps) throw new Error('The brilliant move could not be replayed.');
+      if (after.isGameOver()) {
+        setSequence(baseSteps);
+        setSequenceTerminal(true);
+        setSequenceIndex(1);
+        setSequenceLoading(false);
+        return;
+      }
+      const depth = 14;
+      getReckless()
+        .analyze(fenAfterBrilliant, { depth, multipv: 1 })
+        .then((result) => {
+          if (sequenceRequestRef.current !== requestId) return;
+          const line = result.lines[0];
+          const continuation = line?.pv?.length
+            ? line.pv
+            : result.bestMove && result.bestMove !== '(none)'
+              ? [result.bestMove]
+              : [];
+          const steps = buildTacticalSequence({
+            fenBefore: brilliantBeforeFen,
+            uci: brilliantUci,
+            ply: brilliantIdx,
+            continuation,
+          });
+          setSequence(steps ?? baseSteps);
+          setSequenceDepth(result.lines[0]?.depth ?? depth);
+          try {
+            const last = steps?.[steps.length - 1];
+            setSequenceTerminal(!!last && new Chess(last.fenAfter).isGameOver());
+          } catch {
+            setSequenceTerminal(false);
+          }
+          setSequenceIndex(1);
+          setSequenceLoading(false);
+        })
+        .catch((err: unknown) => {
+          if (sequenceRequestRef.current !== requestId) return;
+          setSequence(baseSteps);
+          setSequenceIndex(1);
+          setSequenceLoading(false);
+          setSequenceError(err instanceof Error ? err.message : 'Reckless could not build the sequence.');
+        });
+    } catch (err) {
+      if (sequenceRequestRef.current !== requestId) return;
+      setSequenceError(err instanceof Error ? err.message : 'The sequence could not be built.');
+      setSequenceLoading(false);
+    }
+  };
+
+  const toggleSequence = () => {
+    if (showSequence) {
+      setShowSequence(false);
+      setSequenceIndex(null);
+      return;
+    }
+    loadSequence();
+  };
   const brilliantExplanation =
     brilliantIdx && brilliantBeforeFen && brilliantUci
       ? describeBrilliantMove({
@@ -258,16 +397,17 @@ export function GameViewer({
             </div>
           </div>
           <div className="viewer-controls">
-            <Button variant="ghost" size="icon" onClick={() => setPly(0)} aria-label="First move" disabled={ply === 0}>
+            <Button variant="ghost" size="icon" onClick={() => { setSequenceIndex(null); setPly(0); }} aria-label="First move" disabled={ply === 0 && !sequenceActive}>
               <ChevronsLeft size={18} />
             </Button>
-            <Button variant="ghost" size="icon" onClick={() => setPly((p) => Math.max(0, p - 1))} aria-label="Previous move" disabled={ply === 0}>
+            <Button variant="ghost" size="icon" onClick={() => { setSequenceIndex(null); setPly((p) => Math.max(0, p - 1)); }} aria-label="Previous move" disabled={ply === 0 && !sequenceActive}>
               <ChevronLeft size={18} />
             </Button>
             <Button
               variant="primary"
               size="icon"
               onClick={() => {
+                setSequenceIndex(null);
                 if (ply >= total) setPly(0);
                 setPlaying((p) => !p);
               }}
@@ -275,14 +415,14 @@ export function GameViewer({
             >
               {playing ? <Pause size={18} /> : <Play size={18} />}
             </Button>
-            <Button variant="ghost" size="icon" onClick={() => setPly((p) => Math.min(total, p + 1))} aria-label="Next move" disabled={ply === total}>
+            <Button variant="ghost" size="icon" onClick={() => { setSequenceIndex(null); setPly((p) => Math.min(total, p + 1)); }} aria-label="Next move" disabled={ply === total && !sequenceActive}>
               <ChevronRight size={18} />
             </Button>
-            <Button variant="ghost" size="icon" onClick={() => setPly(total)} aria-label="Last move" disabled={ply === total}>
+            <Button variant="ghost" size="icon" onClick={() => { setSequenceIndex(null); setPly(total); }} aria-label="Last move" disabled={ply === total && !sequenceActive}>
               <ChevronsRight size={18} />
             </Button>
             <span className="viewer-ply">
-              {ply} / {total}
+              {sequenceActive && sequence ? `Sequence ${safeSequenceIndex} / ${sequence.length}` : `${ply} / ${total}`}
             </span>
             <div className="viewer-controls-spacer" />
             <EvalToggle showEval={showEval} onToggle={() => setShowEval((value) => !value)} />
@@ -332,10 +472,21 @@ export function GameViewer({
               <div className="viewer-brilliant-head">
                 <span className="viewer-brilliant-title">
                   <Sparkles size={15} /> Brilliant move {brilliantExplanation.moveLabel}
-                  <Badge tone="blue" title="Chess principle this move follows">
-                    Principle: {CHESS_PRINCIPLE_LABEL[brilliantExplanation.principle]}
-                  </Badge>
                 </span>
+                <Button
+                  variant={showSequence ? 'secondary' : 'primary'}
+                  size="sm"
+                  onClick={toggleSequence}
+                  aria-expanded={showSequence}
+                  disabled={sequenceLoading}
+                >
+                  <Play size={13} /> {sequenceLoading ? 'Finding sequence…' : showSequence ? 'Hide sequence' : 'Show sequence'}
+                </Button>
+              </div>
+              <div className="viewer-brilliant-head">
+                <Badge tone="blue" title="Chess principle this move follows">
+                  Principle: {CHESS_PRINCIPLE_LABEL[brilliantExplanation.principle]}
+                </Badge>
               </div>
               <p className="viewer-brilliant-text">
                 <strong>What happens:</strong> {brilliantExplanation.surface}
@@ -345,6 +496,58 @@ export function GameViewer({
               </p>
               {brilliantExplanation.engine && (
                 <p className="viewer-brilliant-engine">{brilliantExplanation.engine}</p>
+              )}
+              {showSequence && (
+                <div className="viewer-sequence" role="region" aria-label="Tactical sequence">
+                  {sequenceLoading && (
+                    <p className="viewer-sequence-note">Reckless is building the tactical sequence…</p>
+                  )}
+                  {sequenceError && <p className="viewer-sequence-error">{sequenceError}</p>}
+                  {sequence && sequence.length > 0 && (
+                    <>
+                      <div className="viewer-sequence-head">
+                        <strong>{`Best play after ${brilliantExplanation.moveLabel}`}</strong>
+                        {sequenceDepth && <span>{`Reckless · depth ${sequenceDepth}`}</span>}
+                      </div>
+                      <ol className="viewer-sequence-line">
+                        {sequence.map((step, i) => (
+                          <li key={`${step.ply}-${step.uci}`}>
+                            <button
+                              type="button"
+                              className={`viewer-sequence-move${sequenceActive && safeSequenceIndex === i + 1 ? ' is-active' : ''}`}
+                              onClick={() => showSequenceOnBoard(i + 1)}
+                              title={`Show the position after ${step.label}`}
+                            >
+                              {step.label}
+                              {i === 0 && <sup className="viewer-bang">!!</sup>}
+                            </button>
+                          </li>
+                        ))}
+                      </ol>
+                      <div className="viewer-sequence-controls">
+                        <Button variant="ghost" size="sm" onClick={() => showSequenceOnBoard(Math.max(0, safeSequenceIndex - 1))} disabled={!sequenceActive || safeSequenceIndex <= 0}>
+                          <ChevronLeft size={14} /> Previous
+                        </Button>
+                        <span className="viewer-ply">
+                          {sequenceActive ? `Sequence ${safeSequenceIndex} / ${sequence.length}` : 'Game view'}
+                        </span>
+                        <Button variant="ghost" size="sm" onClick={() => showSequenceOnBoard(Math.min(sequence.length, safeSequenceIndex + 1))} disabled={!sequenceActive || safeSequenceIndex >= sequence.length}>
+                          Next <ChevronRight size={14} />
+                        </Button>
+                        {sequenceActive && (
+                          <Button variant="secondary" size="sm" onClick={() => setSequenceIndex(null)}>
+                            Back to game
+                          </Button>
+                        )}
+                      </div>
+                      <p className="viewer-sequence-note">
+                        {sequenceTerminal
+                          ? 'The line reaches a finished position. Click any move to step through it on the board.'
+                          : 'This is Reckless’s main line from the position after the sacrifice. Click any move to show it on the board; the arrow points to the next move.'}
+                      </p>
+                    </>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -366,6 +569,7 @@ export function GameViewer({
                         className={`viewer-san ${ply === pair.white.idx ? 'is-active' : ''}`}
                         onClick={() => {
                           setPlaying(false);
+                          setSequenceIndex(null);
                           setPly(pair.white!.idx);
                         }}
                       >
@@ -381,6 +585,7 @@ export function GameViewer({
                         className={`viewer-san ${ply === pair.black.idx ? 'is-active' : ''}`}
                         onClick={() => {
                           setPlaying(false);
+                          setSequenceIndex(null);
                           setPly(pair.black!.idx);
                         }}
                       >
