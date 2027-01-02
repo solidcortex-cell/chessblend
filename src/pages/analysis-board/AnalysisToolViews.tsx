@@ -1,14 +1,17 @@
+import { Bookmark } from 'lucide-react';
 import { Badge, Button } from '../../components/ui';
-import type { AnalysisCandidate, RefutationReport, TacticsPlan } from '../../lib/analysisBoard';
+import type { AnalysisCandidate, TacticsPlan } from '../../lib/analysisBoard';
 
 export function CandidateCard({
   candidate,
   showIdea,
   onPlay,
+  onSaveSequence,
 }: {
   candidate: AnalysisCandidate;
   showIdea: boolean;
   onPlay: (uci: string) => void;
+  onSaveSequence?: (candidate: AnalysisCandidate) => void;
 }) {
   const tone = candidate.cpWhite >= 30 ? 'green' : candidate.cpWhite <= -30 ? 'red' : 'neutral';
   return (
@@ -25,6 +28,17 @@ export function CandidateCard({
         >
           Play
         </Button>
+        {onSaveSequence && (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="analysis-play-btn"
+            onClick={() => onSaveSequence(candidate)}
+            title={`Save the ${candidate.san} line as a sequence in your repertoire`}
+          >
+            <Bookmark size={13} /> Save sequence
+          </Button>
+        )}
       </div>
       {showIdea && <p className="analysis-line-idea">{candidate.idea}</p>}
       {candidate.pvSan && <p className="analysis-line-pv">{candidate.pvSan}</p>}
@@ -32,30 +46,15 @@ export function CandidateCard({
   );
 }
 
-export function RefutationView({ report, onPlay }: { report: RefutationReport; onPlay: (uci: string) => void }) {
-  return (
-    <div className="analysis-tool-body">
-      <div className="analysis-tool-head">
-        <span className="eyebrow">Refutation finder</span>
-        <h4>
-          {report.lastMoveSan
-            ? `Reply to ${report.lastMoveSan}`
-            : `Top choices for ${report.sideName}`}
-        </h4>
-      </div>
-      <p className="analysis-tool-summary">{report.summary}</p>
-      {report.lines.length > 0 && (
-        <div className="analysis-line-list">
-          {report.lines.map((candidate) => (
-            <CandidateCard key={candidate.rank} candidate={candidate} showIdea onPlay={onPlay} />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function TacticsPlanView({ plan, onPlay }: { plan: TacticsPlan; onPlay: (uci: string) => void }) {
+export function TacticsPlanView({
+  plan,
+  onPlay,
+  onSaveSequence,
+}: {
+  plan: TacticsPlan;
+  onPlay: (uci: string) => void;
+  onSaveSequence?: (candidate: AnalysisCandidate) => void;
+}) {
   return (
     <div className="analysis-tool-body">
       <div className="analysis-tool-head">
@@ -95,9 +94,18 @@ export function TacticsPlanView({ plan, onPlay }: { plan: TacticsPlan; onPlay: (
       {plan.engineMoves.length > 0 && (
         <section className="analysis-plan-section">
           <h5>Top engine moves</h5>
+          <p className="analysis-muted analysis-plan-save-hint">
+            Save a line as a tactic sequence. It stays in your repertoire with the position it starts from, so you can label it and step through the moves later.
+          </p>
           <div className="analysis-line-list">
             {plan.engineMoves.map((candidate) => (
-              <CandidateCard key={candidate.rank} candidate={candidate} showIdea onPlay={onPlay} />
+              <CandidateCard
+                key={candidate.rank}
+                candidate={candidate}
+                showIdea
+                onPlay={onPlay}
+                onSaveSequence={onSaveSequence}
+              />
             ))}
           </div>
         </section>

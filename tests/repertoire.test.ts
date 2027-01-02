@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildRepertoireEntry,
+  formatRepertoireLabels,
   MAX_REPERTOIRE,
+  parseRepertoireLabels,
   removeRepertoireFromList,
   sanitizeRepertoireEntry,
   sortRepertoire,
@@ -20,6 +22,10 @@ function makeEntry(id: string, overrides: Partial<RepertoireEntry> = {}): Repert
     opening: null,
     eco: null,
     bookmarked: false,
+    kind: 'opening',
+    category: 'General',
+    labels: [],
+    sequenceUcis: [],
     createdAt: 1000,
     updatedAt: 1000,
     ...overrides,
@@ -44,9 +50,45 @@ describe('repertoire list', () => {
     expect(entry.opening).toBe('Italian Game');
     expect(entry.eco).toBe('C50');
     expect(entry.bookmarked).toBe(true);
+    expect(entry.kind).toBe('opening');
+    expect(entry.category).toBe('Openings');
+    expect(entry.labels).toEqual([]);
+    expect(entry.sequenceUcis).toEqual([]);
     expect(entry.createdAt).toBe(5000);
     expect(entry.updatedAt).toBe(5000);
     expect(entry.id).toMatch(/^rep-/);
+  });
+
+  it('keeps tactic sequences with categories and labels', () => {
+    const entry = buildRepertoireEntry({
+      name: 'Qxf7 mate line',
+      fen: 'fen-after-e4',
+      opening: 'Italian Game',
+      kind: 'tactic',
+      category: ' Mate ', 
+      labels: ' fork, mating attack, Fork , , king safety',
+      sequenceUcis: ['h5f7', 'e8f7'],
+      bookmarked: true,
+      now: 7000,
+    });
+    expect(entry.kind).toBe('tactic');
+    expect(entry.category).toBe('Mate');
+    expect(entry.labels).toEqual(['fork', 'mating attack', 'king safety']);
+    expect(entry.sequenceUcis).toEqual(['h5f7', 'e8f7']);
+    expect(parseRepertoireLabels('a, A, b')).toEqual(['a', 'b']);
+    expect(formatRepertoireLabels(entry.labels)).toBe('fork, mating attack, king safety');
+
+    const restored = sanitizeRepertoireEntry(JSON.parse(JSON.stringify(entry)));
+    expect(restored?.kind).toBe('tactic');
+    expect(restored?.category).toBe('Mate');
+    expect(restored?.labels).toEqual(['fork', 'mating attack', 'king safety']);
+    expect(restored?.sequenceUcis).toEqual(['h5f7', 'e8f7']);
+    // Old entries without the new fields stay usable as opening bookmarks.
+    const old = sanitizeRepertoireEntry({ id: 'old', name: 'Old', fen: 'f', baseFen: 'b' });
+    expect(old?.kind).toBe('opening');
+    expect(old?.category).toBe('General');
+    expect(old?.labels).toEqual([]);
+    expect(old?.sequenceUcis).toEqual([]);
   });
 
   it('puts a new entry first and keeps createdAt when an existing entry is updated', () => {

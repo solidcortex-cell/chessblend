@@ -1,9 +1,12 @@
 export type RepertoireSort = 'recent' | 'oldest' | 'name' | 'bookmarked';
 
+export type RepertoireKind = 'opening' | 'tactic';
+
 /**
- * One saved analysis position. `baseFen` + `historyUcis` rebuild the move line
- * that leads to the saved position, so loading it restores the board and the
- * move list. The user can then play new moves to build the next position.
+ * One saved analysis position or tactics sequence. `baseFen` +
+ * `historyUcis` rebuild the move line that leads to the saved position, so
+ * loading it restores the board and the move list. `sequenceUcis` holds the
+ * tactics planner line that starts from that position.
  */
 export interface RepertoireEntry {
   id: string;
@@ -14,12 +17,19 @@ export interface RepertoireEntry {
   opening: string | null;
   eco: string | null;
   bookmarked: boolean;
+  kind: RepertoireKind;
+  category: string;
+  labels: string[];
+  sequenceUcis: string[];
   createdAt: number;
   updatedAt: number;
 }
 
 export const REPERTOIRE_KEY = 'chessblend.repertoire';
 export const MAX_REPERTOIRE = 200;
+export const REPERTOIRE_CATEGORY_MAX = 40;
+export const REPERTOIRE_LABEL_MAX = 40;
+export const REPERTOIRE_MAX_LABELS = 8;
 
 export interface NewRepertoireInput {
   name: string;
@@ -29,7 +39,37 @@ export interface NewRepertoireInput {
   opening?: string | null;
   eco?: string | null;
   bookmarked?: boolean;
+  kind?: RepertoireKind;
+  category?: string;
+  labels?: string[] | string;
+  sequenceUcis?: string[];
   now?: number;
+}
+
+export function normalizeRepertoireCategory(value: string | null | undefined): string {
+  return (value ?? '').trim().slice(0, REPERTOIRE_CATEGORY_MAX) || 'General';
+}
+
+/** Clean a comma-separated label list or an array of labels. */
+export function parseRepertoireLabels(value: string | string[] | null | undefined): string[] {
+  const raw = Array.isArray(value) ? value : (value ?? '').split(/[,\n]/);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const label = item.trim().slice(0, REPERTOIRE_LABEL_MAX);
+    if (!label) continue;
+    const key = label.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(label);
+    if (out.length >= REPERTOIRE_MAX_LABELS) break;
+  }
+  return out;
+}
+
+export function formatRepertoireLabels(labels: string[]): string {
+  return labels.join(', ');
 }
 
 export function newRepertoireId(): string {
@@ -54,6 +94,11 @@ export function sanitizeRepertoireEntry(raw: unknown): RepertoireEntry | null {
   const historyUcis = Array.isArray(r.historyUcis)
     ? r.historyUcis.filter((x): x is string => typeof x === 'string')
     : [];
+  const sequenceUcis = Array.isArray(r.sequenceUcis)
+    ? r.sequenceUcis.filter((x): x is string => typeof x === 'string')
+    : [];
+  const kind: RepertoireKind = r.kind === 'tactic' || (r.kind === undefined && sequenceUcis.length > 0) ? 'tactic' : 'opening';
+  const labels = parseRepertoireLabels(Array.isArray(r.labels) ? r.labels : []);
   const now = Date.now();
   return {
     id: r.id,
@@ -64,6 +109,10 @@ export function sanitizeRepertoireEntry(raw: unknown): RepertoireEntry | null {
     opening: typeof r.opening === 'string' && r.opening ? r.opening : null,
     eco: typeof r.eco === 'string' && r.eco ? r.eco : null,
     bookmarked: r.bookmarked === true,
+    kind,
+    category: normalizeRepertoireCategory(typeof r.category === 'string' ? r.category : undefined),
+    labels,
+    sequenceUcis: kind === 'tactic' ? sequenceUcis : [],
     createdAt: typeof r.createdAt === 'number' && Number.isFinite(r.createdAt) ? r.createdAt : now,
     updatedAt: typeof r.updatedAt === 'number' && Number.isFinite(r.updatedAt) ? r.updatedAt : now,
   };
@@ -72,6 +121,9 @@ export function sanitizeRepertoireEntry(raw: unknown): RepertoireEntry | null {
 /** Build a new repertoire entry from the position on the analysis board. */
 export function buildRepertoireEntry(input: NewRepertoireInput): RepertoireEntry {
   const now = input.now ?? Date.now();
+  const sequenceUcis = [...(input.sequenceUcis ?? [])];
+  const kind: RepertoireKind = input.kind === 'tactic' || (input.kind === undefined && sequenceUcis.length > 0) ? 'tactic' : 'opening';
+  const fallbackCategory = kind === 'tactic' ? 'Tactics' : input.opening ? 'Openings' : 'General';
   return {
     id: newRepertoireId(),
     name: input.name.trim().slice(0, 80) || 'Untitled position',
@@ -81,6 +133,10 @@ export function buildRepertoireEntry(input: NewRepertoireInput): RepertoireEntry
     opening: input.opening ?? null,
     eco: input.eco ?? null,
     bookmarked: input.bookmarked === true,
+    kind,
+    category: input.category?.trim() ? normalizeRepertoireCategory(input.category) : fallbackCategory,
+    labels: parseRepertoireLabels(input.labels ?? []),
+    sequenceUcis: kind === 'tactic' ? sequenceUcis : [],
     createdAt: now,
     updatedAt: now,
   };

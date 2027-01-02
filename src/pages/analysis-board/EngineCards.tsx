@@ -1,8 +1,8 @@
 import type { Dispatch, SetStateAction } from 'react';
-import { ChevronDown, Lightbulb, LoaderCircle, Swords, TriangleAlert } from 'lucide-react';
-import type { RefutationReport, TacticsPlan } from '../../lib/analysisBoard';
+import { ChevronDown, Lightbulb, LoaderCircle, TriangleAlert } from 'lucide-react';
+import type { AnalysisCandidate, TacticsPlan } from '../../lib/analysisBoard';
 import { Card, CardHeader, Notice } from '../../components/ui';
-import { RefutationView, TacticsPlanView } from './AnalysisToolViews';
+import { TacticsPlanView } from './AnalysisToolViews';
 import type { AnalysisTool } from './types';
 
 export interface ToolsCardProps {
@@ -13,9 +13,9 @@ export interface ToolsCardProps {
   engineReady: boolean;
   engineLoading: boolean;
   depth: number;
-  refutation: RefutationReport | null;
   plan: TacticsPlan | null;
   onPlayUci: (uci: string) => void;
+  onSaveSequence: (candidate: AnalysisCandidate) => void;
 }
 
 export function ToolsCard({
@@ -26,9 +26,9 @@ export function ToolsCard({
   engineReady,
   engineLoading,
   depth,
-  refutation,
   plan,
   onPlayUci,
+  onSaveSequence,
 }: ToolsCardProps) {
   const status = !engineOn ? (
     <p className="analysis-muted">Turn the engine on to use this tool.</p>
@@ -47,26 +47,9 @@ export function ToolsCard({
       <CardHeader
         icon={<Lightbulb size={18} />}
         title="Study tools"
-        subtitle="Refutation finder and tactics planner for the position on the board."
+        subtitle="Tactics planner for the position on the board."
       />
       <div className="analysis-collapsible-list">
-        <section className={`analysis-collapsible${tool === 'refute' ? ' is-open' : ''}`}>
-          <button
-            type="button"
-            className="analysis-collapsible-head"
-            aria-expanded={tool === 'refute'}
-            aria-controls="analysis-refutation-panel"
-            onClick={() => onToolChange((t) => (t === 'refute' ? 'none' : 'refute'))}
-          >
-            <span><Swords size={15} /> Refutation finder</span>
-            <ChevronDown size={15} className="analysis-collapsible-chevron" />
-          </button>
-          {tool === 'refute' && (
-            <div id="analysis-refutation-panel" className="analysis-collapsible-body">
-              {status ?? (refutation ? <RefutationView report={refutation} onPlay={(uci) => onPlayUci(uci)} /> : null)}
-            </div>
-          )}
-        </section>
         <section className={`analysis-collapsible${tool === 'plan' ? ' is-open' : ''}`}>
           <button
             type="button"
@@ -80,7 +63,13 @@ export function ToolsCard({
           </button>
           {tool === 'plan' && (
             <div id="analysis-tactics-planner" className="analysis-collapsible-body">
-              {status ?? (plan ? <TacticsPlanView plan={plan} onPlay={(uci) => onPlayUci(uci)} /> : null)}
+              {status ?? (plan ? (
+                <TacticsPlanView
+                  plan={plan}
+                  onPlay={(uci) => onPlayUci(uci)}
+                  onSaveSequence={onSaveSequence}
+                />
+              ) : null)}
             </div>
           )}
         </section>

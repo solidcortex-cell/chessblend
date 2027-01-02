@@ -8,7 +8,7 @@ export interface EngineState {
   terminal: string | null;
 }
 
-export type AnalysisTool = 'none' | 'refute' | 'plan';
+export type AnalysisTool = 'none' | 'plan';
 
 export interface LoadedGameInfo {
   title: string;

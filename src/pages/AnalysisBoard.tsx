@@ -9,7 +9,14 @@ import {
   pruneAnnotations,
   type AnnotationMap,
 } from '../lib/annotations';
-import { buildRepertoireEntry, sortRepertoire, type RepertoireEntry, type RepertoireSort } from '../lib/repertoire';
+import {
+  buildRepertoireEntry,
+  formatRepertoireLabels,
+  parseRepertoireLabels,
+  sortRepertoire,
+  type RepertoireEntry,
+  type RepertoireSort,
+} from '../lib/repertoire';
 import type { Color, MoveAssessment } from '../types';
 import {
   START_FEN,
@@ -28,7 +35,7 @@ import { getReckless, type RecklessResult } from '../lib/engine';
 import { classifyReviewMove } from '../lib/review';
 import { qualityMarkerFor } from '../lib/moveQuality';
 import { classifyOpening } from '../lib/openings';
-import { buildCandidateLines, buildRefutationReport, buildTacticsPlan } from '../lib/analysisBoard';
+import { buildCandidateLines, buildTacticsPlan, type AnalysisCandidate } from '../lib/analysisBoard';
 import { AnalysisInputError, parseAnalysisInput } from '../lib/analysisInput';
 import { buildTacticsFinder } from '../lib/tacticsFinder';
 import { buildThreatReport } from '../lib/threats';
@@ -96,11 +103,17 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
   const pgnFileRef = useRef<HTMLInputElement>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [saveName, setSaveName] = useState('');
+  const [saveCategory, setSaveCategory] = useState('');
+  const [saveLabels, setSaveLabels] = useState('');
+  const [saveSequence, setSaveSequence] = useState<{ label: string; ucis: string[]; san: string } | null>(null);
   const [saveBookmarked, setSaveBookmarked] = useState(false);
   const [repertoireSort, setRepertoireSort] = useState<RepertoireSort>('recent');
+  const [repertoireCategoryFilter, setRepertoireCategoryFilter] = useState('all');
   const [bookmarkedOnly, setBookmarkedOnly] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
+  const [editCategory, setEditCategory] = useState('');
+  const [editLabels, setEditLabels] = useState('');
   const [loadedGame, setLoadedGame] = useState<LoadedGameInfo | null>(null);
   const [annotations, setAnnotations] = useState<AnnotationMap>({});
   const [annotationsHidden, setAnnotationsHidden] = useState(false);
@@ -336,20 +349,6 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
   const evalLabel = whiteCp === null ? '…' : formatEval(whiteCp);
   const whiteOnTop = orientation === 'b';
 
-  const refutation = useMemo(
-    () =>
-      tool === 'refute' && engineOn && engineReady && engine
-        ? buildRefutationReport({
-            fen: displayFen,
-            lastMoveSan: safePly > 0 ? line.san[safePly - 1] ?? null : null,
-            depth,
-            analysis: engine.result,
-          })
-        : null,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tool, engineOn, engineReady, engine, displayFen, safePly, line.san, depth],
-  );
-
   const plan = useMemo(
     () =>
       tool === 'plan' && engineOn && engineReady && engine
@@ -549,13 +548,31 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
         ? 'Starting position'
         : `Position after ${safePly} ${safePly === 1 ? 'ply' : 'plies'}`;
     setSaveName(fallback);
+    setSaveCategory(opening ? 'Openings' : 'General');
+    setSaveLabels('');
+    setSaveSequence(null);
     setSaveBookmarked(false);
+    setSaveOpen(true);
+  };
+
+  const openSaveSequenceModal = (candidate: AnalysisCandidate) => {
+    const name = `${opening ? `${opening.name}: ` : ''}${candidate.label}`;
+    setSaveName(name.slice(0, 80));
+    setSaveCategory('Tactics');
+    setSaveLabels('');
+    setSaveSequence({
+      label: candidate.label,
+      ucis: candidate.pvUci.length ? [...candidate.pvUci] : [candidate.uci],
+      san: candidate.pvSan || candidate.label,
+    });
+    setSaveBookmarked(true);
     setSaveOpen(true);
   };
 
   const saveRepertoirePosition = () => {
     const name = saveName.trim();
     if (!name) return;
+    const sequenceUcis = saveSequence?.ucis ?? [];
     const entry = buildRepertoireEntry({
       name,
       fen: displayFen,
@@ -564,18 +581,38 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
       opening: opening?.name ?? null,
       eco: opening?.eco ?? null,
       bookmarked: saveBookmarked,
+      kind: sequenceUcis.length ? 'tactic' : 'opening',
+      category: saveCategory,
+      labels: parseRepertoireLabels(saveLabels),
+      sequenceUcis,
     });
     saveRepertoire(entry);
     setSaveOpen(false);
     setSaveName('');
+    setSaveCategory('');
+    setSaveLabels('');
+    setSaveSequence(null);
     setSaveBookmarked(false);
-    pushToast(`Saved “${name}” to your repertoire.`, 'success');
+    pushToast(
+      sequenceUcis.length ? `Saved sequence “${name}” to your repertoire.` : `Saved “${name}” to your repertoire.`,
+      'success',
+    );
   };
 
   const loadRepertoireEntry = (entry: RepertoireEntry) => {
+    const prefix = [...entry.historyUcis];
+    const sequence = entry.kind === 'tactic' ? entry.sequenceUcis : [];
+    let fullUcis = prefix;
+    if (sequence.length) {
+      try {
+        fullUcis = replayUcisToSan([...prefix, ...sequence], entry.baseFen).ucis;
+      } catch {
+        fullUcis = prefix;
+      }
+    }
     setBaseFen(entry.baseFen);
-    setHistoryUcis([...entry.historyUcis]);
-    setViewPly(entry.historyUcis.length);
+    setHistoryUcis(fullUcis);
+    setViewPly(Math.min(prefix.length, fullUcis.length));
     setPendingPromotion(null);
     setLoadError(null);
     setLoadInput('');
@@ -585,22 +622,35 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
     setAnnotations({});
     setAnnotationsHidden(false);
     setNotationMenu(null);
-    pushToast(`Loaded “${entry.name}”. Play new moves to build a new position from here.`, 'info');
+    pushToast(
+      sequence.length
+        ? `Loaded sequence “${entry.name}”. Use the next-move button or the move list to step through it.`
+        : `Loaded “${entry.name}”. Play new moves to build a new position from here.`,
+      'info',
+    );
   };
 
   const startRename = (entry: RepertoireEntry) => {
     setEditingId(entry.id);
     setEditName(entry.name);
+    setEditCategory(entry.category);
+    setEditLabels(formatRepertoireLabels(entry.labels));
   };
 
   const commitRename = () => {
     if (!editingId) return;
     const name = editName.trim();
     if (!name) return;
-    updateRepertoire(editingId, { name });
+    updateRepertoire(editingId, {
+      name,
+      category: editCategory,
+      labels: parseRepertoireLabels(editLabels),
+    });
     setEditingId(null);
     setEditName('');
-    pushToast(`Renamed the repertoire position to “${name}”.`, 'success');
+    setEditCategory('');
+    setEditLabels('');
+    pushToast(`Updated “${name}” in your repertoire.`, 'success');
   };
 
   const toggleBookmark = (entry: RepertoireEntry) => {
@@ -715,9 +765,20 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
     }
   };
 
+  const repertoireCategories = useMemo(
+    () => [...new Set(repertoire.map((entry) => entry.category))].sort((a, b) => a.localeCompare(b)),
+    [repertoire],
+  );
+  const activeCategoryFilter =
+    repertoireCategoryFilter === 'all' || repertoireCategories.includes(repertoireCategoryFilter)
+      ? repertoireCategoryFilter
+      : 'all';
   const visibleRepertoire = useMemo(
-    () => sortRepertoire(repertoire, repertoireSort).filter((entry) => !bookmarkedOnly || entry.bookmarked),
-    [repertoire, repertoireSort, bookmarkedOnly],
+    () =>
+      sortRepertoire(repertoire, repertoireSort)
+        .filter((entry) => !bookmarkedOnly || entry.bookmarked)
+        .filter((entry) => activeCategoryFilter === 'all' || entry.category === activeCategoryFilter),
+    [repertoire, repertoireSort, bookmarkedOnly, activeCategoryFilter],
   );
 
   // Annotations already on the board show as badges on their destination squares.
@@ -899,7 +960,7 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
           <h1 className="page-title">Analysis</h1>
           <p className="page-subtitle">
             Play moves for either side on an open board. The top engine moves sit beside the board, the Tools list
-            holds every board option and the Threats panel, and the Refutation finder and Tactics planner suggest deeper ideas.
+            holds every board option and the Threats panel, and the Tactics planner suggests deeper ideas and saves sequences to your repertoire.
           </p>
         </div>
         <div className="page-actions">
@@ -1038,9 +1099,9 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
             engineReady={engineReady}
             engineLoading={engineLoading}
             depth={depth}
-            refutation={refutation}
             plan={plan}
             onPlayUci={applyUciFromView}
+            onSaveSequence={openSaveSequenceModal}
           />
 
           <RepertoireCard
@@ -1048,11 +1109,18 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
             visibleRepertoire={visibleRepertoire}
             repertoireSort={repertoireSort}
             onSortChange={setRepertoireSort}
+            categories={repertoireCategories}
+            categoryFilter={activeCategoryFilter}
+            onCategoryFilterChange={setRepertoireCategoryFilter}
             bookmarkedOnly={bookmarkedOnly}
             onBookmarkedOnlyChange={setBookmarkedOnly}
             editingId={editingId}
             editName={editName}
             onEditNameChange={setEditName}
+            editCategory={editCategory}
+            onEditCategoryChange={setEditCategory}
+            editLabels={editLabels}
+            onEditLabelsChange={setEditLabels}
             onCommitRename={commitRename}
             onCancelRename={() => setEditingId(null)}
             onLoadEntry={loadRepertoireEntry}
@@ -1068,11 +1136,18 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
       <SaveRepertoireDialog
         open={saveOpen}
         onClose={() => setSaveOpen(false)}
+        mode={saveSequence ? 'sequence' : 'position'}
         name={saveName}
         onNameChange={setSaveName}
+        category={saveCategory}
+        onCategoryChange={setSaveCategory}
+        labels={saveLabels}
+        onLabelsChange={setSaveLabels}
+        categories={repertoireCategories}
         bookmarked={saveBookmarked}
         onBookmarkedChange={setSaveBookmarked}
         onSave={saveRepertoirePosition}
+        sequenceSan={saveSequence?.san ?? null}
         openingLabel={
           opening
             ? `${opening.name}${opening.eco ? ` (${opening.eco})` : ''}`

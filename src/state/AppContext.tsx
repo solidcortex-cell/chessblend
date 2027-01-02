@@ -45,6 +45,8 @@ import {
   subscribeArenaMatch,
 } from '../lib/arenaMatch';
 import {
+  normalizeRepertoireCategory,
+  parseRepertoireLabels,
   readRepertoire,
   removeRepertoireFromList,
   upsertRepertoire,
@@ -119,7 +121,7 @@ interface AppContextValue {
   recordHistoryGame: (game: HistoryGame) => void;
   removeHistoryGame: (id: string) => void;
   saveRepertoire: (entry: RepertoireEntry) => void;
-  updateRepertoire: (id: string, patch: Partial<Pick<RepertoireEntry, 'name' | 'bookmarked'>>) => void;
+  updateRepertoire: (id: string, patch: Partial<Pick<RepertoireEntry, 'name' | 'bookmarked' | 'category' | 'labels'>>) => void;
   removeRepertoire: (id: string) => void;
   pushToast: (message: string, tone?: Toast['tone']) => void;
   dismissToast: (id: number) => void;
@@ -568,7 +570,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateRepertoire = useCallback(
-    (id: string, patch: Partial<Pick<RepertoireEntry, 'name' | 'bookmarked'>>) => {
+    (id: string, patch: Partial<Pick<RepertoireEntry, 'name' | 'bookmarked' | 'category' | 'labels'>>) => {
       setRepertoire((prev) => {
         if (!prev.some((e) => e.id === id)) return prev;
         const now = Date.now();
@@ -578,6 +580,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
                 ...e,
                 ...(patch.name !== undefined ? { name: patch.name.trim().slice(0, 80) || e.name } : {}),
                 ...(patch.bookmarked !== undefined ? { bookmarked: patch.bookmarked } : {}),
+                ...(patch.category !== undefined ? { category: normalizeRepertoireCategory(patch.category) } : {}),
+                ...(patch.labels !== undefined ? { labels: parseRepertoireLabels(patch.labels) } : {}),
                 updatedAt: now,
               }
             : e,

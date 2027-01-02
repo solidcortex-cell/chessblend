@@ -3,7 +3,6 @@ import { START_FEN, replayMoves, replayUcis } from '../src/lib/chess';
 import type { RecklessResult } from '../src/lib/engine';
 import {
   buildCandidateLines,
-  buildRefutationReport,
   buildTacticsPlan,
   formatPvSan,
   openingPlanSideFor,
@@ -33,54 +32,6 @@ describe('analysis board helpers', () => {
     expect(formatPvSan(afterE4, ['e7e5', 'g1f3'], 10)).toBe('1... e5 2. Nf3');
     expect(formatPvSan(START_FEN, ['e2e4', 'notamove'], 10)).toBe('1. e4');
     expect(formatPvSan('not a fen', ['e2e4'])).toBe('');
-  });
-
-  it('lists candidate refutations of the last move with evaluations from White', () => {
-    const fen = replayUcis(['e2e4', 'e7e5']).finalFen;
-    const report = buildRefutationReport({
-      fen,
-      lastMoveSan: 'e5',
-      depth: 12,
-      analysis: analysis([
-        { cp: 25, pv: ['g1f3', 'b8c6'] },
-        { cp: 20, pv: ['f1c4'] },
-      ]),
-    });
-    expect(report.sideToMove).toBe('w');
-    expect(report.sideName).toBe('White');
-    expect(report.lines).toHaveLength(2);
-    expect(report.lines[0].label).toBe('2. Nf3');
-    expect(report.lines[0].evalText).toBe('+0.25');
-    expect(report.lines[0].pvSan).toBe('2. Nf3 Nc6');
-    expect(report.lines[0].cpWhite).toBe(25);
-    expect(report.summary).toMatch(/depth 12/);
-    expect(report.summary).toMatch(/candidate refutations of e5/);
-    expect(report.summary).toMatch(/2\. Nf3/);
-    expect(report.summary).toMatch(/\+0\.25/);
-  });
-
-  it('converts a Black reply to White point of view and handles a missing last move', () => {
-    const fen = replayUcis(['e2e4']).finalFen;
-    const report = buildRefutationReport({
-      fen,
-      lastMoveSan: null,
-      depth: 10,
-      analysis: analysis([{ cp: 15, pv: ['e7e5', 'g1f3'] }]),
-    });
-    expect(report.sideName).toBe('Black');
-    expect(report.lines[0].label).toBe('1... e5');
-    expect(report.lines[0].cpWhite).toBe(-15);
-    expect(report.lines[0].evalText).toBe('−0.15');
-    expect(report.summary).toMatch(/no last move to refute/i);
-    expect(report.summary).toMatch(/top choices for Black/);
-  });
-
-  it('stops at a finished game instead of inventing replies', () => {
-    const fen = replayUcis(['f2f3', 'e7e5', 'g2g4', 'd8h4']).finalFen;
-    const report = buildRefutationReport({ fen, lastMoveSan: 'Qh4#', depth: 12, analysis: null });
-    expect(report.terminalReason).toBe('Checkmate');
-    expect(report.lines).toEqual([]);
-    expect(report.summary).toMatch(/game is over/i);
   });
 
   it('builds engine candidate lines with move ideas', () => {

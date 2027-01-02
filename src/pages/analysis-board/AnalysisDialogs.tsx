@@ -2,12 +2,19 @@ import { Bookmark, Star } from 'lucide-react';
 import type { Color } from '../../types';
 import { PieceIcon } from '../../components/Pieces';
 import { Button, Modal } from '../../components/ui';
+import { REPERTOIRE_LABEL_MAX, REPERTOIRE_MAX_LABELS } from '../../lib/repertoire';
 
 export interface SaveRepertoireDialogProps {
   open: boolean;
   onClose: () => void;
+  mode?: 'position' | 'sequence';
   name: string;
   onNameChange: (value: string) => void;
+  category: string;
+  onCategoryChange: (value: string) => void;
+  labels: string;
+  onLabelsChange: (value: string) => void;
+  categories?: string[];
   bookmarked: boolean;
   onBookmarkedChange: (checked: boolean) => void;
   onSave: () => void;
@@ -15,13 +22,20 @@ export interface SaveRepertoireDialogProps {
   sideName: string;
   safePly: number;
   displayFen: string;
+  sequenceSan?: string | null;
 }
 
 export function SaveRepertoireDialog({
   open,
   onClose,
+  mode = 'position',
   name,
   onNameChange,
+  category,
+  onCategoryChange,
+  labels,
+  onLabelsChange,
+  categories = [],
   bookmarked,
   onBookmarkedChange,
   onSave,
@@ -29,13 +43,19 @@ export function SaveRepertoireDialog({
   sideName,
   safePly,
   displayFen,
+  sequenceSan,
 }: SaveRepertoireDialogProps) {
+  const isSequence = mode === 'sequence';
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title="Save to repertoire"
-      subtitle="Keep this position with its move line. You can load it again, study it and play new moves from here."
+      title={isSequence ? 'Save sequence to repertoire' : 'Save to repertoire'}
+      subtitle={
+        isSequence
+          ? 'Keep this position and its tactic sequence. Load it from your repertoire later to step through the moves.'
+          : 'Keep this position with its move line. You can load it again, study it and play new moves from here.'
+      }
       size="sm"
       footer={
         <>
@@ -43,23 +63,52 @@ export function SaveRepertoireDialog({
             Cancel
           </Button>
           <Button variant="primary" onClick={onSave} disabled={!name.trim()}>
-            <Bookmark size={15} /> Save position
+            <Bookmark size={15} /> {isSequence ? 'Save sequence' : 'Save position'}
           </Button>
         </>
       }
     >
       <label className="field">
-        <span>Repertoire name</span>
+        <span>{isSequence ? 'Sequence name' : 'Repertoire name'}</span>
         <input
           type="text"
           value={name}
           onChange={(e) => onNameChange(e.target.value)}
-          placeholder="e.g. Italian Game, main line"
+          placeholder={isSequence ? 'e.g. Qxf7 mate line' : 'e.g. Italian Game, main line'}
           maxLength={80}
           autoFocus
           onKeyDown={(e) => e.key === 'Enter' && onSave()}
         />
       </label>
+      <div className="repertoire-dialog-row">
+        <label className="field">
+          <span>Category</span>
+          <input
+            type="text"
+            value={category}
+            onChange={(e) => onCategoryChange(e.target.value)}
+            placeholder={isSequence ? 'Tactics' : 'Openings'}
+            maxLength={40}
+            list="repertoire-category-suggestions"
+          />
+          <datalist id="repertoire-category-suggestions">
+            {categories.map((item) => (
+              <option key={item} value={item} />
+            ))}
+          </datalist>
+        </label>
+        <label className="field">
+          <span>Labels</span>
+          <input
+            type="text"
+            value={labels}
+            onChange={(e) => onLabelsChange(e.target.value)}
+            placeholder="e.g. fork, endgame"
+            maxLength={REPERTOIRE_LABEL_MAX * REPERTOIRE_MAX_LABELS + 7}
+          />
+          <small className="field-hint">Separate labels with commas.</small>
+        </label>
+      </div>
       <label className="repertoire-bookmark-toggle">
         <input
           type="checkbox"
@@ -67,7 +116,7 @@ export function SaveRepertoireDialog({
           onChange={(e) => onBookmarkedChange(e.target.checked)}
         />
         <Star size={14} fill={bookmarked ? 'currentColor' : 'none'} aria-hidden="true" />
-        <span>Bookmark this repertoire position</span>
+        <span>{isSequence ? 'Bookmark this tactic sequence' : 'Bookmark this repertoire position'}</span>
       </label>
       <div className="repertoire-save-summary">
         <span>
@@ -77,6 +126,11 @@ export function SaveRepertoireDialog({
         <span>
           <strong>Board:</strong> {sideName} to move · {safePly} {safePly === 1 ? 'move' : 'moves'} in the line
         </span>
+        {isSequence && sequenceSan && (
+          <span>
+            <strong>Sequence:</strong> {sequenceSan}
+          </span>
+        )}
         <code>{displayFen}</code>
       </div>
     </Modal>
