@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Chess, type Move } from 'chess.js';
 import {
   Bot,
@@ -62,6 +62,9 @@ import { buildThreatReport, type ThreatReport } from '../lib/threats';
 import { buildPositionFactors } from '../lib/positionFactors';
 import { buildTacticsFinder, type TacticsFinderReport } from '../lib/tacticsFinder';
 import { newActiveGameId, type ActiveGame } from '../lib/activeGames';
+import { boardMarkersForAnnotations, pruneAnnotations, type AnnotationMap } from '../lib/annotations';
+import { NotationMenu } from './analysis-board/NotationMenu';
+import type { NotationMenuState } from './analysis-board/types';
 import { AccuracyMeter, AccuracyToggle } from '../components/AccuracyMeter';
 import { MatchTools } from '../components/MatchTools';
 import { Board, type BoardMarker } from '../components/Board';
@@ -198,6 +201,9 @@ export function Play({
   const [botHold, setBotHold] = useState(false);
   const [customBotMove, setCustomBotMove] = useState(false);
   const [clearMarksKey, setClearMarksKey] = useState(0);
+  const [annotations, setAnnotations] = useState<AnnotationMap>({});
+  const [annotationsHidden, setAnnotationsHidden] = useState(false);
+  const [notationMenu, setNotationMenu] = useState<NotationMenuState | null>(null);
   const [resignOpen, setResignOpen] = useState(false);
   const [tcOverrides, setTcOverrides] = useState<Partial<Record<TimeClass, boolean>>>({});
   const [explainPly, setExplainPly] = useState<number | null>(null);
@@ -294,6 +300,9 @@ export function Play({
     clearSpecialAnimation();
     setMovesOpen(true);
     setFlipped(false);
+    setAnnotations({});
+    setAnnotationsHidden(false);
+    setNotationMenu(null);
     setResignOpen(false);
     hintRequestRef.current++;
     setHint(null);
@@ -629,6 +638,9 @@ export function Play({
     clearSpecialAnimation();
     setMovesOpen(true);
     setFlipped(false);
+    setAnnotations({});
+    setAnnotationsHidden(false);
+    setNotationMenu(null);
     setResignOpen(false);
     hintRequestRef.current++;
     setHint(null);
@@ -1219,6 +1231,23 @@ export function Play({
     };
   }, []);
 
+  // Close the annotation menu on an outside press, Escape, or a window resize.
+  useEffect(() => {
+    if (!notationMenu) return;
+    const close = () => setNotationMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setNotationMenu(null);
+    };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', close);
+    };
+  }, [notationMenu]);
+
   /* ----------------------------- display helpers ----------------------------- */
   const replay = useMemo(() => {
     try {
@@ -1306,6 +1335,15 @@ export function Play({
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
 
+  const openNotationMenu = (e: MouseEvent, ply: number, label: string) => {
+    e.preventDefault();
+    const menuWidth = 232;
+    const menuHeight = 390;
+    const x = Math.max(8, Math.min(e.clientX, window.innerWidth - menuWidth - 8));
+    const y = Math.max(8, Math.min(e.clientY, window.innerHeight - menuHeight - 8));
+    setNotationMenu({ x, y, ply, label });
+  };
+
   const jumpToPly = (ply: number) => {
     clearSpecialAnimation();
     setShowResult(false);
@@ -1390,6 +1428,8 @@ export function Play({
     setReviewError(null);
     setReviewProgress({ done: 0, total: 0 });
     // Drop cached checks for moves that were taken back.
+    setAnnotations((prev) => pruneAnnotations(prev, kept.length));
+    setNotationMenu(null);
     setExplanations((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => Number(key) <= kept.length)));
     setExplainPending((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => Number(key) <= kept.length)));
     setExplainErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => Number(key) <= kept.length)));
@@ -1579,6 +1619,7 @@ export function Play({
 
   // Threats follow the move whose position is on the board.
   const currentMovePly = activeViewPly ?? totalPlies;
+  const annotationMarkers = boardMarkersForAnnotations(annotations, state.historyUcis, currentMovePly, annotationsHidden);
   const threatPly = currentMovePly;
   const threatsOpen = explanationTab === 'threats' && threatPly >= 1;
   const threatMove = threatPly >= 1 ? state.moves[threatPly - 1] ?? null : null;
@@ -1709,6 +1750,27 @@ export function Play({
 
   // For the result modal's material count.
   const result = state.result;
+  const playExtrasProps = {
+    legend,
+    showTopMoves,
+    setShowTopMoves,
+    topMovesForFen,
+    topMovesLoading,
+    topMovesError,
+    botName,
+    botTopSubtitle,
+    botThinkingNow,
+    botInfo,
+    customBotMove,
+    state,
+    botTopChoices,
+    botPreviewLive: botPreviewLive !== null,
+    botTopUsedBook,
+    botTopChosen,
+    botTopChosenInList,
+    botTopMode,
+    selfPlay,
+  };
 
   if (setupMode) {
     return (
@@ -1838,7 +1900,7 @@ export function Play({
                           interactive={live}
                           hintSquare={canHint ? hintForFen?.from ?? null : null}
                           arrows={[...threatArrows, ...tacticsArrows]}
-                          markers={[...threatMarkers, ...reviewMarkers]}
+                          markers={[...threatMarkers, ...reviewMarkers, ...annotationMarkers]}
                           threatSquares={threatSquares}
                           dimmedSquares={reviewDimmedSquares}
                           size="play"
@@ -1930,27 +1992,7 @@ export function Play({
 
             {settings.positionFactors && <PositionFactors factors={positionFactors.factors} className="play-fs-factors" />}
 
-            <PlayExtrasCards
-              legend={legend}
-              showTopMoves={showTopMoves}
-              setShowTopMoves={setShowTopMoves}
-              topMovesForFen={topMovesForFen}
-              topMovesLoading={topMovesLoading}
-              topMovesError={topMovesError}
-              botName={botName}
-              botTopSubtitle={botTopSubtitle}
-              botThinkingNow={botThinkingNow}
-              botInfo={botInfo}
-              customBotMove={customBotMove}
-              state={state}
-              botTopChoices={botTopChoices}
-              botPreviewLive={botPreviewLive !== null}
-              botTopUsedBook={botTopUsedBook}
-              botTopChosen={botTopChosen}
-              botTopChosenInList={botTopChosenInList}
-              botTopMode={botTopMode}
-              selfPlay={selfPlay}
-            />
+            <PlayExtrasCards {...playExtrasProps} part="topMoves" />
 
             {thinking && (
               <div className="thinking-bar" role="status">
@@ -2013,33 +2055,35 @@ export function Play({
           </div>
 
           <div className="play-side-column">
-          <div className={`move-balloon-slot${explanationCollapsed ? ' is-collapsed' : ''}`}>
-            <MoveExplanationBalloon
-              explanationView={explanationView}
-              selfPlay={selfPlay}
-              botColor={state.botColor}
-              botName={botName}
-              botPortrait={botPortrait}
-              botAccent={botAccent}
-              activeTab={explanationTab}
-              onTabChange={setExplanationTab}
-              tacticsPly={currentMovePly >= 1 ? currentMovePly : null}
-              tacticsMove={tacticsMove}
-              tacticsLoading={tacticsLoading}
-              tacticsReport={tacticsForPly}
-              tacticsError={tacticsError}
-              threatPly={threatPly}
-              threatMove={threatMove}
-              threatReport={threatReport}
-              collapsed={explanationCollapsed}
-              onToggleCollapsed={() => setExplanationCollapsed((value) => !value)}
-              onClose={() => {
-                setExplainPly(null);
-              }}
-            />
-          </div>
-
           <PlaySidePanel
+            moveExplanation={
+              <div className={`move-balloon-slot${explanationCollapsed ? ' is-collapsed' : ''}`}>
+                <MoveExplanationBalloon
+                  explanationView={explanationView}
+                  selfPlay={selfPlay}
+                  botColor={state.botColor}
+                  botName={botName}
+                  botPortrait={botPortrait}
+                  botAccent={botAccent}
+                  activeTab={explanationTab}
+                  onTabChange={setExplanationTab}
+                  tacticsPly={currentMovePly >= 1 ? currentMovePly : null}
+                  tacticsMove={tacticsMove}
+                  tacticsLoading={tacticsLoading}
+                  tacticsReport={tacticsForPly}
+                  tacticsError={tacticsError}
+                  threatPly={threatPly}
+                  threatMove={threatMove}
+                  threatReport={threatReport}
+                  collapsed={explanationCollapsed}
+                  onToggleCollapsed={() => setExplanationCollapsed((value) => !value)}
+                  onClose={() => {
+                    setExplainPly(null);
+                  }}
+                />
+              </div>
+            }
+            botTop={<PlayExtrasCards {...playExtrasProps} part="botTop" />}
             tools={
               <MatchTools subtitle="Board and match options. Hide this list to focus on the game.">
                 <div className="match-tools-grid">
@@ -2188,6 +2232,9 @@ export function Play({
             setSideChoice={setSideChoice}
             startNewGame={startNewGame}
             rematch={rematch}
+            annotations={annotations}
+            annotationsHidden={annotationsHidden}
+            onOpenNotationMenu={openNotationMenu}
           />
           </div>
         </div>
@@ -2226,6 +2273,16 @@ export function Play({
         botAccent={botAccent}
         botPortrait={botPortrait}
       />
+      {notationMenu && (
+        <NotationMenu
+          menu={notationMenu}
+          annotations={annotations}
+          annotationsHidden={annotationsHidden}
+          setAnnotations={setAnnotations}
+          setAnnotationsHidden={setAnnotationsHidden}
+          onClose={() => setNotationMenu(null)}
+        />
+      )}
     </div>
   );
 }

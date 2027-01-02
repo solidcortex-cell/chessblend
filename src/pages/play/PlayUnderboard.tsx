@@ -59,8 +59,8 @@ export function PlayUnderboard(props: PlayUnderboardProps) {
       <span className="play-underboard-hint">
         <Info size={14} />{' '}
         {selfPlay
-          ? 'Drag or tap to move either side. Hold right-click and drag to draw an arrow. Click an empty square to highlight it. Right-click the board to clear arrows and highlights.'
-          : 'Drag or tap to move. On the bot’s turn, drag your piece to queue a premove. Hold right-click and drag to draw an arrow. Click an empty square to highlight it. Right-click the board to clear arrows and highlights.'}
+          ? 'Drag or tap to move either side. Hold right-click and drag to draw an arrow. Click an empty square to highlight it. Right-click the board to clear arrows and highlights. Right-click a move in Move history to add a marker such as brilliant or blunder.'
+          : 'Drag or tap to move. On the bot’s turn, drag your piece to queue a premove. Hold right-click and drag to draw an arrow. Click an empty square to highlight it. Right-click the board to clear arrows and highlights. Right-click a move in Move history to add a marker such as brilliant or blunder.'}
       </span>
       {hintForFen && canHint && (
         <span className="hint-note" role="status">

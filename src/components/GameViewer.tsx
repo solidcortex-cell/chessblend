@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Chess } from 'chess.js';
 import {
   ChevronLeft,
@@ -19,6 +19,9 @@ import { classifyOpening } from '../lib/openings';
 import { qualityMarkerFor } from '../lib/moveQuality';
 import { buildPositionFactors } from '../lib/positionFactors';
 import { reviewClassesForReplay, type ReviewClass } from '../lib/review';
+import { annotationColor, boardMarkersForAnnotations, type AnnotationMap } from '../lib/annotations';
+import { NotationMenu } from '../pages/analysis-board/NotationMenu';
+import type { NotationMenuState } from '../pages/analysis-board/types';
 import { Board, type BoardMarker } from './Board';
 import { EvalBar, EvalToggle, PositionFactors, PositionFactorsToggle, useBoardEval } from './BoardEval';
 import { Badge, Button, Modal, PlatformBadge, ResultPill } from './ui';
@@ -71,6 +74,9 @@ export function GameViewer({
   const [showEval, setShowEval] = useState(true);
   const [showPositionFactors, setShowPositionFactors] = useState(true);
   const [showSequence, setShowSequence] = useState(false);
+  const [annotations, setAnnotations] = useState<AnnotationMap>({});
+  const [annotationsHidden, setAnnotationsHidden] = useState(false);
+  const [notationMenu, setNotationMenu] = useState<NotationMenuState | null>(null);
   const [sequence, setSequence] = useState<TacticalSequenceStep[] | null>(null);
   const [sequenceLoading, setSequenceLoading] = useState(false);
   const [sequenceError, setSequenceError] = useState<string | null>(null);
@@ -121,10 +127,29 @@ export function GameViewer({
     setSequenceTerminal(false);
     setSequenceIndex(null);
     setSequenceDepth(null);
+    setAnnotations({});
+    setAnnotationsHidden(false);
+    setNotationMenu(null);
     sequenceRequestRef.current += 1;
     sequenceKeyRef.current = '';
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recordId, brilliantPly]);
+
+  useEffect(() => {
+    if (!notationMenu) return;
+    const close = () => setNotationMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setNotationMenu(null);
+    };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', close);
+    };
+  }, [notationMenu]);
 
   useEffect(() => {
     if (!playing || !game) return;
@@ -205,6 +230,7 @@ export function GameViewer({
           },
         ]
       : [];
+  const annotationMarkers = boardMarkersForAnnotations(annotations, replay.ucis, ply, annotationsHidden);
   const reviewDimmedSquares = markers.length && lastMove ? [lastMove.to] : [];
   const bestUci = game.analysis?.bestMoves[ply] ?? '';
   const gameArrows =
@@ -352,6 +378,22 @@ export function GameViewer({
     else pair.black = entry;
   }
   const movePairs = [...movePairsMap.values()].sort((a, b) => a.no - b.no);
+  const openNotationMenu = (e: MouseEvent, targetPly: number, label: string) => {
+    e.preventDefault();
+    const menuWidth = 232;
+    const menuHeight = 390;
+    const x = Math.max(8, Math.min(e.clientX, window.innerWidth - menuWidth - 8));
+    const y = Math.max(8, Math.min(e.clientY, window.innerHeight - menuHeight - 8));
+    setNotationMenu({ x, y, ply: targetPly, label });
+  };
+  const annotationBadge = (targetPly: number) => {
+    if (annotationsHidden || !annotations[targetPly]) return null;
+    return (
+      <span className="move-annotation" style={{ color: annotationColor(annotations[targetPly]) }}>
+        {annotations[targetPly]}
+      </span>
+    );
+  };
 
   return (
     <Modal
@@ -390,22 +432,23 @@ export function GameViewer({
                 interactive={false}
                 size="viewer"
                 arrows={arrows}
-                markers={markers}
+                markers={[...markers, ...annotationMarkers]}
                 dimmedSquares={reviewDimmedSquares}
                 resetKey={game.recordId}
               />
             </div>
           </div>
           <div className="viewer-controls">
-            <Button variant="ghost" size="icon" onClick={() => { setSequenceIndex(null); setPly(0); }} aria-label="First move" disabled={ply === 0 && !sequenceActive}>
-              <ChevronsLeft size={18} />
+            <Button variant="ghost" size="icon" className="nav-arrow-btn" onClick={() => { setSequenceIndex(null); setPly(0); }} aria-label="First move" disabled={ply === 0 && !sequenceActive}>
+              <ChevronsLeft size={24} />
             </Button>
-            <Button variant="ghost" size="icon" onClick={() => { setSequenceIndex(null); setPly((p) => Math.max(0, p - 1)); }} aria-label="Previous move" disabled={ply === 0 && !sequenceActive}>
-              <ChevronLeft size={18} />
+            <Button variant="ghost" size="icon" className="nav-arrow-btn" onClick={() => { setSequenceIndex(null); setPly((p) => Math.max(0, p - 1)); }} aria-label="Previous move" disabled={ply === 0 && !sequenceActive}>
+              <ChevronLeft size={24} />
             </Button>
             <Button
               variant="primary"
               size="icon"
+              className="nav-arrow-btn"
               onClick={() => {
                 setSequenceIndex(null);
                 if (ply >= total) setPly(0);
@@ -413,13 +456,13 @@ export function GameViewer({
               }}
               aria-label={playing ? 'Pause replay' : 'Play replay'}
             >
-              {playing ? <Pause size={18} /> : <Play size={18} />}
+              {playing ? <Pause size={24} /> : <Play size={24} />}
             </Button>
-            <Button variant="ghost" size="icon" onClick={() => { setSequenceIndex(null); setPly((p) => Math.min(total, p + 1)); }} aria-label="Next move" disabled={ply === total && !sequenceActive}>
-              <ChevronRight size={18} />
+            <Button variant="ghost" size="icon" className="nav-arrow-btn" onClick={() => { setSequenceIndex(null); setPly((p) => Math.min(total, p + 1)); }} aria-label="Next move" disabled={ply === total && !sequenceActive}>
+              <ChevronRight size={24} />
             </Button>
-            <Button variant="ghost" size="icon" onClick={() => { setSequenceIndex(null); setPly(total); }} aria-label="Last move" disabled={ply === total && !sequenceActive}>
-              <ChevronsRight size={18} />
+            <Button variant="ghost" size="icon" className="nav-arrow-btn" onClick={() => { setSequenceIndex(null); setPly(total); }} aria-label="Last move" disabled={ply === total && !sequenceActive}>
+              <ChevronsRight size={24} />
             </Button>
             <span className="viewer-ply">
               {sequenceActive && sequence ? `Sequence ${safeSequenceIndex} / ${sequence.length}` : `${ply} / ${total}`}
@@ -430,8 +473,8 @@ export function GameViewer({
             <Button variant={showArrow ? 'secondary' : 'ghost'} size="sm" onClick={() => setShowArrow((s) => !s)} title="Toggle Reckless best-move arrow">
               Best-move arrow
             </Button>
-            <Button variant="ghost" size="icon" onClick={() => setFlipped((f) => !f)} aria-label="Flip board">
-              <FlipVertical2 size={18} />
+            <Button variant="ghost" size="icon" className="nav-arrow-btn" onClick={() => setFlipped((f) => !f)} aria-label="Flip board">
+              <FlipVertical2 size={24} />
             </Button>
           </div>
         </div>
@@ -572,8 +615,10 @@ export function GameViewer({
                           setSequenceIndex(null);
                           setPly(pair.white!.idx);
                         }}
+                        onContextMenu={(e) => openNotationMenu(e, pair.white!.idx, `${pair.no}. ${pair.white!.san}`)}
                       >
                         {pair.white.san}
+                        {annotationBadge(pair.white!.idx)}
                         {pair.white.bang && <sup className="viewer-bang">!!</sup>}
                       </button>
                     ) : (
@@ -588,8 +633,10 @@ export function GameViewer({
                           setSequenceIndex(null);
                           setPly(pair.black!.idx);
                         }}
+                        onContextMenu={(e) => openNotationMenu(e, pair.black!.idx, `${pair.no}… ${pair.black!.san}`)}
                       >
                         {pair.black.san}
+                        {annotationBadge(pair.black!.idx)}
                         {pair.black.bang && <sup className="viewer-bang">!!</sup>}
                       </button>
                     ) : (
@@ -601,6 +648,16 @@ export function GameViewer({
           </div>
         </div>
       </div>
+      {notationMenu && (
+        <NotationMenu
+          menu={notationMenu}
+          annotations={annotations}
+          annotationsHidden={annotationsHidden}
+          setAnnotations={setAnnotations}
+          setAnnotationsHidden={setAnnotationsHidden}
+          onClose={() => setNotationMenu(null)}
+        />
+      )}
     </Modal>
   );
 }

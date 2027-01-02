@@ -27,6 +27,8 @@ export interface PlayExtrasCardsProps {
   botTopChosenInList: boolean;
   botTopMode: string | null;
   selfPlay: boolean;
+  /** Render only one of the two cards: top engine moves or bot top 3. */
+  part?: 'all' | 'topMoves' | 'botTop';
 }
 
 export function PlayExtrasCards(props: PlayExtrasCardsProps) {
@@ -50,12 +52,13 @@ export function PlayExtrasCards(props: PlayExtrasCardsProps) {
     botTopChosenInList,
     botTopMode,
     selfPlay,
+    part = 'all',
   } = props;
   const [topMovesOpen, setTopMovesOpen] = useState(true);
   const [botTopOpen, setBotTopOpen] = useState(true);
   return (
     <>
-            {legend && showTopMoves && (
+            {part !== 'botTop' && legend && showTopMoves && (
               <Card className="top-moves-card is-compact" id="top-engine-moves-card">
                 <CardHeader
                   icon={<Lightbulb size={15} />}
@@ -105,7 +108,7 @@ export function PlayExtrasCards(props: PlayExtrasCardsProps) {
               </Card>
             )}
 
-            {!selfPlay && (
+            {part !== 'topMoves' && !selfPlay && (
             <Card className="bot-top-card">
               <CardHeader
                 icon={<Bot size={18} />}

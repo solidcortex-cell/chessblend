@@ -187,17 +187,17 @@ export function BoardCard({
 
       <div className="play-underboard">
         <div className="play-tools">
-          <Button variant="ghost" size="sm" onClick={() => onViewPly(0)} disabled={safePly === 0} title="Start of the line" aria-label="Start of the line">
-            <ChevronsLeft size={15} />
+          <Button variant="ghost" size="icon" className="nav-arrow-btn" onClick={() => onViewPly(0)} disabled={safePly === 0} title="Start of the line" aria-label="Start of the line">
+            <ChevronsLeft size={22} />
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => onViewPly(Math.max(0, safePly - 1))} disabled={safePly === 0} title="Previous move" aria-label="Previous move">
-            <ChevronLeft size={15} />
+          <Button variant="ghost" size="icon" className="nav-arrow-btn" onClick={() => onViewPly(Math.max(0, safePly - 1))} disabled={safePly === 0} title="Previous move" aria-label="Previous move">
+            <ChevronLeft size={22} />
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => onViewPly(Math.min(totalPlies, safePly + 1))} disabled={safePly >= totalPlies} title="Next move" aria-label="Next move">
-            <ChevronRight size={15} />
+          <Button variant="ghost" size="icon" className="nav-arrow-btn" onClick={() => onViewPly(Math.min(totalPlies, safePly + 1))} disabled={safePly >= totalPlies} title="Next move" aria-label="Next move">
+            <ChevronRight size={22} />
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => onViewPly(totalPlies)} disabled={safePly >= totalPlies} title="End of the line" aria-label="End of the line">
-            <ChevronsRight size={15} />
+          <Button variant="ghost" size="icon" className="nav-arrow-btn" onClick={() => onViewPly(totalPlies)} disabled={safePly >= totalPlies} title="End of the line" aria-label="End of the line">
+            <ChevronsRight size={22} />
           </Button>
           <span className="analysis-ply-indicator">{safePly} / {totalPlies}</span>
         </div>

@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useState, type Dispatch, type MouseEvent, type ReactNode, type SetStateAction } from 'react';
 import {
   Bot,
   Check,
@@ -26,15 +26,21 @@ import {
 } from '../../data/coachFen';
 import type { CoachUpdate } from '../../lib/coachFen';
 import { CoachFenCard } from './CoachFenCard';
-import { formatDate } from '../../lib/chess';
+import { annotationColor, type AnnotationMap } from '../../lib/annotations';
 import type { OpeningInfo } from '../../lib/openings';
 import type { PageId } from '../../nav';
 import { TIME_CLASSES, type BlendConfig, type SavedBot, type TimeClass } from '../../types';
 import { TC_LABEL, type BlendMember, type BotInfo, type PlayState } from './playCore';
 
 export interface PlaySidePanelProps {
+  /** Right-column cards placed in the requested order around the tools and history. */
+  moveExplanation?: ReactNode;
+  botTop?: ReactNode;
   /** The compact right-side Tools list shared by all matches. */
   tools?: ReactNode;
+  annotations: AnnotationMap;
+  annotationsHidden: boolean;
+  onOpenNotationMenu: (e: MouseEvent, ply: number, label: string) => void;
   selfPlay: boolean;
   botName: string;
   botAccent: string | undefined;
@@ -86,7 +92,12 @@ export interface PlaySidePanelProps {
 
 export function PlaySidePanel(props: PlaySidePanelProps) {
   const {
+    moveExplanation,
+    botTop,
     tools,
+    annotations,
+    annotationsHidden,
+    onOpenNotationMenu,
     selfPlay,
     botName,
     botAccent,
@@ -138,12 +149,16 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
   const [opponentOpen, setOpponentOpen] = useState(false);
   const [newGameOpen, setNewGameOpen] = useState(true);
   const [decisionOpen, setDecisionOpen] = useState(true);
+  const annotationBadge = (ply: number) => {
+    if (annotationsHidden || !annotations[ply]) return null;
+    return (
+      <span className="move-annotation" style={{ color: annotationColor(annotations[ply]) }}>
+        {annotations[ply]}
+      </span>
+    );
+  };
   return (
           <aside className="play-side">
-            {tools}
-            {coachOpening && coachUpdate && (
-              <CoachFenCard opening={coachOpening} update={coachUpdate} onRetry={onRetryCoach} />
-            )}
             <Card className="opponent-card">
               {selfPlay ? (
                 <>
@@ -375,11 +390,14 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
               )}
             </Card>
 
+            {moveExplanation}
+            {botTop}
+            {tools}
             <Card className="moves-card">
               <CardHeader
                 icon={<Clock size={18} />}
                 title="Move history"
-                subtitle={`${state.moves.length} plies · ${formatDate(Date.now())}`}
+                subtitle={`${state.moves.length} plies · right-click a move to mark it`}
                 action={
                   <Button variant="ghost" size="sm" onClick={() => setMovesOpen((o) => !o)}>
                     {movesOpen ? 'Hide' : 'Show'}
@@ -411,8 +429,10 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                               type="button"
                               className={`move-san ${(activeViewPly ?? totalPlies) === pair.white.idx ? 'is-active' : ''}`}
                               onClick={() => jumpToPly(pair.white!.idx)}
+                              onContextMenu={(e) => onOpenNotationMenu(e, pair.white!.idx, `${pair.no}. ${pair.white!.san}`)}
                             >
                               {pair.white.san}
+                              {annotationBadge(pair.white!.idx)}
                             </button>
                           ) : (
                             <span className="move-san is-empty">…</span>
@@ -422,8 +442,10 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                               type="button"
                               className={`move-san ${(activeViewPly ?? totalPlies) === pair.black.idx ? 'is-active' : ''}`}
                               onClick={() => jumpToPly(pair.black!.idx)}
+                              onContextMenu={(e) => onOpenNotationMenu(e, pair.black!.idx, `${pair.no}… ${pair.black!.san}`)}
                             >
                               {pair.black.san}
+                              {annotationBadge(pair.black!.idx)}
                             </button>
                           ) : (
                             <span className="move-san is-empty" />
@@ -468,6 +490,10 @@ export function PlaySidePanel(props: PlaySidePanelProps) {
                 </div>
               )}
             </Card>
+
+            {coachOpening && coachUpdate && (
+              <CoachFenCard opening={coachOpening} update={coachUpdate} onRetry={onRetryCoach} />
+            )}
 
             <Card className="newgame-card">
               <CardHeader
