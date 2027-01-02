@@ -17,6 +17,7 @@ import './styles/history.css';
 import './styles/active-games.css';
 import './styles/analysis-board.css';
 import './styles/arena.css';
+import './styles/multiplayer.css';
 import './styles-scout.css';
 import './styles-legends.css';
 import './styles-responsive.css';

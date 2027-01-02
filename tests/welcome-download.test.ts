@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { WELCOME_SEEN_KEY, parsePageHash, shouldShowWelcome } from '../src/lib/welcomeGate';
 
-const PAGE_IDS = ['dashboard', 'puzzles', 'players', 'play', 'games', 'history', 'playbot', 'aivai', 'board', 'scout', 'analysis', 'settings'];
+const PAGE_IDS = ['dashboard', 'puzzles', 'players', 'play', 'multiplayer', 'games', 'history', 'playbot', 'aivai', 'board', 'scout', 'analysis', 'settings'];
 
 describe('landing page at the main address', () => {
   it('always shows the landing page on the bare website address, even after a first visit', () => {

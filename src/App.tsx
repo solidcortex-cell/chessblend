@@ -15,6 +15,7 @@ import {
   Radar,
   Search,
   Settings as SettingsIcon,
+  Share2,
   Swords,
   TriangleAlert,
   Users,
@@ -27,6 +28,7 @@ import { Dashboard } from './pages/Dashboard';
 import { DailyPuzzles } from './pages/DailyPuzzles';
 import { Players } from './pages/Players';
 import { Play } from './pages/Play';
+import { Multiplayer } from './pages/Multiplayer';
 import { ActiveGames } from './pages/ActiveGames';
 import { HistoryPage } from './pages/History';
 import { PlayBot } from './pages/PlayBot';
@@ -48,6 +50,7 @@ const NAV_ITEMS: { id: PageId; label: string; mobileLabel?: string; icon: React.
   { id: 'puzzles', label: 'Daily Puzzles', mobileLabel: 'Puzzles', icon: <Puzzle size={18} />, mobile: true },
   { id: 'players', label: 'Create custom opponent', mobileLabel: 'Custom', icon: <Users size={18} />, mobile: true },
   { id: 'play', label: 'New Game', mobileLabel: 'New', icon: <Swords size={18} />, mobile: true },
+  { id: 'multiplayer', label: 'Multiplayer', mobileLabel: 'Multi', icon: <Share2 size={18} />, mobile: true },
   { id: 'games', label: 'Active games', mobileLabel: 'Games', icon: <Clock size={18} />, mobile: true },
   { id: 'history', label: 'History', icon: <History size={18} />, mobile: true },
   { id: 'playbot', label: 'Legend Bots', mobileLabel: 'Legends', icon: <Crown size={18} />, mobile: true },
@@ -279,6 +282,7 @@ function Shell() {
               {page === 'puzzles' && <DailyPuzzles onNavigate={navigate} />}
               {page === 'players' && <Players onNavigate={navigate} />}
               {page === 'play' && <Play onNavigate={navigate} initialLegendId={navOptions.legendId} initialColor={navOptions.playAs} initialGameId={navOptions.gameId} initialBotId={navOptions.botId} initialBlend={navOptions.blend} initialSelfPlay={navOptions.selfPlay} initialSetupCategory={navOptions.setupCategory} />}
+              {page === 'multiplayer' && <Multiplayer onNavigate={navigate} />}
               {page === 'games' && <ActiveGames onNavigate={navigate} />}
               {page === 'history' && <HistoryPage onNavigate={navigate} />}
               {page === 'playbot' && <PlayBot onNavigate={navigate} />}
