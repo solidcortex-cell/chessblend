@@ -36,6 +36,10 @@ export interface HistoryGame {
   /** The two bots in an arena match. Results are stored from White's point of view. */
   arenaWhite?: HistoryArenaSide;
   arenaBlack?: HistoryArenaSide;
+  /** Link game: a friend match or a custom bot challenge. */
+  online?: 'friend' | 'bot';
+  /** Host of a bot challenge: ran the bot for a friend instead of playing. */
+  spectator?: boolean;
 }
 
 export const GAME_HISTORY_KEY = 'chessblend.gameHistory';
@@ -147,6 +151,8 @@ export function sanitizeHistoryGame(raw: unknown): HistoryGame | null {
     ...(arena
       ? { arena: true, ...(arenaWhite ? { arenaWhite } : {}), ...(arenaBlack ? { arenaBlack } : {}) }
       : {}),
+    ...(r.online === 'friend' || r.online === 'bot' ? { online: r.online } : {}),
+    ...(r.online === 'bot' && r.spectator === true ? { spectator: true } : {}),
   };
 }
 

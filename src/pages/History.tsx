@@ -9,6 +9,7 @@ import {
   Play as PlayIcon,
   RotateCcw,
   ScanSearch,
+  Share2,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -77,7 +78,7 @@ function tileForGame(game: HistoryGame): { image?: string; accent?: string } {
 }
 
 function resultTone(game: HistoryGame): 'green' | 'red' | 'amber' | 'neutral' {
-  if (game.selfPlay || game.arena) return 'neutral';
+  if (game.selfPlay || game.arena || game.spectator) return 'neutral';
   return game.result === 'win' ? 'green' : game.result === 'loss' ? 'red' : 'amber';
 }
 
@@ -100,8 +101,9 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
     setGameQuery('');
     setResultFilter('all');
   };
-  const userGames = games.filter((g) => !g.arena);
-  const arenaCount = games.length - userGames.length;
+  const userGames = games.filter((g) => !g.arena && !g.spectator);
+  const arenaCount = games.filter((g) => g.arena).length;
+  const hostedCount = games.filter((g) => g.spectator).length;
   const wins = userGames.filter((g) => g.result === 'win').length;
   const draws = userGames.filter((g) => g.result === 'draw').length;
   const losses = userGames.filter((g) => g.result === 'loss').length;
@@ -136,7 +138,7 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
           <div className="eyebrow">History</div>
           <h1 className="page-title">Your games and blends</h1>
           <p className="page-subtitle">
-            Look back at finished games against bots, AI vs AI matches and the custom blends saved on this device.
+            Look back at finished games against bots, online friend matches, custom bot challenges, AI vs AI matches and the custom blends saved on this device.
           </p>
         </div>
         <div className="page-actions">
@@ -159,8 +161,8 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
             title="Past games"
             subtitle={
               games.length
-                ? `${wins} win${wins === 1 ? '' : 's'} · ${draws} draw${draws === 1 ? '' : 's'} · ${losses} loss${losses === 1 ? '' : 'es'}${arenaCount ? ` · ${arenaCount} AI vs AI` : ''}`
-                : 'Finished games against bots and AI vs AI matches will appear here.'
+                ? `${wins} win${wins === 1 ? '' : 's'} · ${draws} draw${draws === 1 ? '' : 's'} · ${losses} loss${losses === 1 ? '' : 'es'}${arenaCount ? ` · ${arenaCount} AI vs AI` : ''}${hostedCount ? ` · ${hostedCount} hosted` : ''}`
+                : 'Finished games against bots, online matches and AI vs AI games will appear here.'
             }
           />
           {games.length === 0 ? (
@@ -173,7 +175,7 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                 </Button>
               }
             >
-              Finish a game on the Play page or an AI vs AI match. Its result and move list will stay here for later.
+              Finish a game on the Play page, a Multiplayer link game or an AI vs AI match. Its result and move list will stay here for later.
             </EmptyState>
           ) : (
             <>
@@ -216,7 +218,7 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                         className="history-game-open"
                         onClick={() => openInAnalysis(game)}
                         title="Open this game in Analysis"
-                        aria-label={`Open ${game.arena ? 'AI vs AI game' : game.selfPlay ? 'self-play game' : `game against ${game.botName}`} from ${formatDate(game.playedAt)} in Analysis`}
+                        aria-label={`Open ${game.arena ? 'AI vs AI game' : game.selfPlay ? 'self-play game' : game.online === 'friend' ? 'friend match' : `game against ${game.botName}`} from ${formatDate(game.playedAt)} in Analysis`}
                       >
                         <Avatar name={game.botName} size={42} tone={tile.accent} image={tile.image} />
                         <div className="history-game-info">
@@ -224,6 +226,9 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                             <strong>{game.botName}</strong>
                             <Badge tone={resultTone(game)}>{game.title}</Badge>
                             {game.arena && <Badge tone="blue">AI vs AI</Badge>}
+                            {game.online === 'friend' && <Badge tone="blue">Friend match</Badge>}
+                            {game.online === 'bot' && <Badge tone="purple">Bot challenge</Badge>}
+                            {game.spectator && <Badge tone="neutral">Hosted</Badge>}
                             {!game.arena && game.legendId && <Badge tone="neutral">Legend bot</Badge>}
                             {game.selfPlay && <Badge tone="neutral">Self-play</Badge>}
                           </div>
@@ -234,7 +239,7 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                                 : 'Bot vs bot'
                               : game.selfPlay
                                 ? 'Two-player local'
-                                : `You: ${game.playerColor === 'w' ? 'White' : 'Black'}`}{' '}
+                                : `${game.spectator ? 'Your friend' : 'You'}: ${game.playerColor === 'w' ? 'White' : 'Black'}`}{' '}
                             · {moveCount ? `${moveCount} move${moveCount === 1 ? '' : 's'}` : 'No moves'} · {game.reason} ·{' '}
                             {formatDate(game.playedAt)} ({timeAgo(game.playedAt)})
                           </span>
@@ -242,7 +247,7 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                         <ArrowUpRight size={16} className="history-game-open-icon" aria-hidden="true" />
                       </button>
                       <div className="history-game-actions">
-                        {!game.arena && (
+                        {!game.arena && !game.spectator && (
                           <Button
                             variant="secondary"
                             size="sm"
@@ -261,9 +266,20 @@ export function HistoryPage({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                           {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />} Moves
                         </Button>
                         {!game.arena && (
-                          <Button variant="secondary" size="sm" onClick={() => playAgain(game)}>
-                            <RotateCcw size={13} /> Play again
-                          </Button>
+                          game.online ? (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => onNavigate('multiplayer')}
+                              title="Create a new link for another online game"
+                            >
+                              <Share2 size={13} /> New link
+                            </Button>
+                          ) : (
+                            <Button variant="secondary" size="sm" onClick={() => playAgain(game)}>
+                              <RotateCcw size={13} /> Play again
+                            </Button>
+                          )
                         )}
                         <Button
                           variant="ghost"

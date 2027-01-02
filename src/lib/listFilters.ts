@@ -45,8 +45,8 @@ export function filterActiveGames(games: ActiveGame[], query: string, turn: Turn
 
 export function filterHistoryGames(games: HistoryGame[], query: string, result: ResultFilter): HistoryGame[] {
   return games.filter((game) => {
-    // AI vs AI games have no human result, so they only match "All results".
-    if (result !== 'all' && (game.arena || game.result !== result)) return false;
+    // AI vs AI games and hosted bot challenges have no own result, so they only match "All results".
+    if (result !== 'all' && (game.arena || game.spectator || game.result !== result)) return false;
     return matchesQuery(
       query,
       game.botName,

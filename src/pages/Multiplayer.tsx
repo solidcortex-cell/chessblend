@@ -43,6 +43,7 @@ import {
   type RoomMessage,
 } from '../lib/multiplayer';
 import { RoomRelay, createClientId, type RelayStatus } from '../lib/roomRelay';
+import { buildMultiplayerHistoryGame } from '../lib/multiplayerHistory';
 
 type Role = 'host' | 'guest';
 type SetupTab = 'friend' | 'bot';
@@ -80,7 +81,7 @@ function statusText(status: RelayStatus): string {
 }
 
 export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: NavOptions) => void }) {
-  const { ready, accounts, bots, settings } = useApp();
+  const { ready, accounts, bots, settings, recordHistoryGame, pushToast } = useApp();
 
   /* ------------------------------ room state ------------------------------ */
   const [role, setRole] = useState<Role | null>(null);
@@ -122,6 +123,7 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
   const roomIdRef = useRef('');
   const copiedTimerRef = useRef<number | null>(null);
   const botAbortRef = useRef<AbortController | null>(null);
+  const savedGameRef = useRef('');
   const accountsRef = useRef(accounts);
   const settingsRef = useRef(settings);
   const mountedRef = useRef(true);
@@ -310,6 +312,7 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
     setResignOpen(false);
     setNotice(null);
     setCopied(false);
+    savedGameRef.current = '';
     setMode('friend');
     modeRef.current = 'friend';
     hostIdRef.current = null;
@@ -359,6 +362,7 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
       setPendingPromotion(null);
       setNotice(null);
       setCopied(false);
+      savedGameRef.current = '';
       attachRelay(saved.roomId, 'host');
     },
     [attachRelay],
@@ -406,6 +410,7 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
       setResignOpen(false);
       setNotice(null);
       setCopied(false);
+      savedGameRef.current = '';
       attachRelay(room, 'guest');
     },
     [attachRelay],
@@ -611,6 +616,28 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
     void runHostBotMove();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role, mode, guestJoined, botThinking, botError, view.over, view.turn, hostSide, moves, resignedBy]);
+
+  // Save each finished link game to History once, so players can review it later.
+  useEffect(() => {
+    if (role === null || !view.over || !view.result || !roomId) return;
+    // A room with no other player never started a game.
+    if (role === 'guest' ? !hostSeen : !guestJoined) return;
+    const key = `${roomId}|${moves.length}|${resignedBy ?? ''}|${view.result.reason}`;
+    if (savedGameRef.current === key) return;
+    savedGameRef.current = key;
+    const record = buildMultiplayerHistoryGame({
+      roomId,
+      role,
+      mode,
+      hostSide,
+      moves,
+      result: view.result,
+      ...(mode === 'bot' ? { botName, botConfig: botConfigRef.current } : {}),
+    });
+    if (!record) return;
+    recordHistoryGame(record);
+    pushToast('Finished game saved to History.', 'success');
+  }, [role, mode, roomId, hostSide, botName, moves, resignedBy, hostSeen, guestJoined, view.over, view.result, recordHistoryGame, pushToast]);
 
   /* --------------------------------- helpers -------------------------------- */
   const copyInvite = async () => {

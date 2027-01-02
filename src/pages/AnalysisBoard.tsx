@@ -626,15 +626,43 @@ export function AnalysisBoard({ initialHistoryGameId }: { initialHistoryGameId?:
       setClearMarksKey((k) => k + 1);
       const arenaWhite = game.arenaWhite?.name ?? 'White';
       const arenaBlack = game.arenaBlack?.name ?? 'Black';
-      const whiteName = game.selfPlay ? 'White' : game.arena ? arenaWhite : game.playerColor === 'w' ? 'You' : game.botName;
-      const blackName = game.selfPlay ? 'Black' : game.arena ? arenaBlack : game.playerColor === 'b' ? 'You' : game.botName;
+      const whiteName = game.selfPlay
+        ? 'White'
+        : game.arena
+          ? arenaWhite
+          : game.spectator
+            ? game.playerColor === 'w'
+              ? 'Your friend'
+              : game.botName
+            : game.playerColor === 'w'
+              ? 'You'
+              : game.botName;
+      const blackName = game.selfPlay
+        ? 'Black'
+        : game.arena
+          ? arenaBlack
+          : game.spectator
+            ? game.playerColor === 'b'
+              ? 'Your friend'
+              : game.botName
+            : game.playerColor === 'b'
+              ? 'You'
+              : game.botName;
       const gameLabel = game.arena
         ? 'AI vs AI game'
         : game.selfPlay
           ? 'self-play game'
-          : `game vs ${game.botName}`;
+          : game.online === 'friend'
+            ? 'friend match'
+            : `game vs ${game.botName}`;
       setLoadedGame({
-        title: game.arena ? `${arenaWhite} vs ${arenaBlack}` : game.selfPlay ? 'Self-play game' : `Game vs ${game.botName}`,
+        title: game.arena
+          ? `${arenaWhite} vs ${arenaBlack}`
+          : game.selfPlay
+            ? 'Self-play game'
+            : game.online === 'friend'
+              ? 'Friend match'
+              : `Game vs ${game.botName}`,
         white: whiteName,
         black: blackName,
         year: null,
