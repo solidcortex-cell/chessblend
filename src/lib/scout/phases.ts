@@ -178,12 +178,14 @@ function inspectMove(fenBefore: string, uci: string, mover: Color): BestMoveTact
   if (hasDiscoveredAttack(beforeMap, afterMap, move.to as Square)) motifs.push('discovered-attack');
   const afterFen = chess.fen();
   const mate = chess.isCheckmate();
-  if (!mate && seeGain(afterFen, move.to as Square) >= 1.5) motifs.push('sacrifice');
+  const canBeCaptured = !mate && chess.attackers(move.to as Square, otherColor(mover)).length > 0;
+  const gainOnMove = canBeCaptured ? seeGain(afterFen, move.to as Square) : 0;
+  if (!mate && gainOnMove >= 1.5) motifs.push('sacrifice');
   if (mate) motifs.push('checkmate');
   const captureGain = move.captured
     ? PIECE_VALUES[move.captured] +
       (move.promotion ? PIECE_VALUES[move.promotion] - 1 : 0) -
-      Math.max(0, seeGain(afterFen, move.to as Square))
+      Math.max(0, gainOnMove)
     : 0;
   return { san: move.san, motifs, captureGain, tactical: motifs.length > 0 || captureGain >= 2 };
 }
@@ -344,7 +346,9 @@ interface TurnRecord {
  * moves enter motifs, tactical chances and depth. Replayed moves from all
  * games still feed forcing shares and results.
  */
-export function buildPhaseReport(games: StoredGame[]): PhaseReport {
+export function* buildPhaseReportSteps(
+  games: StoredGame[],
+): Generator<{ progress: number; stage: string }, PhaseReport, void> {
   const accs: Record<GamePhase, PhaseAccumulator> = {
     opening: emptyAccumulator('opening'),
     middlegame: emptyAccumulator('middlegame'),
@@ -355,7 +359,8 @@ export function buildPhaseReport(games: StoredGame[]): PhaseReport {
   let unanalyzedGames = 0;
   let analyzedMovesTotal = 0;
 
-  for (const game of games) {
+  for (let gameIndex = 0; gameIndex < games.length; gameIndex++) {
+    const game = games[gameIndex];
     const player = game.playerColor;
     const opponent = otherColor(player);
     const family = openingFamily(game.opening || 'Unclassified');
@@ -386,6 +391,7 @@ export function buildPhaseReport(games: StoredGame[]): PhaseReport {
     try {
       chess = new Chess(game.startFen || undefined);
     } catch {
+      yield { progress: Math.round(94 + ((gameIndex + 1) / Math.max(1, games.length)) * 5), stage: 'Building phase report' };
       continue;
     }
 
@@ -485,7 +491,8 @@ export function buildPhaseReport(games: StoredGame[]): PhaseReport {
         const pin = newPinOrSkewer(beforePins!, afterPins, 'pins');
         const skewer = newPinOrSkewer(beforePins!, afterPins, 'skewers');
         const discovered = hasDiscoveredAttack(beforeMap!, afterMap, move.to as Square);
-        const sacrifice = !isMate && seeGain(afterFen, move.to as Square) >= 1.5;
+        const canBeCaptured = !isMate && chess.attackers(move.to as Square, opponent).length > 0;
+        const sacrifice = canBeCaptured && seeGain(afterFen, move.to as Square) >= 1.5;
         const forcing = isCheck || isCapture || threat;
 
         const motifKeys: string[] = [];
@@ -656,10 +663,11 @@ export function buildPhaseReport(games: StoredGame[]): PhaseReport {
         }
         // Opponent wins material right after a player mistake or blunder.
         if (move.captured && allowedByMistake?.assessment) {
+          const canRecapture = chess.attackers(move.to as Square, player).length > 0;
           const gain =
             PIECE_VALUES[move.captured] +
             (move.promotion ? PIECE_VALUES[move.promotion] - 1 : 0) -
-            Math.max(0, seeGain(afterFen, move.to as Square));
+            (canRecapture ? Math.max(0, seeGain(afterFen, move.to as Square)) : 0);
           if (gain >= 2) {
             addBlindSpot(
               accs[allowedByMistake.phase],
@@ -727,6 +735,7 @@ export function buildPhaseReport(games: StoredGame[]): PhaseReport {
         });
       }
     }
+    yield { progress: Math.round(94 + ((gameIndex + 1) / Math.max(1, games.length)) * 5), stage: 'Building phase report' };
   }
 
   const phases: PhaseStats[] = GAME_PHASES.map((phase) => {
@@ -995,4 +1004,13 @@ export function buildPhaseReport(games: StoredGame[]): PhaseReport {
     unanalyzedGames,
     analyzedMoves: analyzedMovesTotal,
   };
+}
+
+/** Build the full phase report in one synchronous call (used by tests and callers that do not stream progress). */
+export function buildPhaseReport(games: StoredGame[]): PhaseReport {
+  const steps = buildPhaseReportSteps(games);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
 }

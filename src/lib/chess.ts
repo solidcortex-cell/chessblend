@@ -272,51 +272,7 @@ export function phaseForPly(fen: string, ply: number): 'opening' | 'middlegame' 
  * Used to verify sacrifices without a hand-waved "hangs a piece" heuristic.
  */
 export function seeGain(fenAfter: string, target: Square): number {
-  const memo = new Map<string, number>();
-  const recurse = (fen: string, square: Square, depth: number): number => {
-    if (depth >= 7) return 0;
-    const key = `${fen}|${square}`;
-    const cached = memo.get(key);
-    if (cached !== undefined) return cached;
-    let chess: Chess;
-    try {
-      chess = new Chess(fen);
-    } catch {
-      return 0;
-    }
-    const captures = chess
-      .moves({ verbose: true })
-      .filter((m) => m.to === square && m.captured)
-      .sort((a, b) => PIECE_VALUES[a.piece] - PIECE_VALUES[b.piece]);
-    let best = 0;
-    for (const candidate of captures) {
-      const victim = chess.get(candidate.to);
-      if (!victim) continue;
-      const gainIfRecaptured = recurseAfterCapture(chess, candidate, square, depth, memo);
-      best = Math.max(best, PIECE_VALUES[victim.type] - gainIfRecaptured);
-    }
-    memo.set(key, best);
-    return best;
-  };
-  return recurse(fenAfter, target, 0);
-}
-
-function recurseAfterCapture(
-  chess: Chess,
-  candidate: Move,
-  square: Square,
-  depth: number,
-  memo: Map<string, number>,
-): number {
-  // chess.js mutates the instance; replay from its FEN on a fresh board.
-  const next = new Chess(chess.fen());
-  const promotion = candidate.promotion ? 'q' : undefined;
-  try {
-    next.move({ from: candidate.from, to: candidate.to, promotion });
-  } catch {
-    return 0;
-  }
-  return seeGainMemo(next.fen(), square, depth + 1, memo);
+  return seeGainMemo(fenAfter, target, 0, new Map<string, number>());
 }
 
 function seeGainMemo(fen: string, target: Square, depth: number, memo: Map<string, number>): number {
@@ -330,17 +286,22 @@ function seeGainMemo(fen: string, target: Square, depth: number, memo: Map<strin
   } catch {
     return 0;
   }
-  const captures = chess
-    .moves({ verbose: true })
-    .filter((m) => m.to === target && m.captured)
-    .sort((a, b) => PIECE_VALUES[a.piece] - PIECE_VALUES[b.piece]);
+  const victim = chess.get(target);
+  if (!victim) {
+    memo.set(key, 0);
+    return 0;
+  }
+  // Only pieces that attack the target can capture it. This avoids generating
+  // every legal move for each exchange step, which is much faster.
+  const attackers = chess.attackers(target, chess.turn());
   let best = 0;
-  for (const candidate of captures) {
-    const victim = chess.get(candidate.to);
-    if (!victim) continue;
+  for (const from of attackers) {
+    const piece = chess.get(from);
+    if (!piece) continue;
+    const promotion = piece.type === 'p' && (target[1] === '8' || target[1] === '1') ? 'q' : undefined;
     const next = new Chess(fen);
     try {
-      next.move({ from: candidate.from, to: candidate.to, promotion: candidate.promotion ? 'q' : undefined });
+      next.move({ from, to: target, promotion });
     } catch {
       continue;
     }

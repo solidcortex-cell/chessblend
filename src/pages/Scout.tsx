@@ -96,34 +96,69 @@ export function Scout({
   const scout: ScoutData | null = account && scoutState?.accountId === account.id ? scoutState.data : null;
   const scanning = scanProgress !== null;
 
-  // The report is built only after the user presses Scan. Run the scan at full
-  // speed with no time slice or delay cap; the progress card still shows while
-  // the tab renders and the report replaces it when the scan finishes.
+  // The report is built only after the user presses Scan. Each generator step
+  // runs in its own task, so there is no time slice or delay cap and the page
+  // stays responsive. The progress card updates as every step finishes.
   const startScan = (target: PlayerAccount, nextFilter: GameFilter) => {
     scanCancelRef.current?.();
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const steps = scanScoutData(target, nextFilter);
+    const channel = typeof MessageChannel !== 'undefined' ? new MessageChannel() : null;
+    const cleanup = () => {
+      if (channel) {
+        channel.port1.onmessage = null;
+        channel.port1.close();
+        channel.port2.close();
+      }
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
     const cancel = () => {
+      if (cancelled) return;
       cancelled = true;
-      if (timer !== null) clearTimeout(timer);
+      cleanup();
     };
     scanCancelRef.current = cancel;
     setScanProgress({ progress: 1, stage: 'Filtering games' });
+    const schedule = () => {
+      if (cancelled) return;
+      if (channel) {
+        channel.port2.postMessage(null);
+      } else {
+        timer = setTimeout(() => {
+          timer = null;
+          run();
+        }, 0);
+      }
+    };
     const run = () => {
       if (cancelled) return;
-      let step = steps.next();
-      while (!step.done) {
-        if (cancelled) return;
-        setScanProgress(step.value);
+      let step: ReturnType<typeof steps.next>;
+      try {
         step = steps.next();
+      } catch (err) {
+        cleanup();
+        if (scanCancelRef.current === cancel) scanCancelRef.current = null;
+        setScanProgress(null);
+        pushToast(err instanceof Error ? `Scan failed: ${err.message}` : 'Scan failed. Could not build the report.', 'error');
+        return;
       }
       if (cancelled) return;
-      setScoutState({ accountId: target.id, data: step.value });
-      setScanProgress(null);
-      if (scanCancelRef.current === cancel) scanCancelRef.current = null;
+      if (step.done) {
+        cleanup();
+        setScoutState({ accountId: target.id, data: step.value });
+        setScanProgress(null);
+        if (scanCancelRef.current === cancel) scanCancelRef.current = null;
+        return;
+      }
+      setScanProgress(step.value);
+      schedule();
     };
-    timer = setTimeout(run, 0);
+    if (channel) channel.port1.onmessage = run;
+    schedule();
   };
 
   const stopScan = () => {

@@ -9,7 +9,7 @@ import { computeClockStats, computeStreakStats } from './clocks';
 import { buildEndgameStats } from './endgame';
 import { scanAnalyzedGames } from './engineStats';
 import { buildInsights } from './insights';
-import { buildPhaseReport } from './phases';
+import { buildPhaseReportSteps } from './phases';
 import { buildPsychology } from './psychology';
 import { buildRivals } from './rivals';
 import { buildStyle, buildTendencies } from './style';
@@ -242,8 +242,8 @@ export function* scanScoutData(account: PlayerAccount, filter: GameFilter): Gene
   const engineStats = scanAnalyzedGames(games);
   yield { progress: 94, stage: 'Building phase report' };
   const endgame = buildEndgameStats(games);
-  const phases = buildPhaseReport(games);
-  yield { progress: 96, stage: 'Building insights' };
+  const phases = yield* buildPhaseReportSteps(games);
+  yield { progress: 99, stage: 'Building insights' };
   const { analyzed, brilliantMoves, sacrificeMoves, missedMates, blunders, mistakes, inaccuracies, classifiedMoves, brilliants, stabilitySd, stabilityMean, tiltSamples, tiltDrop, blunderRate, mistakeRate, inaccuracyRate, bestMoveRate, overallAcpl, overallAccuracy } = engineStats;
 
   /* ---------------- psychology radar and tiles ---------------- */
@@ -366,7 +366,6 @@ export function* scanScoutData(account: PlayerAccount, filter: GameFilter): Gene
     gamesWithClocks,
   };
 
-  yield { progress: 99, stage: 'Finishing report' };
   return {
     sample,
     overview: {
