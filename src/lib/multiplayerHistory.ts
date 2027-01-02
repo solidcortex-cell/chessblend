@@ -17,6 +17,8 @@ export interface MultiplayerHistoryInput {
   /** Bot blend data, kept so Deep Review and History can describe the opponent. */
   botConfig?: BlendConfig | null;
   playedAt?: number;
+  /** Friend matches: 1 for the first game, 2 after a rematch, and so on. */
+  gameNo?: number;
 }
 
 /**
@@ -52,7 +54,7 @@ export function buildMultiplayerHistoryGame(input: MultiplayerHistoryInput): His
     : resultTitle(input.result, playerColor);
   const playedAt = input.playedAt ?? Date.now();
   return {
-    id: `multiplayer:${input.roomId}:${input.role}`,
+    id: `multiplayer:${input.roomId}:${input.role}${input.gameNo && input.gameNo > 1 ? `:${input.gameNo}` : ''}`,
     playedAt,
     createdAt: playedAt,
     botName: isBot ? input.botName?.trim() || 'Custom bot' : 'Friend match',

@@ -206,4 +206,46 @@ describe('multiplayer games in History', () => {
     // A friend match cannot be a hosted bot game.
     expect(friend.spectator).toBeUndefined();
   });
+
+  it('keeps each rematch apart from the first game, with swapped colors', () => {
+    const first = buildMultiplayerHistoryGame({
+      roomId: ROOM,
+      role: 'host',
+      mode: 'friend',
+      hostSide: 'w',
+      moves: ['e2e4'],
+      result: { winner: 'w', reason: 'Black resigned', termination: 'resignation' },
+    })!;
+    // After a rematch the host plays Black and the game counter goes up.
+    const rematch = buildMultiplayerHistoryGame({
+      roomId: ROOM,
+      role: 'host',
+      mode: 'friend',
+      hostSide: 'b',
+      moves: ['d2d4'],
+      result: { winner: 'w', reason: 'Black resigned', termination: 'resignation' },
+      gameNo: 2,
+    })!;
+    expect(first.id).toBe(`multiplayer:${ROOM}:host`);
+    expect(rematch.id).toBe(`multiplayer:${ROOM}:host:2`);
+    expect(rematch.playerColor).toBe('b');
+    expect(rematch.result).toBe('loss');
+    expect(rematch.title).toBe('You lose');
+    expect(rematch.botName).toBe('Friend match');
+
+    const guestDraw = buildMultiplayerHistoryGame({
+      roomId: ROOM,
+      role: 'guest',
+      mode: 'friend',
+      hostSide: 'b',
+      moves: ['e2e4', 'e7e5'],
+      result: { winner: 'draw', reason: 'Draw by agreement', termination: 'draw' },
+      gameNo: 2,
+    })!;
+    expect(guestDraw.id).toBe(`multiplayer:${ROOM}:guest:2`);
+    expect(guestDraw.result).toBe('draw');
+    expect(guestDraw.title).toBe('Draw');
+    expect(guestDraw.reason).toBe('Draw by agreement');
+    expect(guestDraw.playerColor).toBe('w');
+  });
 });

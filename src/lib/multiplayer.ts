@@ -68,9 +68,17 @@ export type OutgoingRoomMessage =
       botName?: string;
       moves: string[];
       resignedBy?: Color | null;
+      /** Friend matches: 1 for the first game, 2 after a rematch, and so on. */
+      gameNo?: number;
+      /** Friend matches: true when both players agreed to a draw. */
+      drawAgreed?: boolean;
     }
-  | { kind: 'move'; moves: string[] }
-  | { kind: 'resign'; color: Color };
+  | { kind: 'move'; moves: string[]; gameNo?: number }
+  | { kind: 'resign'; color: Color; gameNo?: number }
+  | { kind: 'draw-offer'; gameNo?: number }
+  | { kind: 'draw-decline'; gameNo?: number }
+  | { kind: 'draw-accept'; gameNo?: number }
+  | { kind: 'rematch'; gameNo?: number };
 
 export type RoomMessage =
   | ({ v: 1; from: string } & { kind: 'hello'; role: 'guest'; ack?: boolean })
@@ -85,9 +93,15 @@ export type RoomMessage =
       botName?: string;
       moves: string[];
       resignedBy?: Color | null;
+      gameNo?: number;
+      drawAgreed?: boolean;
     })
-  | ({ v: 1; from: string } & { kind: 'move'; moves: string[] })
-  | ({ v: 1; from: string } & { kind: 'resign'; color: Color });
+  | ({ v: 1; from: string } & { kind: 'move'; moves: string[]; gameNo?: number })
+  | ({ v: 1; from: string } & { kind: 'resign'; color: Color; gameNo?: number })
+  | ({ v: 1; from: string } & { kind: 'draw-offer'; gameNo?: number })
+  | ({ v: 1; from: string } & { kind: 'draw-decline'; gameNo?: number })
+  | ({ v: 1; from: string } & { kind: 'draw-accept'; gameNo?: number })
+  | ({ v: 1; from: string } & { kind: 'rematch'; gameNo?: number });
 
 const UCI_PATTERN = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
 
@@ -140,8 +154,8 @@ export interface MatchView {
   check: boolean;
 }
 
-/** Build the board view and result for a UCI move list, with an optional resignation. */
-export function viewForMoves(moves: string[], resignedBy: Color | null = null): MatchView {
+/** Build the board view and result for a UCI move list, with an optional resignation or agreed draw. */
+export function viewForMoves(moves: string[], resignedBy: Color | null = null, drawAgreed = false): MatchView {
   const chess = new Chess();
   let lastMove: { from: string; to: string } | null = null;
   for (const uci of moves) {
@@ -149,7 +163,13 @@ export function viewForMoves(moves: string[], resignedBy: Color | null = null): 
     lastMove = { from: move.from, to: move.to };
   }
   let result: MatchResultInfo | null = null;
-  if (resignedBy) {
+  if (drawAgreed) {
+    result = {
+      winner: 'draw',
+      reason: 'Draw by agreement',
+      termination: 'draw',
+    };
+  } else if (resignedBy) {
     result = {
       winner: opposite(resignedBy),
       reason: `${sideLabel(resignedBy)} resigned`,
@@ -201,14 +221,21 @@ export function parseRoomMessage(raw: unknown): RoomMessage | null {
     if (data.role !== 'guest') return null;
     return { ...base, kind: 'hello', role: 'guest', ...(data.ack === true ? { ack: true } : {}) };
   }
+  const gameNo = readGameNo(data.gameNo);
+  // A game number that is present but invalid makes the whole message invalid.
+  if (gameNo === null) return null;
+  const withGameNo = gameNo === undefined ? {} : { gameNo };
   if (data.kind === 'move') {
     const moves = normalizeMoves(data.moves);
     if (!moves || moves.length === 0) return null;
-    return { ...base, kind: 'move', moves };
+    return { ...base, kind: 'move', moves, ...withGameNo };
   }
   if (data.kind === 'resign') {
     if (data.color !== 'w' && data.color !== 'b') return null;
-    return { ...base, kind: 'resign', color: data.color };
+    return { ...base, kind: 'resign', color: data.color, ...withGameNo };
+  }
+  if (data.kind === 'draw-offer' || data.kind === 'draw-decline' || data.kind === 'draw-accept' || data.kind === 'rematch') {
+    return { ...base, kind: data.kind, ...withGameNo };
   }
   if (data.kind === 'state') {
     if (typeof data.session !== 'string' || !data.session) return null;
@@ -228,7 +255,16 @@ export function parseRoomMessage(raw: unknown): RoomMessage | null {
       moves,
       ...(botName ? { botName } : {}),
       resignedBy,
+      ...withGameNo,
+      ...(data.drawAgreed === true ? { drawAgreed: true } : {}),
     };
   }
   return null;
+}
+
+/** Read an optional game number. Undefined means absent; null means invalid. */
+function readGameNo(value: unknown): number | undefined | null {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 9999) return null;
+  return value;
 }

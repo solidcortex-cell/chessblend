@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   Flag,
+  Handshake,
   Link2,
   LoaderCircle,
   RefreshCw,
@@ -14,6 +15,7 @@ import {
   User,
   Users,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { useApp } from '../state/AppContext';
 import type { NavOptions, PageId } from '../nav';
@@ -58,6 +60,8 @@ interface StoredHostSession {
   resignedBy: Color | null;
   botName?: string;
   botConfig?: BlendConfig | null;
+  gameNo?: number;
+  drawAgreed?: boolean;
 }
 
 interface BotOption {
@@ -102,6 +106,13 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
   const [botError, setBotError] = useState<string | null>(null);
   const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string } | null>(null);
   const [resignOpen, setResignOpen] = useState(false);
+  const [gameNo, setGameNo] = useState(1);
+  const [drawAgreed, setDrawAgreed] = useState(false);
+  const [myDrawOffer, setMyDrawOffer] = useState(false);
+  const [theirDrawOffer, setTheirDrawOffer] = useState(false);
+  const [drawNotice, setDrawNotice] = useState<string | null>(null);
+  const [rematchSent, setRematchSent] = useState(false);
+  const [opponentRematch, setOpponentRematch] = useState(false);
 
   /* ------------------------------ setup form ------------------------------ */
   const [tab, setTab] = useState<SetupTab>('friend');
@@ -124,6 +135,12 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
   const copiedTimerRef = useRef<number | null>(null);
   const botAbortRef = useRef<AbortController | null>(null);
   const savedGameRef = useRef('');
+  const gameNoRef = useRef(1);
+  const drawAgreedRef = useRef(false);
+  const myDrawOfferRef = useRef(false);
+  const theirDrawOfferRef = useRef(false);
+  const rematchSentRef = useRef(false);
+  const opponentRematchRef = useRef(false);
   const accountsRef = useRef(accounts);
   const settingsRef = useRef(settings);
   const mountedRef = useRef(true);
@@ -132,11 +149,11 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
 
   const view = useMemo(() => {
     try {
-      return viewForMoves(moves, resignedBy);
+      return viewForMoves(moves, resignedBy, drawAgreed);
     } catch {
-      return viewForMoves([], resignedBy);
+      return viewForMoves([], resignedBy, drawAgreed);
     }
-  }, [moves, resignedBy]);
+  }, [moves, resignedBy, drawAgreed]);
 
   const myColor: Color | null =
     role === 'guest' ? opposite(hostSide) : role === 'host' && mode === 'friend' ? hostSide : null;
@@ -169,6 +186,13 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
     setMoves(next);
   }, []);
 
+  const clearDrawOffers = useCallback(() => {
+    myDrawOfferRef.current = false;
+    theirDrawOfferRef.current = false;
+    setMyDrawOffer(false);
+    setTheirDrawOffer(false);
+  }, []);
+
   const publishHostState = useCallback(async (relay: RoomRelay) => {
     await relay.send({
       kind: 'state',
@@ -178,22 +202,63 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
       ...(modeRef.current === 'bot' && botNameRef.current ? { botName: botNameRef.current } : {}),
       moves: movesRef.current,
       resignedBy: resignedRef.current,
+      gameNo: gameNoRef.current,
+      ...(drawAgreedRef.current ? { drawAgreed: true } : {}),
     });
   }, []);
+
+  // The host starts a rematch when both players are ready. Colors swap sides.
+  const startHostRematch = useCallback(
+    async (relay: RoomRelay) => {
+      const nextSide = opposite(hostSideRef.current);
+      hostSideRef.current = nextSide;
+      setHostSide(nextSide);
+      const nextNo = gameNoRef.current + 1;
+      gameNoRef.current = nextNo;
+      setGameNo(nextNo);
+      movesRef.current = [];
+      setMoves([]);
+      resignedRef.current = null;
+      setResignedBy(null);
+      drawAgreedRef.current = false;
+      setDrawAgreed(false);
+      clearDrawOffers();
+      rematchSentRef.current = false;
+      setRematchSent(false);
+      opponentRematchRef.current = false;
+      setOpponentRematch(false);
+      setDrawNotice(null);
+      setPendingPromotion(null);
+      setResignOpen(false);
+      setBotThinking(false);
+      savedGameRef.current = '';
+      await publishHostState(relay);
+    },
+    [clearDrawOffers, publishHostState],
+  );
 
   const handleHostMessage = useCallback(
     async (relay: RoomRelay, message: RoomMessage) => {
       if (message.kind === 'hello') {
         setGuestJoined(true);
         // An ack hello only confirms the guest is still here. It needs no answer.
-        if (!message.ack) await publishHostState(relay);
+        if (!message.ack) {
+          clearDrawOffers();
+          setDrawNotice(null);
+          opponentRematchRef.current = false;
+          setOpponentRematch(false);
+          await publishHostState(relay);
+        }
         return;
       }
       if (message.kind === 'move') {
+        if (message.gameNo !== undefined && message.gameNo !== gameNoRef.current) return;
         setGuestJoined(true);
         const next = mergeMoveList(movesRef.current, message.moves);
         if (next) {
           applyHostMoves(next);
+          clearDrawOffers();
+          setDrawNotice(null);
         } else {
           // The guest is behind or out of sync. Send the host snapshot.
           await publishHostState(relay);
@@ -201,69 +266,180 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
         return;
       }
       if (message.kind === 'resign') {
-        if (viewForMoves(movesRef.current).over) return;
+        if (message.gameNo !== undefined && message.gameNo !== gameNoRef.current) return;
+        if (viewForMoves(movesRef.current, resignedRef.current, drawAgreedRef.current).over) return;
         setGuestJoined(true);
         resignedRef.current = message.color;
         setResignedBy(message.color);
+        clearDrawOffers();
+        setDrawNotice(null);
         botAbortRef.current?.abort();
         botAbortRef.current = null;
         setBotThinking(false);
-      }
-    },
-    [applyHostMoves, publishHostState],
-  );
-
-  const handleGuestMessage = useCallback((relay: RoomRelay, message: RoomMessage) => {
-    if (message.kind === 'state') {
-      const movesOk = normalizeMoves(message.moves);
-      if (!movesOk) return;
-      if (hostIdRef.current && message.from !== hostIdRef.current && movesOk.length < movesRef.current.length) {
         return;
       }
-      hostIdRef.current = message.from;
-      if (modeRef.current !== message.mode) {
-        modeRef.current = message.mode;
-        setMode(message.mode);
+      if (message.gameNo !== undefined && message.gameNo !== gameNoRef.current) return;
+      if (modeRef.current !== 'friend') return;
+      if (message.kind === 'draw-offer') {
+        if (viewForMoves(movesRef.current, resignedRef.current, drawAgreedRef.current).over) return;
+        if (myDrawOfferRef.current) {
+          // Both players offered a draw at the same time. The draw is agreed.
+          drawAgreedRef.current = true;
+          setDrawAgreed(true);
+          clearDrawOffers();
+          setDrawNotice(null);
+          await relay.send({ kind: 'draw-accept', gameNo: gameNoRef.current });
+          return;
+        }
+        theirDrawOfferRef.current = true;
+        setTheirDrawOffer(true);
+        setDrawNotice(null);
+        return;
       }
-      if (hostSideRef.current !== message.hostSide) {
-        hostSideRef.current = message.hostSide;
-        setHostSide(message.hostSide);
+      if (message.kind === 'draw-decline') {
+        if (!myDrawOfferRef.current) return;
+        clearDrawOffers();
+        setDrawNotice('Your draw offer was declined.');
+        return;
       }
-      if (sessionIdRef.current !== message.session) {
-        sessionIdRef.current = message.session;
-        setSessionId(message.session);
+      if (message.kind === 'draw-accept') {
+        if (viewForMoves(movesRef.current, resignedRef.current, drawAgreedRef.current).over) return;
+        drawAgreedRef.current = true;
+        setDrawAgreed(true);
+        clearDrawOffers();
+        setDrawNotice(null);
+        return;
       }
-      const nextBotName = message.botName ?? '';
-      if (botNameRef.current !== nextBotName) {
-        botNameRef.current = nextBotName;
-        setBotName(nextBotName);
+      if (message.kind === 'rematch') {
+        if (!viewForMoves(movesRef.current, resignedRef.current, drawAgreedRef.current).over) return;
+        opponentRematchRef.current = true;
+        setOpponentRematch(true);
+        if (rematchSentRef.current) await startHostRematch(relay);
       }
-      movesRef.current = movesOk;
-      setMoves(movesOk);
-      resignedRef.current = message.resignedBy ?? null;
-      setResignedBy(message.resignedBy ?? null);
-      setHostSeen(true);
-      // Tell the host this guest is still in the room, without asking for another state.
-      void relay.send({ kind: 'hello', role: 'guest', ack: true });
-      return;
-    }
-    if (message.kind === 'move') {
-      const next = mergeMoveList(movesRef.current, message.moves);
-      if (next) {
-        movesRef.current = next;
-        setMoves(next);
-      } else if (normalizeMoves(message.moves)?.length) {
-        // Out of sync: ask the host for a full snapshot.
-        void relay.send({ kind: 'hello', role: 'guest' });
+    },
+    [applyHostMoves, clearDrawOffers, publishHostState, startHostRematch],
+  );
+
+  const handleGuestMessage = useCallback(
+    (relay: RoomRelay, message: RoomMessage) => {
+      // A state message can start a new game (rematch), so it is checked below.
+      if (message.kind !== 'hello' && message.kind !== 'state' && message.gameNo !== undefined && message.gameNo !== gameNoRef.current) {
+        return;
       }
-      return;
-    }
-    if (message.kind === 'resign') {
-      if (viewForMoves(movesRef.current).over) return;
-      resignedRef.current = message.color;
-      setResignedBy(message.color);
-    }
-  }, []);
+      if (message.kind === 'state') {
+        const movesOk = normalizeMoves(message.moves);
+        if (!movesOk) return;
+        if (hostIdRef.current && message.from !== hostIdRef.current && movesOk.length < movesRef.current.length) {
+          return;
+        }
+        // Ignore a delayed state from an older game in the same room.
+        if ((message.gameNo ?? 1) < gameNoRef.current) return;
+        hostIdRef.current = message.from;
+        if (modeRef.current !== message.mode) {
+          modeRef.current = message.mode;
+          setMode(message.mode);
+        }
+        if (hostSideRef.current !== message.hostSide) {
+          hostSideRef.current = message.hostSide;
+          setHostSide(message.hostSide);
+        }
+        if (sessionIdRef.current !== message.session) {
+          sessionIdRef.current = message.session;
+          setSessionId(message.session);
+        }
+        const nextBotName = message.botName ?? '';
+        if (botNameRef.current !== nextBotName) {
+          botNameRef.current = nextBotName;
+          setBotName(nextBotName);
+        }
+        const nextGameNo = message.gameNo ?? 1;
+        if (gameNoRef.current !== nextGameNo) {
+          // A new game (rematch) starts with empty moves and swapped colors.
+          gameNoRef.current = nextGameNo;
+          setGameNo(nextGameNo);
+          clearDrawOffers();
+          rematchSentRef.current = false;
+          setRematchSent(false);
+          opponentRematchRef.current = false;
+          setOpponentRematch(false);
+          setDrawNotice(null);
+          setPendingPromotion(null);
+          setResignOpen(false);
+          savedGameRef.current = '';
+        }
+        const nextDrawAgreed = message.drawAgreed === true;
+        if (drawAgreedRef.current !== nextDrawAgreed) {
+          drawAgreedRef.current = nextDrawAgreed;
+          setDrawAgreed(nextDrawAgreed);
+        }
+        movesRef.current = movesOk;
+        setMoves(movesOk);
+        resignedRef.current = message.resignedBy ?? null;
+        setResignedBy(message.resignedBy ?? null);
+        setHostSeen(true);
+        // Tell the host this guest is still in the room, without asking for another state.
+        void relay.send({ kind: 'hello', role: 'guest', ack: true });
+        return;
+      }
+      if (message.kind === 'move') {
+        const next = mergeMoveList(movesRef.current, message.moves);
+        if (next) {
+          movesRef.current = next;
+          setMoves(next);
+          clearDrawOffers();
+          setDrawNotice(null);
+        } else if (normalizeMoves(message.moves)?.length) {
+          // Out of sync: ask the host for a full snapshot.
+          void relay.send({ kind: 'hello', role: 'guest' });
+        }
+        return;
+      }
+      if (message.kind === 'resign') {
+        if (viewForMoves(movesRef.current, resignedRef.current, drawAgreedRef.current).over) return;
+        resignedRef.current = message.color;
+        setResignedBy(message.color);
+        clearDrawOffers();
+        setDrawNotice(null);
+        return;
+      }
+      if (modeRef.current !== 'friend') return;
+      if (message.kind === 'draw-offer') {
+        if (viewForMoves(movesRef.current, resignedRef.current, drawAgreedRef.current).over) return;
+        if (myDrawOfferRef.current) {
+          drawAgreedRef.current = true;
+          setDrawAgreed(true);
+          clearDrawOffers();
+          setDrawNotice(null);
+          void relay.send({ kind: 'draw-accept', gameNo: gameNoRef.current });
+          return;
+        }
+        theirDrawOfferRef.current = true;
+        setTheirDrawOffer(true);
+        setDrawNotice(null);
+        return;
+      }
+      if (message.kind === 'draw-decline') {
+        if (!myDrawOfferRef.current) return;
+        clearDrawOffers();
+        setDrawNotice('Your draw offer was declined.');
+        return;
+      }
+      if (message.kind === 'draw-accept') {
+        if (viewForMoves(movesRef.current, resignedRef.current, drawAgreedRef.current).over) return;
+        drawAgreedRef.current = true;
+        setDrawAgreed(true);
+        clearDrawOffers();
+        setDrawNotice(null);
+        return;
+      }
+      if (message.kind === 'rematch') {
+        if (!viewForMoves(movesRef.current, resignedRef.current, drawAgreedRef.current).over) return;
+        opponentRematchRef.current = true;
+        setOpponentRematch(true);
+      }
+    },
+    [clearDrawOffers],
+  );
 
   const attachRelay = useCallback(
     (room: string, asRole: Role) => {
@@ -312,6 +488,19 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
     setResignOpen(false);
     setNotice(null);
     setCopied(false);
+    setGameNo(1);
+    gameNoRef.current = 1;
+    setDrawAgreed(false);
+    drawAgreedRef.current = false;
+    myDrawOfferRef.current = false;
+    theirDrawOfferRef.current = false;
+    setMyDrawOffer(false);
+    setTheirDrawOffer(false);
+    setDrawNotice(null);
+    rematchSentRef.current = false;
+    setRematchSent(false);
+    opponentRematchRef.current = false;
+    setOpponentRematch(false);
     savedGameRef.current = '';
     setMode('friend');
     modeRef.current = 'friend';
@@ -350,6 +539,21 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
       setMoves(saved.moves);
       resignedRef.current = saved.resignedBy;
       setResignedBy(saved.resignedBy);
+      const savedGameNo = saved.gameNo ?? 1;
+      gameNoRef.current = savedGameNo;
+      setGameNo(savedGameNo);
+      const savedDrawAgreed = saved.drawAgreed === true;
+      drawAgreedRef.current = savedDrawAgreed;
+      setDrawAgreed(savedDrawAgreed);
+      myDrawOfferRef.current = false;
+      theirDrawOfferRef.current = false;
+      setMyDrawOffer(false);
+      setTheirDrawOffer(false);
+      setDrawNotice(null);
+      rematchSentRef.current = false;
+      setRematchSent(false);
+      opponentRematchRef.current = false;
+      setOpponentRematch(false);
       botNameRef.current = saved.botName ?? '';
       setBotName(saved.botName ?? '');
       botConfigRef.current = saved.botConfig ?? null;
@@ -396,6 +600,19 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
       setMoves([]);
       resignedRef.current = null;
       setResignedBy(null);
+      gameNoRef.current = 1;
+      setGameNo(1);
+      drawAgreedRef.current = false;
+      setDrawAgreed(false);
+      myDrawOfferRef.current = false;
+      theirDrawOfferRef.current = false;
+      setMyDrawOffer(false);
+      setTheirDrawOffer(false);
+      setDrawNotice(null);
+      rematchSentRef.current = false;
+      setRematchSent(false);
+      opponentRematchRef.current = false;
+      setOpponentRematch(false);
       botNameRef.current = '';
       setBotName('');
       botConfigRef.current = null;
@@ -448,6 +665,11 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
           resignedBy: saved.resignedBy === 'w' || saved.resignedBy === 'b' ? saved.resignedBy : null,
           botName: typeof saved.botName === 'string' ? saved.botName : undefined,
           botConfig: saved.botConfig ?? null,
+          gameNo:
+            typeof saved.gameNo === 'number' && Number.isInteger(saved.gameNo) && saved.gameNo >= 1 && saved.gameNo <= 9999
+              ? saved.gameNo
+              : 1,
+          drawAgreed: saved.drawAgreed === true,
         });
       }
     } catch {
@@ -496,13 +718,15 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
         hostSide,
         moves,
         resignedBy,
+        gameNo,
+        drawAgreed,
         ...(mode === 'bot' ? { botName, botConfig: botConfigRef.current } : {}),
       };
       sessionStorage.setItem(HOST_SESSION_KEY, JSON.stringify(saved));
     } catch {
       // The room still works without storage.
     }
-  }, [role, roomId, sessionId, mode, hostSide, moves, resignedBy, botName]);
+  }, [role, roomId, sessionId, mode, hostSide, moves, resignedBy, botName, gameNo, drawAgreed]);
 
   /* ------------------------------ player moves ------------------------------ */
   const sendLocalMove = useCallback((from: string, to: string, promotion?: PromotionPiece) => {
@@ -527,8 +751,11 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
     movesRef.current = next;
     setMoves(next);
     setPendingPromotion(null);
-    void relayRef.current?.send({ kind: 'move', moves: next });
-  }, []);
+    // A move cancels any open draw offer.
+    clearDrawOffers();
+    setDrawNotice(null);
+    void relayRef.current?.send({ kind: 'move', moves: next, gameNo: gameNoRef.current });
+  }, [clearDrawOffers]);
 
   const handleBoardMove = (from: string, to: string) => {
     if (!movableColor) return;
@@ -553,7 +780,49 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
     if (role === null || view.over || myColor === null) return;
     resignedRef.current = myColor;
     setResignedBy(myColor);
-    void relayRef.current?.send({ kind: 'resign', color: myColor });
+    clearDrawOffers();
+    setDrawNotice(null);
+    void relayRef.current?.send({ kind: 'resign', color: myColor, gameNo: gameNoRef.current });
+  };
+
+  /* ----------------------------- draw and rematch ---------------------------- */
+  const offerDraw = () => {
+    if (role === null || modeRef.current !== 'friend' || view.over || !live || myDrawOffer || theirDrawOffer) return;
+    myDrawOfferRef.current = true;
+    setMyDrawOffer(true);
+    setDrawNotice(null);
+    void relayRef.current?.send({ kind: 'draw-offer', gameNo: gameNoRef.current });
+  };
+
+  const acceptDraw = () => {
+    if (role === null || modeRef.current !== 'friend' || view.over || !theirDrawOfferRef.current) return;
+    drawAgreedRef.current = true;
+    setDrawAgreed(true);
+    clearDrawOffers();
+    setDrawNotice(null);
+    void relayRef.current?.send({ kind: 'draw-accept', gameNo: gameNoRef.current });
+  };
+
+  const declineDraw = () => {
+    if (role === null || modeRef.current !== 'friend' || !theirDrawOfferRef.current) return;
+    theirDrawOfferRef.current = false;
+    setTheirDrawOffer(false);
+    setDrawNotice(null);
+    void relayRef.current?.send({ kind: 'draw-decline', gameNo: gameNoRef.current });
+  };
+
+  // Both players must ask for a rematch. Then the host starts a new game with swapped colors.
+  const requestRematch = () => {
+    if (role === null || modeRef.current !== 'friend' || !view.over || !live) return;
+    if (rematchSentRef.current) return;
+    rematchSentRef.current = true;
+    setRematchSent(true);
+    setDrawNotice(null);
+    const relay = relayRef.current;
+    void relay?.send({ kind: 'rematch', gameNo: gameNoRef.current });
+    if (roleRef.current === 'host' && opponentRematchRef.current && relay) {
+      void startHostRematch(relay);
+    }
   };
 
   /* --------------------------------- bot turn -------------------------------- */
@@ -598,7 +867,7 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
       const next = [...movesRef.current, moveToUci(move)];
       movesRef.current = next;
       setMoves(next);
-      await relayRef.current?.send({ kind: 'move', moves: next });
+      await relayRef.current?.send({ kind: 'move', moves: next, gameNo: gameNoRef.current });
     } catch (err) {
       if (controller.signal.aborted || !mountedRef.current) return;
       setBotError((err as Error).message || 'The bot could not move.');
@@ -622,7 +891,7 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
     if (role === null || !view.over || !view.result || !roomId) return;
     // A room with no other player never started a game.
     if (role === 'guest' ? !hostSeen : !guestJoined) return;
-    const key = `${roomId}|${moves.length}|${resignedBy ?? ''}|${view.result.reason}`;
+    const key = `${roomId}|${gameNo}|${moves.length}|${resignedBy ?? ''}|${view.result.reason}`;
     if (savedGameRef.current === key) return;
     savedGameRef.current = key;
     const record = buildMultiplayerHistoryGame({
@@ -632,12 +901,13 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
       hostSide,
       moves,
       result: view.result,
+      gameNo,
       ...(mode === 'bot' ? { botName, botConfig: botConfigRef.current } : {}),
     });
     if (!record) return;
     recordHistoryGame(record);
     pushToast('Finished game saved to History.', 'success');
-  }, [role, mode, roomId, hostSide, botName, moves, resignedBy, hostSeen, guestJoined, view.over, view.result, recordHistoryGame, pushToast]);
+  }, [role, mode, roomId, hostSide, botName, moves, resignedBy, hostSeen, guestJoined, gameNo, view.over, view.result, recordHistoryGame, pushToast]);
 
   /* --------------------------------- helpers -------------------------------- */
   const copyInvite = async () => {
@@ -1084,7 +1354,7 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                   animations={settings.animations}
                   interactive={!view.over}
                   size="play"
-                  resetKey={`${roomId}-${role}`}
+                  resetKey={`${roomId}-${role}-${gameNo}`}
                 />
               </div>
             </div>
@@ -1097,6 +1367,24 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                   <span>{view.result.reason} · {view.moves.length} {view.moves.length === 1 ? 'move' : 'moves'}</span>
                 </div>
                 <div className="result-banner-actions">
+                  {mode === 'friend' && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={requestRematch}
+                      disabled={rematchSent}
+                      data-mp-rematch
+                    >
+                      <Handshake size={14} />{' '}
+                      {rematchSent
+                        ? role === 'host'
+                          ? 'Waiting for your friend…'
+                          : 'Waiting for the host…'
+                        : opponentRematch
+                          ? 'Start rematch (colors swapped)'
+                          : 'Rematch (colors swapped)'}
+                    </Button>
+                  )}
                   <Button variant="secondary" size="sm" onClick={leaveRoom}>
                     <RefreshCw size={14} /> New link
                   </Button>
@@ -1112,6 +1400,26 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
               </div>
             )}
 
+            {mode === 'friend' && theirDrawOffer && !view.over && (
+              <div className="mp-draw-banner" role="status" data-mp-draw-offer>
+                <Handshake size={16} />
+                <span><strong>Your friend offers a draw.</strong> If you accept, the game ends as a draw.</span>
+                <div className="mp-draw-banner-actions">
+                  <Button variant="primary" size="sm" onClick={acceptDraw} data-mp-draw-accept>
+                    <Check size={14} /> Accept draw
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={declineDraw} data-mp-draw-decline>
+                    <X size={14} /> Decline
+                  </Button>
+                </div>
+              </div>
+            )}
+            {mode === 'friend' && (myDrawOffer || drawNotice) && !view.over && !theirDrawOffer && (
+              <div className="mp-draw-status" role="status">
+                {myDrawOffer ? 'Draw offer sent. Waiting for your friend.' : drawNotice}
+              </div>
+            )}
+
             {botError && isBotHost && (
               <Notice tone="error" icon={<WifiOff size={15} />}>
                 <strong>The bot could not move.</strong> {botError}{' '}
@@ -1120,6 +1428,18 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
             )}
 
             <div className="mp-actions">
+              {mode === 'friend' && !view.over && myColor !== null && live && !theirDrawOffer && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="draw-offer-btn"
+                  onClick={offerDraw}
+                  disabled={myDrawOffer}
+                  data-mp-offer-draw
+                >
+                  <Handshake size={15} /> {myDrawOffer ? 'Draw offered' : 'Offer draw'}
+                </Button>
+              )}
               {!view.over && myColor !== null && (
                 <Button variant="danger" size="sm" className="resign-btn" onClick={() => setResignOpen(true)}>
                   <Flag size={15} /> Resign
@@ -1200,6 +1520,12 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
               Moves sync through the room link. If your connection drops, the page reconnects and catches up on the
               next move. A game with no clocks can wait as long as both players keep the page open.
             </p>
+            {mode === 'friend' && (
+              <p className="mp-hint">
+                Either player can offer a draw. After the game ends, both players can start a rematch with colors
+                swapped.
+              </p>
+            )}
           </Card>
         </aside>
       </div>
@@ -1219,7 +1545,11 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
           </>
         }
       >
-        <p className="resign-modal-text">Your friend sees the result at once. You can create a new link for another game.</p>
+        <p className="resign-modal-text">
+          {mode === 'friend'
+            ? 'Your friend sees the result at once. You can then start a rematch with colors swapped or create a new link.'
+            : 'Your friend sees the result at once. You can create a new link for another game.'}
+        </p>
       </Modal>
       {promotionModal}
     </div>

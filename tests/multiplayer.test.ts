@@ -103,6 +103,17 @@ describe('multiplayer move sync', () => {
     expect(resultTitle(view.result!, null)).toBe('White wins');
     expect(opposite('w')).toBe('b');
   });
+
+  it('ends the game as a draw when both players agree', () => {
+    const view = viewForMoves(['e2e4', 'e7e5'], null, true);
+    expect(view.over).toBe(true);
+    expect(view.result).toEqual({ winner: 'draw', reason: 'Draw by agreement', termination: 'draw' });
+    expect(resultTitle(view.result!, 'w')).toBe('Draw');
+    expect(resultTitle(view.result!, 'b')).toBe('Draw');
+    expect(resultTitle(view.result!, null)).toBe('Draw');
+    // A pending game stays live when no draw was agreed.
+    expect(viewForMoves(['e2e4', 'e7e5'], null, false).over).toBe(false);
+  });
 });
 
 describe('multiplayer room messages', () => {
@@ -135,6 +146,37 @@ describe('multiplayer room messages', () => {
       kind: 'resign',
       color: 'w',
     });
+    expect(parseRoomMessage({ v: 1, from: 'host1', kind: 'draw-offer', gameNo: 2 })).toEqual({
+      v: 1,
+      from: 'host1',
+      kind: 'draw-offer',
+      gameNo: 2,
+    });
+    expect(parseRoomMessage({ v: 1, from: 'guest1', kind: 'draw-accept' })).toMatchObject({ kind: 'draw-accept' });
+    expect(parseRoomMessage({ v: 1, from: 'guest1', kind: 'draw-decline', gameNo: 1 })).toMatchObject({
+      kind: 'draw-decline',
+      gameNo: 1,
+    });
+    expect(parseRoomMessage({ v: 1, from: 'guest1', kind: 'rematch', gameNo: 1 })).toMatchObject({
+      kind: 'rematch',
+      gameNo: 1,
+    });
+    expect(
+      parseRoomMessage({ v: 1, from: 'host1', kind: 'move', moves: ['e2e4'], gameNo: 2 }),
+    ).toMatchObject({ kind: 'move', moves: ['e2e4'], gameNo: 2 });
+    const rematchState = parseRoomMessage({
+      v: 1,
+      from: 'host1',
+      kind: 'state',
+      session: 's1',
+      mode: 'friend',
+      hostSide: 'b',
+      moves: [],
+      resignedBy: null,
+      gameNo: 2,
+      drawAgreed: true,
+    });
+    expect(rematchState).toMatchObject({ kind: 'state', hostSide: 'b', moves: [], gameNo: 2, drawAgreed: true });
   });
 
   it('rejects wrong versions, bad fields and illegal move lists', () => {
@@ -149,6 +191,12 @@ describe('multiplayer room messages', () => {
     expect(parseRoomMessage({ v: 1, from: 'x', kind: 'state', session: 's', mode: 'friend', hostSide: 'w', moves: ['e2e4', 'e2e4'] })).toBeNull();
     expect(parseRoomMessage({ v: 1, from: 'x', kind: 'state', session: '', mode: 'friend', hostSide: 'w', moves: [] })).toBeNull();
     expect(parseRoomMessage({ v: 1, from: 'x', kind: 'state', session: 's', mode: 'team', hostSide: 'w', moves: [] })).toBeNull();
+    expect(parseRoomMessage({ v: 1, from: 'x', kind: 'rematch', gameNo: 0 })).toBeNull();
+    expect(parseRoomMessage({ v: 1, from: 'x', kind: 'draw-offer', gameNo: 1.5 })).toBeNull();
+    expect(parseRoomMessage({ v: 1, from: 'x', kind: 'draw-accept', gameNo: '2' })).toBeNull();
+    expect(
+      parseRoomMessage({ v: 1, from: 'x', kind: 'state', session: 's', mode: 'friend', hostSide: 'w', moves: [], gameNo: -1 }),
+    ).toBeNull();
   });
 
   it('wires the Multiplayer menu entry and both match modes in the app', () => {
@@ -164,5 +212,14 @@ describe('multiplayer room messages', () => {
     expect(page).toContain('Create bot challenge link');
     expect(page).toContain('buildInviteLink');
     expect(page).toContain('parseInviteHash');
+    expect(page).toContain('Offer draw');
+    expect(page).toContain("kind: 'draw-offer'");
+    expect(page).toContain("kind: 'draw-accept'");
+    expect(page).toContain("kind: 'draw-decline'");
+    expect(page).toContain('Accept draw');
+    expect(page).toContain('startHostRematch');
+    expect(page).toContain("kind: 'rematch'");
+    expect(page).toContain('Rematch (colors swapped)');
+    expect(page).toContain('Start rematch (colors swapped)');
   });
 });
