@@ -83,6 +83,8 @@
 .mp-draw-banner > span { flex: 1; min-width: 180px; text-align: left; }
 .mp-draw-banner strong { color: var(--text); }
 .mp-draw-banner-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.mp-send-error { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
+.mp-send-error > span { flex: 1; min-width: 200px; }
 .mp-result { margin-top: 0; width: 100%; }
 
 @media (max-width: 960px) {

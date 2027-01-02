@@ -221,5 +221,9 @@ describe('multiplayer room messages', () => {
     expect(page).toContain("kind: 'rematch'");
     expect(page).toContain('Rematch (colors swapped)');
     expect(page).toContain('Start rematch (colors swapped)');
+    expect(page).toContain('Your move was not sent.');
+    expect(page).toContain('Retry send');
+    expect(page).toContain('data-mp-retry-send');
+    expect(page).toContain('ntfy.adminforge.de');
   });
 });

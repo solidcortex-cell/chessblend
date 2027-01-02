@@ -113,6 +113,8 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
   const [drawNotice, setDrawNotice] = useState<string | null>(null);
   const [rematchSent, setRematchSent] = useState(false);
   const [opponentRematch, setOpponentRematch] = useState(false);
+  const [unsentMove, setUnsentMove] = useState<{ moves: string[]; gameNo: number; label: 'move' | 'bot' } | null>(null);
+  const [sendRetrying, setSendRetrying] = useState(false);
 
   /* ------------------------------ setup form ------------------------------ */
   const [tab, setTab] = useState<SetupTab>('friend');
@@ -141,6 +143,7 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
   const theirDrawOfferRef = useRef(false);
   const rematchSentRef = useRef(false);
   const opponentRematchRef = useRef(false);
+  const unsentMoveRef = useRef<{ moves: string[]; gameNo: number; label: 'move' | 'bot' } | null>(null);
   const accountsRef = useRef(accounts);
   const settingsRef = useRef(settings);
   const mountedRef = useRef(true);
@@ -193,19 +196,30 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
     setTheirDrawOffer(false);
   }, []);
 
-  const publishHostState = useCallback(async (relay: RoomRelay) => {
-    await relay.send({
-      kind: 'state',
-      session: sessionIdRef.current,
-      mode: modeRef.current,
-      hostSide: hostSideRef.current,
-      ...(modeRef.current === 'bot' && botNameRef.current ? { botName: botNameRef.current } : {}),
-      moves: movesRef.current,
-      resignedBy: resignedRef.current,
-      gameNo: gameNoRef.current,
-      ...(drawAgreedRef.current ? { drawAgreed: true } : {}),
-    });
+  const clearUnsentMove = useCallback(() => {
+    unsentMoveRef.current = null;
+    setUnsentMove(null);
+    setSendRetrying(false);
   }, []);
+
+  const publishHostState = useCallback(
+    async (relay: RoomRelay) => {
+      const sent = await relay.send({
+        kind: 'state',
+        session: sessionIdRef.current,
+        mode: modeRef.current,
+        hostSide: hostSideRef.current,
+        ...(modeRef.current === 'bot' && botNameRef.current ? { botName: botNameRef.current } : {}),
+        moves: movesRef.current,
+        resignedBy: resignedRef.current,
+        gameNo: gameNoRef.current,
+        ...(drawAgreedRef.current ? { drawAgreed: true } : {}),
+      });
+      // A full state also carries a move that failed to send earlier.
+      if (sent && unsentMoveRef.current && unsentMoveRef.current.gameNo === gameNoRef.current) clearUnsentMove();
+    },
+    [clearUnsentMove],
+  );
 
   // The host starts a rematch when both players are ready. Colors swap sides.
   const startHostRematch = useCallback(
@@ -231,10 +245,11 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
       setPendingPromotion(null);
       setResignOpen(false);
       setBotThinking(false);
+      clearUnsentMove();
       savedGameRef.current = '';
       await publishHostState(relay);
     },
-    [clearDrawOffers, publishHostState],
+    [clearDrawOffers, clearUnsentMove, publishHostState],
   );
 
   const handleHostMessage = useCallback(
@@ -376,6 +391,8 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
         setMoves(movesOk);
         resignedRef.current = message.resignedBy ?? null;
         setResignedBy(message.resignedBy ?? null);
+        // The host state is the source of truth, so a pending retry is no longer needed.
+        clearUnsentMove();
         setHostSeen(true);
         // Tell the host this guest is still in the room, without asking for another state.
         void relay.send({ kind: 'hello', role: 'guest', ack: true });
@@ -438,7 +455,7 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
         setOpponentRematch(true);
       }
     },
-    [clearDrawOffers],
+    [clearDrawOffers, clearUnsentMove],
   );
 
   const attachRelay = useCallback(
@@ -501,6 +518,9 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
     setRematchSent(false);
     opponentRematchRef.current = false;
     setOpponentRematch(false);
+    unsentMoveRef.current = null;
+    setUnsentMove(null);
+    setSendRetrying(false);
     savedGameRef.current = '';
     setMode('friend');
     modeRef.current = 'friend';
@@ -554,6 +574,9 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
       setRematchSent(false);
       opponentRematchRef.current = false;
       setOpponentRematch(false);
+      unsentMoveRef.current = null;
+      setUnsentMove(null);
+      setSendRetrying(false);
       botNameRef.current = saved.botName ?? '';
       setBotName(saved.botName ?? '');
       botConfigRef.current = saved.botConfig ?? null;
@@ -613,6 +636,9 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
       setRematchSent(false);
       opponentRematchRef.current = false;
       setOpponentRematch(false);
+      unsentMoveRef.current = null;
+      setUnsentMove(null);
+      setSendRetrying(false);
       botNameRef.current = '';
       setBotName('');
       botConfigRef.current = null;
@@ -729,6 +755,39 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
   }, [role, roomId, sessionId, mode, hostSide, moves, resignedBy, botName, gameNo, drawAgreed]);
 
   /* ------------------------------ player moves ------------------------------ */
+  // Send a move. If the relay does not accept it, keep it on the board and
+  // show a clear error with a retry button until the move is delivered.
+  const sendMoveMessage = useCallback(
+    async (payload: { moves: string[]; gameNo: number; label: 'move' | 'bot' }): Promise<boolean> => {
+      const relay = relayRef.current;
+      const ok = relay ? await relay.send({ kind: 'move', moves: payload.moves, gameNo: payload.gameNo }) : false;
+      const lastMove = payload.moves[payload.moves.length - 1] ?? '';
+      const stillCurrent =
+        gameNoRef.current === payload.gameNo &&
+        movesRef.current.length === payload.moves.length &&
+        (movesRef.current[movesRef.current.length - 1] ?? '') === lastMove;
+      if (ok) {
+        const pending = unsentMoveRef.current;
+        if (
+          pending &&
+          pending.gameNo === payload.gameNo &&
+          pending.moves.length === payload.moves.length &&
+          (pending.moves[pending.moves.length - 1] ?? '') === lastMove
+        ) {
+          unsentMoveRef.current = null;
+          setUnsentMove(null);
+        }
+        return true;
+      }
+      if (stillCurrent) {
+        unsentMoveRef.current = payload;
+        setUnsentMove(payload);
+      }
+      return false;
+    },
+    [],
+  );
+
   const sendLocalMove = useCallback((from: string, to: string, promotion?: PromotionPiece) => {
     const chess = new Chess(viewForMoves(movesRef.current).fen);
     const allowedColor: Color | null =
@@ -754,8 +813,9 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
     // A move cancels any open draw offer.
     clearDrawOffers();
     setDrawNotice(null);
-    void relayRef.current?.send({ kind: 'move', moves: next, gameNo: gameNoRef.current });
-  }, [clearDrawOffers]);
+    clearUnsentMove();
+    void sendMoveMessage({ moves: next, gameNo: gameNoRef.current, label: 'move' });
+  }, [clearDrawOffers, clearUnsentMove, sendMoveMessage]);
 
   const handleBoardMove = (from: string, to: string) => {
     if (!movableColor) return;
@@ -825,6 +885,16 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
     }
   };
 
+  const retryUnsentMove = async () => {
+    const pending = unsentMoveRef.current;
+    if (!pending || sendRetrying) return;
+    setSendRetrying(true);
+    const ok = await sendMoveMessage(pending);
+    if (!mountedRef.current) return;
+    setSendRetrying(false);
+    if (ok) pushToast('Move sent.', 'success');
+  };
+
   /* --------------------------------- bot turn -------------------------------- */
   const runHostBotMove = async () => {
     const config = botConfigRef.current;
@@ -867,7 +937,7 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
       const next = [...movesRef.current, moveToUci(move)];
       movesRef.current = next;
       setMoves(next);
-      await relayRef.current?.send({ kind: 'move', moves: next, gameNo: gameNoRef.current });
+      await sendMoveMessage({ moves: next, gameNo: gameNoRef.current, label: 'bot' });
     } catch (err) {
       if (controller.signal.aborted || !mountedRef.current) return;
       setBotError((err as Error).message || 'The bot could not move.');
@@ -1171,8 +1241,8 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
             </ol>
             <Notice tone="info" icon={<User size={15} />}>
               <strong>No account needed.</strong> The link is the key to the room. Keep the host tab open during the
-              game: it syncs the moves, and it runs your custom bot in bot matches. Room messages go through the public
-              ntfy relay service (ntfy.envs.net).
+              game: it syncs the moves, and it runs your custom bot in bot matches. Room messages go through public
+              ntfy relay services (ntfy.envs.net, with ntfy.adminforge.de as a fallback).
             </Notice>
           </Card>
         </div>
@@ -1395,8 +1465,8 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
                 {(botThinking || (isBotHost && view.turn === hostSide && !botError)) && (
                   <LoaderCircle size={14} className="spin" />
                 )}
-                {turnLine || (view.check ? 'Check!' : 'Game in progress.')}
-                {view.check && turnLine ? ' Check!' : ''}
+                {unsentMove ? 'Move not sent yet. Retry below.' : turnLine || (view.check ? 'Check!' : 'Game in progress.')}
+                {!unsentMove && view.check && turnLine ? ' Check!' : ''}
               </div>
             )}
 
@@ -1418,6 +1488,27 @@ export function Multiplayer({ onNavigate }: { onNavigate: (page: PageId, opts?: 
               <div className="mp-draw-status" role="status">
                 {myDrawOffer ? 'Draw offer sent. Waiting for your friend.' : drawNotice}
               </div>
+            )}
+
+            {unsentMove && (
+              <Notice tone="error" icon={<WifiOff size={15} />}>
+                <div className="mp-send-error" role="alert" data-mp-send-error>
+                  <span>
+                    <strong>{unsentMove.label === 'bot' ? `The move from ${botName || 'the bot'} was not sent.` : 'Your move was not sent.'}</strong>{' '}
+                    The relay did not accept it, so your friend cannot see it yet.
+                  </span>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void retryUnsentMove()}
+                    disabled={sendRetrying}
+                    data-mp-retry-send
+                  >
+                    {sendRetrying ? <LoaderCircle size={14} className="spin" /> : <RefreshCw size={14} />}
+                    {sendRetrying ? 'Sending…' : 'Retry send'}
+                  </Button>
+                </div>
+              </Notice>
             )}
 
             {botError && isBotHost && (
